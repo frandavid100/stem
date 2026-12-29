@@ -185,6 +185,12 @@ impl Ui {
         let narrow = adw::Breakpoint::new(adw::BreakpointCondition::parse("max-width: 760sp").expect("condición fija"));
         narrow.add_setter(&split, "collapsed", Some(&true.to_value()));
         window.add_breakpoint(narrow);
+        // En lo más estrecho, deshacer y rehacer ceden su sitio: siguen en el menú del libro.
+        let narrowest = adw::Breakpoint::new(adw::BreakpointCondition::parse("max-width: 460sp").expect("condición fija"));
+        narrowest.add_setter(&split, "collapsed", Some(&true.to_value()));
+        narrowest.add_setter(&undo.root, "visible", Some(&false.to_value()));
+        narrowest.add_setter(&redo.root, "visible", Some(&false.to_value()));
+        window.add_breakpoint(narrowest);
 
         let ui = Rc::new(Ui {
             window,
@@ -208,7 +214,7 @@ impl Ui {
         let _ = ui.sidebar.set(sidebar);
         ui.add_actions();
         let bar = Bar::new(&ui);
-        view.add_bottom_bar(&bar.root);
+        view.add_bottom_bar(&bar.toolbar.root);
         let _ = ui.bar.set(bar);
         ui.connect();
         WINDOWS.with_borrow_mut(|w| w.push(ui.clone()));
@@ -333,7 +339,7 @@ impl Ui {
     }
 
     fn add_actions(self: &Rc<Self>) {
-        let plain: [(&str, fn(&Rc<Ui>)); 19] = [
+        let plain: [(&str, fn(&Rc<Ui>)); 26] = [
             ("new", |ui| ui.new_document()),
             ("new-window", |ui| {
                 if let Some(app) = ui.window.application().and_downcast::<adw::Application>() {
@@ -367,6 +373,14 @@ impl Ui {
             ("chart-title", |ui| dialogs::chart_title(ui)),
             ("note", |ui| dialogs::note(ui)),
             ("link", |ui| dialogs::link(ui)),
+            ("note-add", |ui| dialogs::note(ui)),
+            ("note-edit", |ui| dialogs::note(ui)),
+            ("link-add", |ui| dialogs::link(ui)),
+            ("link-edit", |ui| dialogs::link(ui)),
+            // Solo dicen si un submenú se puede abrir.
+            ("in-table", |_| {}),
+            ("in-chart", |_| {}),
+            ("in-image", |_| {}),
             ("picture", |ui| files::insert_picture(ui)),
             ("shortcuts", |ui| dialogs::shortcuts(ui)),
             ("about", |ui| dialogs::about(ui)),
@@ -380,6 +394,17 @@ impl Ui {
             ));
             self.window.add_action(&action);
         }
+        let zoom = gio::SimpleAction::new("zoom", Some(glib::VariantTy::DOUBLE));
+        zoom.connect_activate(glib::clone!(
+            #[weak(rename_to = ui)]
+            self,
+            move |_, percent| {
+                if let Some((page, percent)) = ui.page().zip(percent.and_then(|p| p.get::<f64>())) {
+                    page.grid.set_zoom(percent);
+                }
+            }
+        ));
+        self.window.add_action(&zoom);
         for name in ["cut", "copy", "paste"] {
             let action = gio::SimpleAction::new(name, None);
             action.connect_activate(glib::clone!(
@@ -610,14 +635,25 @@ impl Ui {
 
         let table = sheet.table_at(selection.active).filter(|_| object.is_none());
         self.enable("run-table", table.is_some());
+        self.enable("in-table", table.is_some());
         self.enable("run-no-table", table.is_none() && object.is_none());
         self.enable("run-object", object.is_some());
-        self.enable("run-image", object.is_some_and(|o| o.kind == ObjKind::Image));
+        let image = object.is_some_and(|o| o.kind == ObjKind::Image);
+        self.enable("run-image", image);
+        self.enable("in-image", image);
         let chart = object.filter(|o| o.kind == ObjKind::Chart).and_then(|o| sheet.charts.iter().find(|c| c.id == o.id));
         self.enable("run-chart", chart.is_some());
+        self.enable("in-chart", chart.is_some());
         self.enable("chart-title", chart.is_some());
-        self.enable("run-note", sheet.comments.contains_key(&selection.active));
-        self.enable("run-link", sheet.hyperlinks.contains_key(&selection.active));
+        for (on, names) in [
+            (sheet.comments.contains_key(&selection.active), ["run-note", "note-edit", "note-add"]),
+            (sheet.hyperlinks.contains_key(&selection.active), ["run-link", "link-edit", "link-add"]),
+        ] {
+            let cells = object.is_none();
+            self.enable(names[0], on && cells);
+            self.enable(names[1], on && cells);
+            self.enable(names[2], !on && cells);
+        }
         self.enable("run-cells", object.is_none());
         self.check("table-header", table.map(|t| t.header_row));
         self.check("table-total", table.map(|t| t.totals_row));
@@ -741,30 +777,53 @@ const TOGGLES: [(&str, &str, &str); 12] = [
 
 fn document_menu() -> (gtk::MenuButton, gtk::Label) {
     let menu = gio::Menu::new();
-    section(&menu, [item(t!("Save"), "win.save"), item(t!("Save As…"), "win.save-as")]);
-    section(&menu, [item(t!("Export as PDF…"), "win.export-pdf"), item(t!("Print…"), "win.print")]);
-    section(&menu, [item(t!("Freeze Rows and Columns Before the Cell"), "win.freeze"), item(t!("Grid Lines"), "win.gridlines")]);
     let zoom = gio::MenuItem::new(None, None);
     zoom.set_attribute_value("custom", Some(&"zoom".to_variant()));
     section(&menu, [zoom]);
-    let popover = gtk::PopoverMenu::from_model(Some(&menu));
-    let row = gtk::Box::new(gtk::Orientation::Horizontal, 6);
-    row.set_margin_start(12);
-    row.set_margin_end(6);
-    row.append(&gtk::Label::builder().label(t!("Zoom")).xalign(0.0).hexpand(true).build());
-    let button = |icon: &str, tooltip: String, action: &str| {
-        let b = gtk::Button::builder().icon_name(icon).tooltip_text(tooltip).action_name(action).build();
-        b.add_css_class("flat");
-        b.add_css_class("circular");
-        b
+    let step = |label: String, action: &str| {
+        let item = gio::MenuItem::new(Some(&label), None);
+        item.set_action_and_target_value(Some(action), Some(&1i32.to_variant()));
+        item
     };
-    let value = gtk::Label::builder().width_chars(6).build();
-    value.add_css_class("numeric");
-    let reset = gtk::Button::builder().child(&value).tooltip_text(t!("Reset Zoom")).action_name("win.zoom-reset").build();
-    reset.add_css_class("flat");
-    row.append(&button("zoom-out-symbolic", t!("Zoom Out"), "win.zoom-out"));
-    row.append(&reset);
-    row.append(&button("zoom-in-symbolic", t!("Zoom In"), "win.zoom-in"));
-    popover.add_child(&row, "zoom");
+    section(&menu, [step(t!("Undo"), "win.undo"), step(t!("Redo"), "win.redo")]);
+    section(&menu, [item(t!("Save"), "win.save"), item(t!("Save As…"), "win.save-as")]);
+    section(&menu, [item(t!("Export as PDF…"), "win.export-pdf"), item(t!("Print…"), "win.print")]);
+    section(&menu, [item(t!("Freeze Rows and Columns Before the Cell"), "win.freeze"), item(t!("Grid Lines"), "win.gridlines")]);
+    let popover = gtk::PopoverMenu::from_model(Some(&menu));
+    // Elegir un zoom cierra su lista, no el menú que la contiene.
+    popover.set_cascade_popdown(false);
+    let value = gtk::Label::builder().css_classes(["numeric"]).build();
+    popover.add_child(&zoom_row(&value), "zoom");
     (gtk::MenuButton::builder().icon_name("view-more-symbolic").popover(&popover).tooltip_text(t!("Workbook Menu")).build(), value)
+}
+
+/// El zoom es un solo desplegable, con los pasos dentro.
+fn zoom_row(value: &gtk::Label) -> gtk::Box {
+    let list = gtk::Box::new(gtk::Orientation::Vertical, 2);
+    let popover = gtk::Popover::builder().child(&list).build();
+    let steps = gtk::Box::builder().spacing(6).margin_bottom(4).build();
+    let step = |icon: &str, tooltip: String, action: &str| gtk::Button::builder().icon_name(icon).tooltip_text(tooltip).action_name(action).css_classes(["flat", "circular"]).build();
+    let current = gtk::Label::builder().hexpand(true).css_classes(["numeric"]).build();
+    value.bind_property("label", &current, "label").sync_create().build();
+    steps.append(&step("list-remove-symbolic", t!("Zoom Out"), "win.zoom-out"));
+    steps.append(&current);
+    steps.append(&step("list-add-symbolic", t!("Zoom In"), "win.zoom-in"));
+    list.append(&steps);
+    list.append(&gtk::Separator::new(gtk::Orientation::Horizontal));
+    for percent in [50, 75, 100, 125, 150, 200] {
+        let name = gtk::Label::builder().label(format!("{percent} %")).xalign(0.0).build();
+        let button = gtk::Button::builder().child(&name).css_classes(["flat", "menu-row"]).build();
+        button.set_action_name(Some("win.zoom"));
+        button.set_action_target_value(Some(&(percent as f64).to_variant()));
+        button.connect_clicked(super::palette::close);
+        list.append(&button);
+    }
+    let label = gtk::Box::new(gtk::Orientation::Horizontal, 6);
+    label.append(value);
+    label.append(&gtk::Image::from_icon_name("pan-down-symbolic"));
+    let level = gtk::MenuButton::builder().child(&label).popover(&popover).tooltip_text(t!("Choose the Zoom")).build();
+    let row = gtk::Box::builder().spacing(6).margin_top(6).margin_bottom(6).margin_start(12).margin_end(6).build();
+    row.append(&gtk::Label::builder().label(t!("Zoom")).xalign(0.0).hexpand(true).build());
+    row.append(&level);
+    row
 }

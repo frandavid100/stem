@@ -1,6 +1,7 @@
 //! La barra inferior: el formato de la celda y un menú por cada cosa que puede haber en la hoja.
 use super::{
     palette::{Palette, close},
+    tools::{Group, Subject, Tool, Toolbar},
     ui::{Ui, item, run_item, section},
 };
 use adw::prelude::*;
@@ -14,12 +15,12 @@ use stem::{
     core::Value,
     document::Document,
     engine::display,
-    model::{HAlign, ObjRef, Underline, VAlign},
+    model::{HAlign, ObjKind, ObjRef, Underline, VAlign},
     t,
 };
 
 pub struct Bar {
-    pub root: gtk::ScrolledWindow,
+    pub toolbar: Rc<Toolbar>,
     updating: Cell<bool>,
     format: gtk::Label,
     formats: gtk::ListBox,
@@ -35,7 +36,6 @@ pub struct Bar {
     align_v: [gtk::ToggleButton; 3],
     wrap: gtk::ToggleButton,
     merge: gtk::ToggleButton,
-    stats: gtk::MenuButton,
     stat: gtk::Label,
     stat_rows: [(gtk::CheckButton, gtk::Label); 5],
 }
@@ -259,13 +259,6 @@ impl Bar {
         );
         sum.set_menu_model(Some(&sum_menu));
 
-        let table = menu_button("stem-table-symbolic", t!("Table"));
-        table.set_popover(Some(&table_menu(ui)));
-        let chart = menu_button("stem-chart-symbolic", t!("Chart"));
-        chart.set_menu_model(Some(&chart_menu()));
-        let image = menu_button("insert-image-symbolic", t!("Image"));
-        image.set_menu_model(Some(&image_menu()));
-
         // Resumen de la selección.
         let stat = gtk::Label::builder().css_classes(["stats"]).build();
         let grid = gtk::Grid::builder().column_spacing(18).row_spacing(6).build();
@@ -284,33 +277,24 @@ impl Bar {
         let stats = gtk::MenuButton::builder().child(&stat).direction(gtk::ArrowType::Up).tooltip_text(t!("Selection Summary")).popover(&popover(&[grid.upcast_ref()])).build();
         stats.add_css_class("flat");
 
-        let line = gtk::Box::new(gtk::Orientation::Horizontal, 3);
-        line.add_css_class("tool-bar");
-        let separator = || gtk::Separator::new(gtk::Orientation::Vertical).upcast::<gtk::Widget>();
-        let widgets: [gtk::Widget; 17] = [
-            format_button.upcast(),
-            separator(),
-            bold.clone().upcast(),
-            italic.clone().upcast(),
-            text.upcast(),
-            separator(),
-            fill.upcast(),
-            borders.upcast(),
-            align.upcast(),
-            separator(),
-            sum.upcast(),
-            separator(),
-            table.upcast(),
-            chart.upcast(),
-            image.upcast(),
-            gtk::Box::builder().hexpand(true).build().upcast(),
-            stats.clone().upcast(),
-        ];
-        widgets.iter().for_each(|w| line.append(w));
-        let root = gtk::ScrolledWindow::builder().child(&line).vscrollbar_policy(gtk::PolicyType::Never).hscrollbar_policy(gtk::PolicyType::External).build();
+        let mut tools = Vec::new();
+        for (widget, group, icon, label) in [
+            (format_button.upcast::<gtk::Widget>(), Group::Always, "", t!("Number Format")),
+            (bold.clone().upcast(), Group::Always, "", t!("Bold")),
+            (italic.clone().upcast(), Group::Always, "", t!("Italic")),
+            (text.upcast(), Group::Always, "", t!("Text")),
+            (fill.upcast(), Group::Cells, "stem-fill-symbolic", t!("Fill Color")),
+            (borders.upcast(), Group::Cells, "stem-borders-symbolic", t!("Borders")),
+            (align.upcast(), Group::Cells, "format-justify-left-symbolic", t!("Alignment")),
+            (sum.upcast(), Group::Cells, "stem-sum-symbolic", t!("Functions")),
+        ] {
+            tools.push(Tool { widget, icon, label, group, subject: None, only: false });
+        }
+        tools.extend(elements(ui));
+        let toolbar = Toolbar::new(tools, &stats);
 
         let bar = Rc::new(Bar {
-            root,
+            toolbar,
             updating: Cell::new(false),
             format,
             formats,
@@ -326,7 +310,6 @@ impl Bar {
             align_v,
             wrap,
             merge,
-            stats,
             stat,
             stat_rows,
         });
@@ -474,7 +457,14 @@ impl Bar {
         self.merge.set_sensitive(merged || !selection.is_single_cell());
 
         let stats = display::stats(sheet, &selection.ranges);
-        self.stats.set_visible(object.is_none() && stats.count > 1);
+        let subject = match object.map(|o| o.kind) {
+            Some(ObjKind::Chart) => Subject::Chart,
+            Some(ObjKind::Image) => Subject::Image,
+            Some(_) => Subject::Other,
+            None if sheet.table_at(c).is_some() => Subject::Table,
+            None => Subject::Cells,
+        };
+        self.toolbar.follow(subject, object.is_none() && stats.count > 1);
         let shown = |n: f64| {
             let code = if matches!(value, Value::Number(_)) { style.num_fmt.as_str() } else { "General" };
             display::format(&Value::Number(n), code, wb).text.trim().to_string()
@@ -493,10 +483,68 @@ impl Bar {
     }
 }
 
-fn submenu(label: String, items: impl IntoIterator<Item = gio::MenuItem>) -> gio::MenuItem {
+/// Un submenú que se ve en gris cuando la acción no está disponible.
+fn submenu(label: String, action: &str, items: impl IntoIterator<Item = gio::MenuItem>) -> gio::MenuItem {
     let menu = gio::Menu::new();
     items.into_iter().for_each(|i| menu.append_item(&i));
-    gio::MenuItem::new_submenu(Some(&label), &menu)
+    let item = gio::MenuItem::new_submenu(Some(&label), &menu);
+    item.set_action_and_target_value(Some(&format!("win.{action}")), None);
+    item
+}
+
+/// Un menú por elemento, para añadirlo y editarlo, y las herramientas que trae al seleccionarlo.
+fn elements(ui: &Rc<Ui>) -> Vec<Tool> {
+    let mut tools = Vec::new();
+    let mut add = |widget: gtk::Widget, icon, label, subject, only| tools.push(Tool { widget, icon, label, group: Group::Elements, subject, only });
+    let menu = |icon: &str, label: String, model: gio::Menu| {
+        let button = menu_button(icon, label);
+        button.set_menu_model(Some(&model));
+        button.upcast::<gtk::Widget>()
+    };
+    let list = |items: Vec<gio::MenuItem>| {
+        let menu = gio::Menu::new();
+        section(&menu, items);
+        menu
+    };
+    let act = |button: gtk::Button, action: &str| {
+        button.set_action_name(Some(action));
+        button.upcast::<gtk::Widget>()
+    };
+    let with = |button: gtk::Button, action: &str, id: &str| {
+        button.set_action_target_value(Some(&(id, "{}").to_variant()));
+        act(button, action)
+    };
+    let plain = |icon: &str, label: String| gtk::Button::builder().icon_name(icon).tooltip_text(label).css_classes(["flat"]).build();
+
+    let table = menu_button("stem-table-symbolic", t!("Table"));
+    table.set_popover(Some(&table_menu(ui)));
+    add(table.upcast(), "stem-table-symbolic", t!("Table"), Some(Subject::Table), false);
+    let style = menu_button("stem-table-style-symbolic", t!("Table Style"));
+    style.set_popover(Some(&popover(&[table_styles(ui).upcast_ref()])));
+    add(style.upcast(), "stem-table-style-symbolic", t!("Table Style"), Some(Subject::Table), true);
+    let total = "stem-table-total-symbolic";
+    add(act(toggle(total, t!("Total Row")).upcast(), "win.table-total"), total, t!("Total Row"), Some(Subject::Table), true);
+
+    add(menu("stem-chart-symbolic", t!("Chart"), chart_menu()), "stem-chart-symbolic", t!("Chart"), Some(Subject::Chart), false);
+    add(menu("stem-chart-type-symbolic", t!("Chart Type"), list(chart_types())), "stem-chart-type-symbolic", t!("Chart Type"), Some(Subject::Chart), true);
+    add(menu("stem-chart-elements-symbolic", t!("Chart Elements"), list(chart_elements())), "stem-chart-elements-symbolic", t!("Chart Elements"), Some(Subject::Chart), true);
+    let swap = "stem-swap-symbolic";
+    add(with(plain(swap, t!("Swap Rows and Columns")), "win.run-chart", "chart.switchRowColumn"), swap, t!("Swap Rows and Columns"), Some(Subject::Chart), true);
+
+    add(menu("insert-image-symbolic", t!("Image"), image_menu()), "insert-image-symbolic", t!("Image"), Some(Subject::Image), false);
+    add(menu("stem-position-symbolic", t!("Image Position"), list(image_positions())), "stem-position-symbolic", t!("Image Position"), Some(Subject::Image), true);
+    let delete = "user-trash-symbolic";
+    add(with(plain(delete, t!("Delete Image")), "win.run-image", "object.delete"), delete, t!("Delete Image"), Some(Subject::Image), true);
+
+    let note = gio::Menu::new();
+    section(&note, [item(t!("Edit Note…"), "win.note-edit"), run_item(t!("Delete Note"), "run-note", "review.deleteComment", json!({}))]);
+    section(&note, [item(t!("Add Note…"), "win.note-add")]);
+    add(menu("stem-note-symbolic", t!("Note"), note), "stem-note-symbolic", t!("Note"), None, false);
+    let link = gio::Menu::new();
+    section(&link, [item(t!("Edit Link…"), "win.link-edit"), run_item(t!("Remove Link"), "run-link", "edit.clearHyperlinks", json!({}))]);
+    section(&link, [item(t!("Add Link…"), "win.link-add")]);
+    add(menu("stem-link-symbolic", t!("Link"), link), "stem-link-symbolic", t!("Link"), None, false);
+    tools
 }
 
 fn table_menu(ui: &Rc<Ui>) -> gtk::PopoverMenu {
@@ -506,9 +554,10 @@ fn table_menu(ui: &Rc<Ui>) -> gtk::PopoverMenu {
     section(
         &menu,
         [
-            submenu(t!("Style"), [styles]),
+            submenu(t!("Style"), "in-table", [styles]),
             submenu(
                 t!("Rows and Columns"),
+                "in-table",
                 [
                     item(t!("Header Row"), "win.table-header"),
                     item(t!("Total Row"), "win.table-total"),
@@ -587,33 +636,36 @@ fn table_styles(ui: &Rc<Ui>) -> gtk::Grid {
     grid
 }
 
+fn chart_types() -> Vec<gio::MenuItem> {
+    [
+        (t!("Column"), "column"),
+        (t!("Bar"), "bar"),
+        (t!("Line"), "line"),
+        (t!("Area"), "area"),
+        (t!("Pie"), "pie"),
+        (t!("Doughnut"), "doughnut"),
+        (t!("Scatter"), "scatter"),
+    ]
+    .map(|(label, kind)| run_item(label, "run-chart", "chart.changeType", json!({"type": kind})))
+    .into()
+}
+
+fn chart_elements() -> Vec<gio::MenuItem> {
+    vec![
+        item(t!("Title…"), "win.chart-title"),
+        item(t!("Legend"), "win.chart-legend"),
+        item(t!("Data Labels"), "win.chart-labels"),
+        item(t!("Grid Lines"), "win.chart-grid"),
+    ]
+}
+
 fn chart_menu() -> gio::Menu {
     let menu = gio::Menu::new();
-    let kind = |label: String, kind: &str| run_item(label, "run-chart", "chart.changeType", json!({"type": kind}));
     section(
         &menu,
         [
-            submenu(
-                t!("Type"),
-                [
-                    kind(t!("Column"), "column"),
-                    kind(t!("Bar"), "bar"),
-                    kind(t!("Line"), "line"),
-                    kind(t!("Area"), "area"),
-                    kind(t!("Pie"), "pie"),
-                    kind(t!("Doughnut"), "doughnut"),
-                    kind(t!("Scatter"), "scatter"),
-                ],
-            ),
-            submenu(
-                t!("Elements"),
-                [
-                    item(t!("Title…"), "win.chart-title"),
-                    item(t!("Legend"), "win.chart-legend"),
-                    item(t!("Data Labels"), "win.chart-labels"),
-                    item(t!("Grid Lines"), "win.chart-grid"),
-                ],
-            ),
+            submenu(t!("Type"), "in-chart", chart_types()),
+            submenu(t!("Elements"), "in-chart", chart_elements()),
             run_item(t!("Swap Rows and Columns"), "run-chart", "chart.switchRowColumn", json!({})),
             run_item(t!("Delete Chart"), "run-chart", "object.delete", json!({})),
         ],
@@ -622,16 +674,15 @@ fn chart_menu() -> gio::Menu {
     menu
 }
 
+fn image_positions() -> Vec<gio::MenuItem> {
+    [(t!("Move and Resize with Cells"), "moveAndSize"), (t!("Move with Cells"), "moveOnly"), (t!("Fixed"), "absolute")]
+        .map(|(label, mode)| run_item(label, "run-image", "object.setAnchorMode", json!({"mode": mode})))
+        .into()
+}
+
 fn image_menu() -> gio::Menu {
     let menu = gio::Menu::new();
-    let mode = |label: String, mode: &str| run_item(label, "run-image", "object.setAnchorMode", json!({"mode": mode}));
-    section(
-        &menu,
-        [
-            submenu(t!("Position"), [mode(t!("Move and Resize with Cells"), "moveAndSize"), mode(t!("Move with Cells"), "moveOnly"), mode(t!("Fixed"), "absolute")]),
-            run_item(t!("Delete Image"), "run-image", "object.delete", json!({})),
-        ],
-    );
+    section(&menu, [submenu(t!("Position"), "in-image", image_positions()), run_item(t!("Delete Image"), "run-image", "object.delete", json!({}))]);
     section(&menu, [item(t!("Add Image…"), "win.picture")]);
     menu
 }

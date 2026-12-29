@@ -926,3 +926,24 @@ msgstr "Quita antes el otro filtro de esta hoja"
 
 msgid "The cell or chart you're trying to change is on a protected sheet."
 msgstr "Esa celda está en una hoja protegida."
+
+msgid "Chart Elements"
+msgstr "Elementos del gráfico"
+
+msgid "Chart Type"
+msgstr "Tipo de gráfico"
+
+msgid "Choose the Zoom"
+msgstr "Elegir el zoom"
+
+msgid "Image Position"
+msgstr "Posición de la imagen"
+
+msgid "More Tools"
+msgstr "Más herramientas"
+
+msgid "Note"
+msgstr "Nota"
+
+msgid "Table Style"
+msgstr "Estilo de tabla"
