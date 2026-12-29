@@ -1325,3 +1325,6 @@ msgstr "De los libros de OpenDocument solo se leen los datos. En lugar de las f�
 
 msgid "Only the data and formulas of .xlsb workbooks can be read. Formats, charts and images are missing."
 msgstr "De los libros .xlsb solo se leen los datos y las fórmulas. Faltan los formatos, los gráficos y las imágenes."
+
+msgid "Series"
+msgstr "Serie"

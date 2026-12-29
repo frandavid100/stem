@@ -94,6 +94,7 @@ impl Document {
         // El motor nombra la primera hoja en inglés; en un libro nuevo no hay nada que deshacer.
         let _ = session.execute("sheet.rename", json!({"sheet": 0, "name": crate::t!("Sheet1")}));
         if let Some(d) = session.active_mut() {
+            Arc::make_mut(&mut d.wb).unnamed_series = crate::t!("Series").into();
             d.undo.clear();
             d.saved = d.wb.clone();
         }
@@ -138,6 +139,7 @@ impl Document {
     pub fn from_bytes(path: &Path, bytes: &[u8], password: Option<&str>) -> Result<Document, OpenError> {
         let name = path.to_string_lossy().into_owned();
         let mut wb = read(&name, bytes, password)?;
+        wb.unnamed_series = crate::t!("Series").into();
         let mut session = new_session();
         let mut calc = gridcraft_calc::Calc::new();
         calc.recalc_all_with_saved_unavailable(&mut wb);
