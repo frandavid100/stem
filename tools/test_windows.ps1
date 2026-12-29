@@ -24,6 +24,10 @@ Add-Type -Namespace Win -Name Api -MemberDefinition @'
 [DllImport("user32.dll")] public static extern void keybd_event(byte key, byte scan, uint flags, UIntPtr extra);
 [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
 [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr LoadKeyboardLayout(string id, uint flags);
+[DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr window, int how);
+[DllImport("user32.dll")] public static extern bool IsZoomed(IntPtr window);
+[StructLayout(LayoutKind.Sequential)] public struct Box { public int Left, Top, Right, Bottom; }
+[DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr window, out Box box);
 [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr window, uint message, IntPtr w, IntPtr l);
 '@
 [Win.Api]::SetProcessDPIAware() | Out-Null
@@ -94,6 +98,26 @@ $inside = Get-ChildItem "$env:RUNNER_TEMP/$kind-book/xl" -Recurse -Filter '*.xml
 if (!($inside -match '>6\*7<')) { throw 'The formula is not in the saved file' }
 if (!($inside -match '>€<')) { throw 'AltGr+E did not write a euro sign' }
 if (Get-ChildItem "$logs/system" -Force -Filter '*.tmp') { throw 'A temporary file was left behind' }
+# Maximizar desde fuera, como con la barra de tareas, y ocultar el panel: sigue maximizada.
+function Get-Size {
+    $box = [Win.Api+Box]::new()
+    [Win.Api]::GetWindowRect($p.MainWindowHandle, [ref]$box) | Out-Null
+    "$($box.Right - $box.Left)x$($box.Bottom - $box.Top)"
+}
+$normal = Get-Size
+[Win.Api]::ShowWindow($p.MainWindowHandle, 3) | Out-Null
+Start-Sleep 1
+$large = Get-Size
+foreach ($i in 1..2) {
+    [System.Windows.Forms.SendKeys]::SendWait('{F9}')
+    Start-Sleep 1
+    Write-Output "maximized: normal $normal, large $large, after F9 $(Get-Size), zoomed $([Win.Api]::IsZoomed($p.MainWindowHandle))"
+    if ((Get-Size) -ne $large) { throw 'The window did not stay maximized' }
+}
+[Win.Api]::ShowWindow($p.MainWindowHandle, 9) | Out-Null
+Start-Sleep 1
+Write-Output "restored: $(Get-Size)"
+if ((Get-Size) -eq $large) { throw 'The window did not go back to its size' }
 [System.Windows.Forms.SendKeys]::SendWait('^p')
 Start-Sleep 5
 Save-Screen 'print'

@@ -12,7 +12,7 @@ on:
       - 'Cargo.*'
 concurrency:
   group: macos-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false # A free Mac can take long to come.
 permissions:
   contents: read
 jobs:
