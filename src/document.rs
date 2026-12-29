@@ -410,7 +410,8 @@ impl Document {
     pub fn not_read(&self) -> Option<String> {
         let extension = self.path.as_deref()?.extension()?.to_str()?.to_lowercase();
         match extension.as_str() {
-            "ods" => Some(crate::t!("Charts, images, links, notes, conditional formats, validations, filters and print settings of OpenDocument workbooks cannot be read yet.")),
+            "ods" if self.unread.is_empty() => None,
+            "ods" => Some(crate::t!("Some parts of this OpenDocument workbook could not be read.")),
             "xlsb" => Some(crate::t!("Only the data and formulas of .xlsb workbooks can be read. Formats, charts and images are missing.")),
             _ => None,
         }
@@ -643,14 +644,35 @@ fn read(name: &str, bytes: &[u8], password: Option<&str>) -> Result<(Workbook, V
 
 /// Lo que no se ha podido leer, según los avisos del motor.
 fn unread(warnings: &[String]) -> Vec<String> {
-    let count = |what: &str| -> usize {
-        let number = |w: &String| w.contains(what).then(|| w.split(' ').next()?.parse::<usize>().ok()).flatten();
-        warnings.iter().filter_map(number).sum()
+    use io::LeftOut;
+    let mut counts = LeftOut::counts(warnings);
+    // Para quien abre el archivo es lo mismo: una fórmula que ya no se recalcula.
+    if let Some(pivots) = counts.remove(&LeftOut::PivotFormulas) {
+        *counts.entry(LeftOut::Formulas).or_default() += pivots;
+    }
+    let name = |(what, n): (LeftOut, u32)| {
+        Some(match what {
+            LeftOut::Formulas => crate::t!("Formulas replaced with their last result: {n}", n = n),
+            LeftOut::Names => crate::t!("Defined names left out: {n}", n = n),
+            LeftOut::Values => crate::t!("Values kept as text: {n}", n = n),
+            LeftOut::Formats => crate::t!("Areas without their formatting: {n}", n = n),
+            LeftOut::Links => crate::t!("Links: {n}", n = n),
+            LeftOut::PrintRanges => crate::t!("Print areas: {n}", n = n),
+            LeftOut::ConditionalFormats => crate::t!("Conditional formats: {n}", n = n),
+            LeftOut::Validations => crate::t!("Data validations: {n}", n = n),
+            LeftOut::Filters => crate::t!("Filters: {n}", n = n),
+            LeftOut::Passwords => crate::t!("Protections left without their password: {n}", n = n),
+            LeftOut::PivotTables => crate::t!("Pivot tables: {n}", n = n),
+            LeftOut::Charts => crate::t!("Charts: {n}", n = n),
+            LeftOut::Images => crate::t!("Images: {n}", n = n),
+            LeftOut::Shapes => crate::t!("Shapes: {n}", n = n),
+            LeftOut::Controls => crate::t!("Form controls: {n}", n = n),
+            LeftOut::Objects => crate::t!("Embedded objects: {n}", n = n),
+            LeftOut::Sparklines => crate::t!("Sparklines: {n}", n = n),
+            _ => return None,
+        })
     };
-    let (formulas, names) = (count(" formulas "), count(" defined names "));
-    let formulas = (formulas > 0).then(|| crate::t!("Formulas replaced with their last result: {n}", n = formulas));
-    let names = (names > 0).then(|| crate::t!("Defined names left out: {n}", n = names));
-    formulas.into_iter().chain(names).collect()
+    counts.into_iter().filter_map(name).collect()
 }
 
 /// Un error del motor en el idioma de la interfaz.
@@ -691,14 +713,17 @@ mod tests {
     #[test]
     fn what_the_engine_could_not_read_is_counted() {
         let warnings = [
-            "Imported from an OpenDocument (.ods) spreadsheet: values, formulas, merged cells and defined names were read.",
             "3 formulas use syntax GridCraft can't read; their saved results were kept as values.",
             "2 GETPIVOTDATA formulas ask PivotTables, which are not imported; their saved results were kept as values.",
-            "1 defined names use syntax GridCraft can't read and were left out.",
+            "1 images were not imported.",
         ];
         let parts = unread(&warnings.map(String::from));
         assert_eq!(parts.len(), 2);
         assert!(parts[0].ends_with('5') && parts[1].ends_with('1'));
-        assert!(unread(&[warnings[0].to_string()]).is_empty());
+    }
+
+    #[test]
+    fn a_book_read_whole_has_nothing_to_tell() {
+        assert!(unread(&["Imported from an OpenDocument (.ods) spreadsheet.".to_string()]).is_empty());
     }
 }

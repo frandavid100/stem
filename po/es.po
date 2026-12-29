@@ -1350,11 +1350,56 @@ msgstr "Los datos de alrededor y después todo"
 msgid "Only the data and formulas of .xlsb workbooks can be read. Formats, charts and images are missing."
 msgstr "De los libros .xlsb solo se leen los datos y las fórmulas. Faltan los formatos, los gráficos y las imágenes."
 
-msgid "Charts, images, links, notes, conditional formats, validations, filters and print settings of OpenDocument workbooks cannot be read yet."
-msgstr "De los libros de OpenDocument aún no se leen los gráficos, las imágenes, los enlaces, las notas, los formatos condicionales, las validaciones, los filtros ni los ajustes de impresión."
+msgid "Some parts of this OpenDocument workbook could not be read."
+msgstr "No se han podido leer algunas partes de este libro de OpenDocument."
 
 msgid "Formulas replaced with their last result: {n}"
 msgstr "Fórmulas sustituidas por su último resultado: {n}"
 
 msgid "Defined names left out: {n}"
 msgstr "Nombres definidos que faltan: {n}"
+
+msgid "Values kept as text: {n}"
+msgstr "Valores que han quedado como texto: {n}"
+
+msgid "Areas without their formatting: {n}"
+msgstr "Zonas sin su formato: {n}"
+
+msgid "Links: {n}"
+msgstr "Enlaces: {n}"
+
+msgid "Print areas: {n}"
+msgstr "Áreas de impresión: {n}"
+
+msgid "Conditional formats: {n}"
+msgstr "Formatos condicionales: {n}"
+
+msgid "Data validations: {n}"
+msgstr "Validaciones de datos: {n}"
+
+msgid "Filters: {n}"
+msgstr "Filtros: {n}"
+
+msgid "Protections left without their password: {n}"
+msgstr "Protecciones que han quedado sin su contraseña: {n}"
+
+msgid "Pivot tables: {n}"
+msgstr "Tablas dinámicas: {n}"
+
+msgid "Charts: {n}"
+msgstr "Gráficos: {n}"
+
+msgid "Images: {n}"
+msgstr "Imágenes: {n}"
+
+msgid "Shapes: {n}"
+msgstr "Formas: {n}"
+
+msgid "Form controls: {n}"
+msgstr "Controles de formulario: {n}"
+
+msgid "Embedded objects: {n}"
+msgstr "Objetos incrustados: {n}"
+
+msgid "Sparklines: {n}"
+msgstr "Minigráficos: {n}"
