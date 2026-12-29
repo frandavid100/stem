@@ -164,7 +164,10 @@ mod imp {
         pub lines: RefCell<Option<Rc<Lines>>>,
         pub cf: RefCell<CfCache>,
         pub layouts: RefCell<HashMap<paint::TextKey, pango::Layout>>,
-        pub textures: RefCell<HashMap<usize, Option<gdk::Texture>>>,
+        /// Por dónde están los datos de cada imagen. La referencia débil evita que otra ocupe ese sitio.
+        pub textures: RefCell<HashMap<usize, (std::sync::Weak<Vec<u8>>, Option<gdk::Texture>)>>,
+        /// Los dibujos EMF y WMF ya pintados, por imagen y tamaño.
+        pub drawings: RefCell<HashMap<(usize, u32, u32), (std::sync::Weak<Vec<u8>>, Option<gsk::RenderNode>)>>,
         pub charts: RefCell<HashMap<objects::ChartKey, gsk::RenderNode>>,
         /// Desplazamiento de cada hoja, para volver donde se estaba.
         pub places: RefCell<HashMap<u64, (f64, f64)>>,
@@ -204,6 +207,7 @@ mod imp {
                 cf: RefCell::new(CfCache::new()),
                 layouts: Default::default(),
                 textures: Default::default(),
+                drawings: Default::default(),
                 charts: Default::default(),
                 places: Default::default(),
                 shown_sheet: Default::default(),

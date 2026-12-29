@@ -313,6 +313,12 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "0c9ea0ac24bc397ab3c98583a3c9ba74fa56b09a4449bbe172b9b1ddb016027a"
 
 [[package]]
+name = "color_quant"
+version = "1.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "3d7b894f5411737b7867f4827955924d7c254fc9f4d91a6aad6b097804b1018b"
+
+[[package]]
 name = "const-oid"
 version = "0.10.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -412,6 +418,17 @@ dependencies = [
  "craft-xml",
  "roxmltree",
  "serde",
+]
+
+[[package]]
+name = "craft-metafile"
+version = "0.1.0"
+source = "git+https://github.com/storytold/craft-libs?rev=d525cf04982a102cd219b437c96f4823b831d436#d525cf04982a102cd219b437c96f4823b831d436"
+dependencies = [
+ "encoding_rs",
+ "image",
+ "kurbo",
+ "thiserror 2.0.21",
 ]
 
 [[package]]
@@ -566,6 +583,12 @@ checksum = "01a7799fd6b852db0e61728dde9a204c423b44d689dbd432522543614b490e78"
 dependencies = [
  "cfg-if",
 ]
+
+[[package]]
+name = "crunchy"
+version = "0.2.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "460fbee9c2c2f33933d720630a6a0bac33ba7053db5344fac858d4b8952d77d5"
 
 [[package]]
 name = "crypto-common"
@@ -926,6 +949,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "gif"
+version = "0.14.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "ee8cfcc411d9adbbaba82fb72661cc1bcca13e8bba98b364e62b2dba8f960159"
+dependencies = [
+ "color_quant",
+ "weezl",
+]
+
+[[package]]
 name = "gio"
 version = "0.21.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1036,7 +1069,7 @@ dependencies = [
 [[package]]
 name = "gridcraft-calc"
 version = "0.20.0"
-source = "git+https://github.com/frandavid100/gridcraft?rev=3d2625dd2be6d7731977e95227f6da77c272b0f1#3d2625dd2be6d7731977e95227f6da77c272b0f1"
+source = "git+https://github.com/frandavid100/gridcraft?rev=2dcd8a645693ffb9948b6d921aa246abf1e60e56#2dcd8a645693ffb9948b6d921aa246abf1e60e56"
 dependencies = [
  "gridcraft-core",
  "gridcraft-formula",
@@ -1049,7 +1082,7 @@ dependencies = [
 [[package]]
 name = "gridcraft-chart"
 version = "0.20.0"
-source = "git+https://github.com/frandavid100/gridcraft?rev=3d2625dd2be6d7731977e95227f6da77c272b0f1#3d2625dd2be6d7731977e95227f6da77c272b0f1"
+source = "git+https://github.com/frandavid100/gridcraft?rev=2dcd8a645693ffb9948b6d921aa246abf1e60e56#2dcd8a645693ffb9948b6d921aa246abf1e60e56"
 dependencies = [
  "gridcraft-calc",
  "gridcraft-core",
@@ -1062,7 +1095,7 @@ dependencies = [
 [[package]]
 name = "gridcraft-core"
 version = "0.20.0"
-source = "git+https://github.com/frandavid100/gridcraft?rev=3d2625dd2be6d7731977e95227f6da77c272b0f1#3d2625dd2be6d7731977e95227f6da77c272b0f1"
+source = "git+https://github.com/frandavid100/gridcraft?rev=2dcd8a645693ffb9948b6d921aa246abf1e60e56#2dcd8a645693ffb9948b6d921aa246abf1e60e56"
 dependencies = [
  "chrono",
  "js-sys",
@@ -1073,7 +1106,7 @@ dependencies = [
 [[package]]
 name = "gridcraft-engine"
 version = "0.20.0"
-source = "git+https://github.com/frandavid100/gridcraft?rev=3d2625dd2be6d7731977e95227f6da77c272b0f1#3d2625dd2be6d7731977e95227f6da77c272b0f1"
+source = "git+https://github.com/frandavid100/gridcraft?rev=2dcd8a645693ffb9948b6d921aa246abf1e60e56#2dcd8a645693ffb9948b6d921aa246abf1e60e56"
 dependencies = [
  "cap-std",
  "craft-csv",
@@ -1105,7 +1138,7 @@ dependencies = [
 [[package]]
 name = "gridcraft-formula"
 version = "0.20.0"
-source = "git+https://github.com/frandavid100/gridcraft?rev=3d2625dd2be6d7731977e95227f6da77c272b0f1#3d2625dd2be6d7731977e95227f6da77c272b0f1"
+source = "git+https://github.com/frandavid100/gridcraft?rev=2dcd8a645693ffb9948b6d921aa246abf1e60e56#2dcd8a645693ffb9948b6d921aa246abf1e60e56"
 dependencies = [
  "gridcraft-core",
  "serde",
@@ -1116,7 +1149,7 @@ dependencies = [
 [[package]]
 name = "gridcraft-functions"
 version = "0.20.0"
-source = "git+https://github.com/frandavid100/gridcraft?rev=3d2625dd2be6d7731977e95227f6da77c272b0f1#3d2625dd2be6d7731977e95227f6da77c272b0f1"
+source = "git+https://github.com/frandavid100/gridcraft?rev=2dcd8a645693ffb9948b6d921aa246abf1e60e56#2dcd8a645693ffb9948b6d921aa246abf1e60e56"
 dependencies = [
  "gridcraft-core",
  "regex",
@@ -1125,7 +1158,7 @@ dependencies = [
 [[package]]
 name = "gridcraft-math"
 version = "0.20.0"
-source = "git+https://github.com/frandavid100/gridcraft?rev=3d2625dd2be6d7731977e95227f6da77c272b0f1#3d2625dd2be6d7731977e95227f6da77c272b0f1"
+source = "git+https://github.com/frandavid100/gridcraft?rev=2dcd8a645693ffb9948b6d921aa246abf1e60e56#2dcd8a645693ffb9948b6d921aa246abf1e60e56"
 dependencies = [
  "ratex-font",
  "ratex-layout",
@@ -1136,7 +1169,7 @@ dependencies = [
 [[package]]
 name = "gridcraft-model"
 version = "0.20.0"
-source = "git+https://github.com/frandavid100/gridcraft?rev=3d2625dd2be6d7731977e95227f6da77c272b0f1#3d2625dd2be6d7731977e95227f6da77c272b0f1"
+source = "git+https://github.com/frandavid100/gridcraft?rev=2dcd8a645693ffb9948b6d921aa246abf1e60e56#2dcd8a645693ffb9948b6d921aa246abf1e60e56"
 dependencies = [
  "gridcraft-core",
  "gridcraft-formula",
@@ -1151,7 +1184,7 @@ dependencies = [
 [[package]]
 name = "gridcraft-numfmt"
 version = "0.20.0"
-source = "git+https://github.com/frandavid100/gridcraft?rev=3d2625dd2be6d7731977e95227f6da77c272b0f1#3d2625dd2be6d7731977e95227f6da77c272b0f1"
+source = "git+https://github.com/frandavid100/gridcraft?rev=2dcd8a645693ffb9948b6d921aa246abf1e60e56#2dcd8a645693ffb9948b6d921aa246abf1e60e56"
 dependencies = [
  "gridcraft-core",
 ]
@@ -1159,7 +1192,7 @@ dependencies = [
 [[package]]
 name = "gridcraft-pdf"
 version = "0.20.0"
-source = "git+https://github.com/frandavid100/gridcraft?rev=3d2625dd2be6d7731977e95227f6da77c272b0f1#3d2625dd2be6d7731977e95227f6da77c272b0f1"
+source = "git+https://github.com/frandavid100/gridcraft?rev=2dcd8a645693ffb9948b6d921aa246abf1e60e56#2dcd8a645693ffb9948b6d921aa246abf1e60e56"
 dependencies = [
  "craft-pdf",
  "craft-stream-codecs",
@@ -1172,7 +1205,7 @@ dependencies = [
 [[package]]
 name = "gridcraft-xlsx"
 version = "0.20.0"
-source = "git+https://github.com/frandavid100/gridcraft?rev=3d2625dd2be6d7731977e95227f6da77c272b0f1#3d2625dd2be6d7731977e95227f6da77c272b0f1"
+source = "git+https://github.com/frandavid100/gridcraft?rev=2dcd8a645693ffb9948b6d921aa246abf1e60e56#2dcd8a645693ffb9948b6d921aa246abf1e60e56"
 dependencies = [
  "aes-gcm",
  "argon2",
@@ -1181,6 +1214,7 @@ dependencies = [
  "craft-csv",
  "craft-drawingml",
  "craft-math",
+ "craft-metafile",
  "craft-odf",
  "craft-ods",
  "craft-offcrypto",
@@ -1283,6 +1317,17 @@ dependencies = [
  "libc",
  "pango-sys",
  "system-deps",
+]
+
+[[package]]
+name = "half"
+version = "2.7.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "6ea2d84b969582b4b1864a92dc5d27cd2b77b622a8d79306834f1be5ba20d84b"
+dependencies = [
+ "cfg-if",
+ "crunchy",
+ "zerocopy",
 ]
 
 [[package]]
@@ -1477,9 +1522,12 @@ checksum = "85ab80394333c02fe689eaf900ab500fbd0c2213da414687ebf995a65d5a6104"
 dependencies = [
  "bytemuck",
  "byteorder-lite",
+ "color_quant",
+ "gif",
  "moxcms",
  "num-traits",
  "png",
+ "tiff",
  "zune-core",
  "zune-jpeg",
 ]
@@ -1886,6 +1934,12 @@ name = "pxfm"
 version = "0.1.30"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d55d956fa96f5ec02be2e13af0e20391a5aa83d6a074e3ad368959d0fab299ea"
+
+[[package]]
+name = "quick-error"
+version = "2.0.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a993555f31e5a609f617c12db6250dedcac1b0a85076912c436e6fc9b2c8e6a3"
 
 [[package]]
 name = "quick-xml"
@@ -2345,6 +2399,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "tiff"
+version = "0.11.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "b63feaf3343d35b6ca4d50483f94843803b0f51634937cc2ec519fc32232bc52"
+dependencies = [
+ "fax",
+ "flate2",
+ "half",
+ "quick-error",
+ "weezl",
+ "zune-jpeg",
+]
+
+[[package]]
 name = "tinystr"
 version = "0.8.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2561,6 +2629,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "weezl"
+version = "0.1.12"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a28ac98ddc8b9274cb41bb4d9d4d5c425b6020c50c46f25559911905610b4a88"
+
+[[package]]
 name = "windows-core"
 version = "0.62.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2753,6 +2827,26 @@ dependencies = [
  "quote",
  "syn 3.0.6",
  "synstructure",
+]
+
+[[package]]
+name = "zerocopy"
+version = "0.8.66"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "cba8a86aee14fc8cc6c208af60854b3d4ab7185a9a369a12c648faa2716ff42a"
+dependencies = [
+ "zerocopy-derive",
+]
+
+[[package]]
+name = "zerocopy-derive"
+version = "0.8.66"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f89bca3b96ceb3cfcb4572790402f977442270d252b9a8504ebc258760c55f94"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 2.0.119",
 ]
 
 [[package]]

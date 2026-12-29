@@ -2,7 +2,7 @@
 use super::paint::{Palette, TextKey, rgba};
 use super::*;
 use gridcraft_chart::{HAlign, Measure, Prim, VAlign};
-use gridcraft_xlsx::{Figure, FigureGradientShape, FigurePaint, PictureFrame, Segment};
+use gridcraft_xlsx::{Figure, FigureGradientShape, FigurePaint, MetafileDrawing, MetafileShape, MetafileText, PictureFrame, Segment};
 use gtk::graphene::Point;
 use stem::model::{Anchor, Chart, Color, GroupPart, Image, ObjKind, Shape, ShapeKind, ShapeTextAlign, ShapeTextAnchor};
 
@@ -119,17 +119,35 @@ impl Grid {
             return;
         }
         let key = Arc::as_ptr(&image.data) as usize;
-        let texture = self
-            .imp()
-            .textures
-            .borrow_mut()
-            .entry(key)
-            .or_insert_with(|| gdk::Texture::from_bytes(&glib::Bytes::from(image.data.as_slice())).ok())
-            .clone();
-        match texture {
-            Some(t) if let Some(frame) = &frame => paint_framed(s, &t, frame, &r, g.z as f32),
-            Some(t) => s.append_scaled_texture(&t, gsk::ScalingFilter::Trilinear, &r),
-            None => self.placeholder(s, p, &r, &image.alt),
+        let read = || (Arc::downgrade(&image.data), gdk::Texture::from_bytes(&glib::Bytes::from(image.data.as_slice())).ok());
+        let texture = self.imp().textures.borrow_mut().entry(key).or_insert_with(read).1.clone();
+        let place = |draw: &dyn Fn(&Rect)| match &frame {
+            Some(frame) => paint_framed(s, frame, &r, g.z as f32, draw),
+            None => draw(&r),
+        };
+        if let Some(texture) = texture {
+            place(&|r| s.append_scaled_texture(&texture, gsk::ScalingFilter::Trilinear, r));
+        } else if let Some(drawing) = gridcraft_xlsx::metafile(image) {
+            place(&|r| {
+                // Suelen ser líneas negras sin fondo: de noche no se verían.
+                if p.dark {
+                    s.append_color(&gdk::RGBA::WHITE, r);
+                }
+                let size = (key, r.width().to_bits(), r.height().to_bits());
+                let mut drawings = self.imp().drawings.borrow_mut();
+                if drawings.len() > 200 {
+                    drawings.clear();
+                }
+                let made = || (Arc::downgrade(&image.data), self.metafile_node(&drawing, r.width(), r.height()));
+                if let Some(node) = &drawings.entry(size).or_insert_with(made).1 {
+                    s.save();
+                    s.translate(&Point::new(r.x(), r.y()));
+                    s.append_node(node);
+                    s.restore();
+                }
+            });
+        } else {
+            self.placeholder(s, p, &r, &image.alt);
         }
     }
 
@@ -162,6 +180,89 @@ impl Grid {
             s.translate(&Point::new(r.x().round(), r.y().round()));
             s.append_node(node);
             s.restore();
+        }
+    }
+
+    /// Un dibujo EMF o WMF, del tamaño que se pide.
+    fn metafile_node(&self, drawing: &MetafileDrawing, w: f32, h: f32) -> Option<gsk::RenderNode> {
+        let s = gtk::Snapshot::new();
+        let (sx, sy) = (w / drawing.width, h / drawing.height);
+        s.push_clip(&Rect::new(0.0, 0.0, w, h));
+        s.scale(sx, sy);
+        let scale = sx.min(sy).max(1e-6);
+        let color = |[r, g, b, a]: [u8; 4]| rgba([r, g, b], f32::from(a) / 255.0);
+        for item in &drawing.items {
+            s.save();
+            if let Some([l, t, r, b]) = item.clip {
+                s.push_clip(&Rect::new(l, t, r - l, b - t));
+            }
+            match &item.shape {
+                MetafileShape::Path { path, even_odd, fill, stroke, dash } => {
+                    let path = outline(path, 1.0);
+                    if let Some(fill) = fill {
+                        s.append_fill(&path, if *even_odd { gsk::FillRule::EvenOdd } else { gsk::FillRule::Winding }, &color(*fill));
+                    }
+                    if let Some((line, width)) = stroke {
+                        // La línea más fina que hay, sea cual sea la escala.
+                        let stroke = gsk::Stroke::new(width.max(0.7 / scale));
+                        if dash.iter().sum::<f32>() * scale > 1.0 && dash.iter().all(|v| *v >= 0.0) {
+                            stroke.set_dash(dash);
+                        }
+                        s.append_stroke(&path, &stroke, &color(*line));
+                    }
+                }
+                MetafileShape::Bitmap { width, height, rgba, transform } => {
+                    let (row, rows) = (*width as usize * 4, *height as usize);
+                    let (w, h) = (*width as f32, *height as f32);
+                    let [a, b, c, d, e, f] = *transform;
+                    // En un cuadrado de 1 por 1, GSK reduciría el mapa de bits a un solo punto.
+                    if row > 0 && rows > 0 && rgba.len() >= row * rows && apply(&s, [a / w, b / w, c / h, d / h, e, f]) {
+                        let bytes = glib::Bytes::from(&rgba[..row * rows]);
+                        let texture = gdk::MemoryTexture::new(*width as i32, *height as i32, gdk::MemoryFormat::R8g8b8a8, &bytes, row);
+                        s.append_scaled_texture(&texture, gsk::ScalingFilter::Trilinear, &Rect::new(0.0, 0.0, w, h));
+                    }
+                }
+                MetafileShape::Text(text) => {
+                    if apply(&s, text.transform) {
+                        self.paint_metafile_text(&s, text, sy, &color);
+                    }
+                }
+            }
+            if item.clip.is_some() {
+                s.pop();
+            }
+            s.restore();
+        }
+        s.pop();
+        s.to_node()
+    }
+
+    /// El texto se compone a su tamaño en pantalla, `zoom` veces el del dibujo.
+    fn paint_metafile_text(&self, s: &gtk::Snapshot, t: &MetafileText, zoom: f32, color: &dyn Fn([u8; 4]) -> gdk::RGBA) {
+        let size = t.size * zoom;
+        if !(size > 0.1 && size < 4000.0) {
+            return;
+        }
+        let mut key = TextKey::plain(t.text.clone(), (size * pango::SCALE as f32) as i32, t.bold);
+        key.family(&t.family, t.italic);
+        let layout = self.layout(key);
+        let (own, height) = layout.pixel_size();
+        if own <= 0 {
+            return;
+        }
+        let own = own as f32;
+        let width = t.width.map(|w| w * zoom).filter(|w| *w > 0.0).unwrap_or(own);
+        let baseline = layout.baseline() as f32 / pango::SCALE as f32;
+        s.scale(1.0 / zoom, 1.0 / zoom);
+        s.translate(&Point::new(-width * t.align, t.valign.map_or(-baseline, |v| -(height as f32) * v)));
+        // Letras más estrechas o más anchas, para que el texto ocupe lo que ocupaba.
+        s.scale(width / own, 1.0);
+        if let Some(back) = t.background {
+            s.append_color(&color(back), &Rect::new(0.0, 0.0, own, height as f32));
+        }
+        s.append_layout(&layout, &color(t.color));
+        if t.underline {
+            s.append_color(&color(t.color), &Rect::new(0.0, baseline + size * 0.1, own, (size * 0.06).max(0.7)));
         }
     }
 
@@ -298,16 +399,7 @@ impl Grid {
             stroke.set_dash(&dash);
         }
         for part in &figure.parts {
-            let path = gsk::PathBuilder::new();
-            for step in &part.path {
-                match step {
-                    Segment::Move([x, y]) => path.move_to(x * z, y * z),
-                    Segment::Line([x, y]) => path.line_to(x * z, y * z),
-                    Segment::Cubic(a, b, c) => path.cubic_to(a[0] * z, a[1] * z, b[0] * z, b[1] * z, c[0] * z, c[1] * z),
-                    Segment::Close => path.close(),
-                }
-            }
-            let path = path.to_path();
+            let path = outline(&part.path, z);
             let rule = if part.even_odd { gsk::FillRule::EvenOdd } else { gsk::FillRule::Winding };
             match (part.paint, &figure.gradient) {
                 (FigurePaint::None, _) => {}
@@ -446,8 +538,42 @@ impl Grid {
     }
 }
 
+/// Aplica `x' = a·x + c·y + e`, `y' = b·x + d·y + f`. GSK no reconoce que una matriz es plana y no
+/// la pintaría, así que va por partes. Falso si lo aplasta todo.
+fn apply(s: &gtk::Snapshot, [a, b, c, d, e, f]: [f32; 6]) -> bool {
+    let wide = a.hypot(b);
+    let high = (a * d - b * c) / wide;
+    if !(wide > 0.0 && high.is_finite() && high != 0.0 && e.is_finite() && f.is_finite()) {
+        return false;
+    }
+    let lean = (a * c + b * d) / wide / high;
+    let mut t = gsk::Transform::new().translate(&Point::new(e, f));
+    if b != 0.0 || a < 0.0 {
+        t = t.rotate(b.atan2(a).to_degrees());
+    }
+    if lean != 0.0 {
+        t = t.skew(lean.atan().to_degrees(), 0.0);
+    }
+    s.transform(Some(&t.scale(wide, high)));
+    true
+}
+
+/// El trazado de una figura, multiplicado por `z`.
+fn outline(steps: &[Segment], z: f32) -> gsk::Path {
+    let path = gsk::PathBuilder::new();
+    for step in steps {
+        match step {
+            Segment::Move([x, y]) => path.move_to(x * z, y * z),
+            Segment::Line([x, y]) => path.line_to(x * z, y * z),
+            Segment::Cubic(a, b, c) => path.cubic_to(a[0] * z, a[1] * z, b[0] * z, b[1] * z, c[0] * z, c[1] * z),
+            Segment::Close => path.close(),
+        }
+    }
+    path.to_path()
+}
+
 /// Una imagen recortada, girada, volteada o transparente, en el sitio `r` de su ancla.
-fn paint_framed(s: &gtk::Snapshot, texture: &gdk::Texture, frame: &PictureFrame, r: &Rect, z: f32) {
+fn paint_framed(s: &gtk::Snapshot, frame: &PictureFrame, r: &Rect, z: f32, draw: &dyn Fn(&Rect)) {
     let center = (r.x() + r.width() / 2.0, r.y() + r.height() / 2.0);
     s.save();
     s.translate(&Point::new(center.0, center.1));
@@ -459,7 +585,7 @@ fn paint_framed(s: &gtk::Snapshot, texture: &gdk::Texture, frame: &PictureFrame,
     let (whole_w, whole_h) = (w / (right - left), h / (bottom - top));
     s.push_opacity(f64::from(frame.alpha));
     s.push_clip(&Rect::new(x, y, w, h));
-    s.append_scaled_texture(texture, gsk::ScalingFilter::Trilinear, &Rect::new(x - left * whole_w, y - top * whole_h, whole_w, whole_h));
+    draw(&Rect::new(x - left * whole_w, y - top * whole_h, whole_w, whole_h));
     s.pop();
     s.pop();
     s.restore();
