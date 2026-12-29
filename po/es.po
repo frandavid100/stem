@@ -1113,9 +1113,6 @@ msgstr "Resolver"
 msgid "Side Panel"
 msgstr "Panel lateral"
 
-msgid "Stem cannot save with a password: the file would be left without it."
-msgstr "Stem no puede guardar con contraseña: el archivo se quedaría sin ella."
-
 msgid "Stem does not have one of the functions of this formula"
 msgstr "Stem no tiene una de las funciones de esta fórmula"
 

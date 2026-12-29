@@ -16,8 +16,8 @@ pub struct Document {
     pub path: Option<PathBuf>,
     /// De dónde venía un libro recuperado: se propone al guardarlo.
     pub origin: Option<PathBuf>,
-    /// Se abrió con contraseña, que el motor no sabe volver a poner.
-    protected: bool,
+    /// La contraseña con la que se abrió: se vuelve a poner al guardar.
+    password: Option<io::Password>,
     /// Segmentaciones que ya faltan en el archivo guardado.
     lost: Vec<String>,
     title: String,
@@ -83,7 +83,7 @@ pub enum OpenError {
 
 fn new_session() -> Session {
     let mut session = Session::new();
-    session.set_region_override(region::find(&i18n::region_tag()).unwrap_or_else(region::default_region));
+    session.set_region_override(app_region());
     session
 }
 
@@ -97,7 +97,7 @@ impl Document {
             d.undo.clear();
             d.saved = d.wb.clone();
         }
-        Document { session, path: None, origin: None, protected: false, lost: Vec::new(), title, recent: Vec::new() }
+        Document { session, path: None, origin: None, password: None, lost: Vec::new(), title, recent: Vec::new() }
     }
 
     pub fn open(path: &Path, password: Option<&str>) -> Result<Document, OpenError> {
@@ -139,16 +139,44 @@ impl Document {
         let name = path.to_string_lossy().into_owned();
         let mut wb = read(&name, bytes, password)?;
         let mut session = new_session();
-        // La región se pone antes de calcular: cambiarla después recalcularía todo y convertiría
-        // en #REF! los resultados que vienen de otros libros.
-        wb.region = session.region();
         let mut calc = gridcraft_calc::Calc::new();
         calc.recalc_all_with_saved_unavailable(&mut wb);
         let title = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
         let mut state = DocState::from_saved(wb, Some(name), title.clone(), Trust::FromFile);
         state.calc = calc;
         session.add_document(state);
-        Ok(Document { session, path: Some(path.to_path_buf()), origin: None, protected: password.is_some(), lost: Vec::new(), title, recent: Vec::new() })
+        Ok(Document { session, path: Some(path.to_path_buf()), origin: None, password: password.and_then(|p| io::Password::new(p).ok()), lost: Vec::new(), title, recent: Vec::new() })
+    }
+
+    /// Los formatos de datos no guardan el ancho de las columnas: se ensanchan las que enseñarían
+    /// «####». No cuenta como un cambio. Basta con mirar el principio de cada columna.
+    pub fn fit_imported(&mut self) {
+        let extension = self.path.as_deref().and_then(|p| p.extension()?.to_str()).unwrap_or_default().to_lowercase();
+        if !["csv", "tsv", "txt", "ods", "xlsb"].contains(&extension.as_str()) {
+            return;
+        }
+        let mut formats: BTreeMap<(String, String), Vec<String>> = BTreeMap::new();
+        for sheet in &self.wb().sheets {
+            let mut looked: BTreeMap<u32, usize> = BTreeMap::new();
+            for (cell, content) in sheet.cells.iter() {
+                let code = self.wb().styles.get(content.style).num_fmt.as_str();
+                if code == "General" || !matches!(content.value, Value::Number(_)) {
+                    continue;
+                }
+                let count = looked.entry(cell.col).or_default();
+                *count += 1;
+                if *count <= 200 {
+                    formats.entry((sheet.name.clone(), code.to_string())).or_default().push(cell.a1());
+                }
+            }
+        }
+        for ((sheet, code), cells) in formats {
+            let _ = self.session.execute("home.numberFormat", json!({"sheet": sheet, "range": cells.join(","), "code": code}));
+        }
+        if let Some(state) = self.session.active_mut() {
+            state.undo.clear();
+            state.saved = state.wb.clone();
+        }
     }
 
     /// Otra versión de un libro, para comparar. Se queda como está en su archivo, sin calcular.
@@ -377,9 +405,9 @@ impl Document {
         }
     }
 
-    /// Al guardar, el archivo se quedaría sin su contraseña.
+    /// El archivo tiene contraseña.
     pub fn is_protected(&self) -> bool {
-        self.protected
+        self.password.is_some()
     }
 
     /// Segmentaciones de datos y escalas de tiempo que no se guardarían, porque ha cambiado la
@@ -496,12 +524,17 @@ impl Document {
     pub fn save(&mut self, path: &Path) -> Result<(), String> {
         let name = path.to_str().ok_or_else(|| crate::t!("The file name is not valid"))?;
         let wb = self.wb().clone();
-        let bytes = io::save_file_bytes(&wb, name).map_err(|e| e.to_string())?;
+        let mut bytes = io::save_file_bytes(&wb, name).map_err(|e| e.to_string())?;
+        // Los formatos de texto no admiten contraseña.
+        let password = self.password.clone().filter(|_| io::FileKind::from_path(name) == Some(io::FileKind::Xlsx));
+        if let Some(password) = &password {
+            bytes = io::encrypt(&bytes, password).map_err(|e| e.to_string())?;
+        }
         write(path, &bytes)?;
         self.title = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
         self.path = Some(path.to_path_buf());
         self.origin = None;
-        self.protected = false;
+        self.password = password;
         self.lost = gridcraft_xlsx::slicers_left_out(&wb);
         let title = self.title.clone();
         if let Some(d) = self.session.active_mut() {
@@ -531,8 +564,12 @@ pub(crate) fn edit_text(wb: &Workbook, index: usize, cell: CellRef) -> String {
     formula_text::display(&text, Document::locale(), wb, index)
 }
 
+fn app_region() -> &'static Region {
+    region::find(&i18n::region_tag()).unwrap_or_else(region::default_region)
+}
+
 fn read(name: &str, bytes: &[u8], password: Option<&str>) -> Result<Workbook, OpenError> {
-    let (wb, _) = io::open_bytes_with_password(name, bytes, password).map_err(|e| {
+    let (wb, _) = io::open_bytes_in(name, bytes, password, false, app_region()).map_err(|e| {
         let text = e.to_string();
         if text.contains(io::PASSWORD_REQUIRED) {
             OpenError::NeedsPassword

@@ -48,7 +48,7 @@ pub struct Ui {
     history: Rc<History>,
     losses: LossesButton,
     /// El libro y el estado con los que se miró si se pierde algo al guardar.
-    weighed: Cell<(usize, bool)>,
+    weighed: Cell<(usize, bool, bool)>,
     name_box: gtk::Entry,
     formula: gtk::TextView,
     zoom: Zoom,
@@ -729,6 +729,7 @@ impl Ui {
 
     fn add(self: &Rc<Self>, mut doc: Document, copy: Option<stem::recovery::Copy>, touched: bool) {
         doc.session.text_width = Some(std::sync::Arc::new(super::grid::text_width));
+        doc.fit_imported();
         // Un libro nuevo sin tocar deja su sitio al que se abre.
         let spare = self.page().filter(|p| touched && p.is_untouched());
         let grid = Grid::default();
@@ -873,17 +874,17 @@ impl Ui {
 
     /// Avisa en la cabecera de las partes del archivo que faltarían al guardar encima.
     fn weigh(&self, doc: &Document) {
-        let now = (std::sync::Arc::as_ptr(doc.wb()) as usize, doc.is_protected());
+        let now = (std::sync::Arc::as_ptr(doc.wb()) as usize, doc.is_dirty(), doc.import_only());
         if self.weighed.replace(now) == now {
             return;
         }
         let parts = doc.losses();
         if let Some(no_formulas) = doc.data_only() {
             self.losses.show(&files::import_reason(no_formulas), &[]);
-        } else if doc.path.is_none() || (parts.is_empty() && !doc.is_protected()) {
+        } else if doc.path.is_none() || parts.is_empty() {
             self.losses.hide();
         } else {
-            self.losses.show(&files::loss_reason(doc.is_protected(), &parts), &parts);
+            self.losses.show(&files::loss_reason(&parts), &parts);
         }
     }
 

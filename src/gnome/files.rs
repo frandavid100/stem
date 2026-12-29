@@ -166,12 +166,8 @@ pub fn save_as(ui: &Rc<Ui>) {
 }
 
 /// Qué se perdería al guardar encima, o nada.
-pub fn loss_reason(protected: bool, slicers: &[String]) -> String {
-    let reasons = [
-        protected.then(|| t!("Stem cannot save with a password: the file would be left without it.")),
-        (!slicers.is_empty()).then(|| t!("These slicers filter a pivot table or a table that has changed or is gone.")),
-    ];
-    reasons.into_iter().flatten().collect::<Vec<_>>().join(" ")
+pub fn loss_reason(slicers: &[String]) -> String {
+    if slicers.is_empty() { String::new() } else { t!("These slicers filter a pivot table or a table that has changed or is gone.") }
 }
 
 /// Qué le falta a un libro de un formato que se lee a medias.
@@ -188,12 +184,12 @@ async fn save_page(ui: &Rc<Ui>, page: &Rc<Page>) -> bool {
     if !page.grid.commit(false) {
         return false;
     }
-    let (path, losses, protected) = {
+    let (path, losses) = {
         let doc = page.doc.borrow();
-        (doc.path.clone().filter(|_| !doc.import_only()), doc.losses(), doc.is_protected())
+        (doc.path.clone().filter(|_| !doc.import_only()), doc.losses())
     };
     let Some(path) = path else { return save_copy(ui, page).await };
-    let reason = loss_reason(protected, &losses);
+    let reason = loss_reason(&losses);
     if !reason.is_empty() {
         match dialogs::ask_losses(&ui.window, &reason, &losses, true).await {
             Losses::Copy => return save_copy(ui, page).await,
@@ -210,7 +206,7 @@ async fn save_page(ui: &Rc<Ui>, page: &Rc<Page>) -> bool {
 async fn save_copy(ui: &Rc<Ui>, page: &Rc<Page>) -> bool {
     let (path, losses, import_only) = {
         let doc = page.doc.borrow();
-        (doc.path.clone().or(doc.origin.clone()).unwrap_or_else(|| PathBuf::from(doc.title())), doc.path.is_some() && (!doc.losses().is_empty() || doc.is_protected()), doc.import_only())
+        (doc.path.clone().or(doc.origin.clone()).unwrap_or_else(|| PathBuf::from(doc.title())), doc.path.is_some() && !doc.losses().is_empty(), doc.import_only())
     };
     let keep = path.extension().and_then(|e| e.to_str()).filter(|e| ["xlsx", "xlsm", "csv", "tsv"].contains(&e.to_lowercase().as_str()));
     let stem = path.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();

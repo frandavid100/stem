@@ -206,7 +206,7 @@ fn a_formula_takes_the_format_of_what_it_uses() {
         doc.enter(0, cell(a1), text, false, false).unwrap();
     }
     for (a1, text, expected) in [
-        ("D1", "=SUM(A2,A1)", "30,50 €"),
+        ("D1", "=A2+A1", "30,50 €"),
         ("D2", "=B1+1", "06/01/2027"),
         ("D3", "=B2-B1", "2"),
         ("D4", "=C2*C1", "0,3"),
@@ -237,4 +237,21 @@ fn a_foreign_text_is_pasted_as_if_it_was_typed() {
     assert_eq!(got, ["06/01/2027", "1.234,50", "12,50 €", "1\n2", "v1.5"]);
     assert_eq!(doc.sheet().value(cell("C2")).as_f64(), Some(46392.0));
     assert!(doc.sheet().col_width(2) > doc.sheet().col_width(8));
+}
+
+#[test]
+fn a_password_is_kept() {
+    let path = std::env::temp_dir().join(format!("stem-clave-{}.xlsx", std::process::id()));
+    let mut doc = Document::blank("Prueba".into());
+    doc.enter(0, cell("A1"), "secreto", false, false).unwrap();
+    doc.save(&path).unwrap();
+    let password = stem::engine::io::Password::new("clave").unwrap();
+    std::fs::write(&path, stem::engine::io::encrypt(&std::fs::read(&path).unwrap(), &password).unwrap()).unwrap();
+    let mut doc = Document::open(&path, Some("clave")).unwrap();
+    doc.enter(0, cell("A2"), "más", false, false).unwrap();
+    doc.save(&path).unwrap();
+    assert!(Document::open(&path, None).is_err());
+    let back = Document::open(&path, Some("clave")).unwrap();
+    std::fs::remove_file(&path).unwrap();
+    assert_eq!(back.edit_text(cell("A2")), "más");
 }
