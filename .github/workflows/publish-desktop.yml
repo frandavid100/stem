@@ -1,0 +1,55 @@
+name: Publish Stem for Windows and Mac
+# Publishes the packages of two finished runs, without building them again. The runs are named in
+# packaging/desktop-release.json, so publishing is always a commit to main.
+on:
+  push:
+    branches: [main]
+    paths: ['packaging/desktop-release.json']
+permissions:
+  contents: read
+concurrency: publish-desktop
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      actions: read
+      contents: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { system: windows, artifact: Stem-Windows, title: Stem for Windows }
+          - { system: macos, artifact: Stem-Mac, title: Stem for Mac }
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      SYSTEM: ${{ matrix.system }}
+      ARTIFACT: ${{ matrix.artifact }}
+      TITLE: ${{ matrix.title }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check the run and its packages
+        run: |
+          run=$(jq -er --arg system "$SYSTEM" '.[$system] | numbers' packaging/desktop-release.json)
+          gh api "repos/$GH_REPO/actions/runs/$run" > run.json
+          jq -e --arg repo "$GH_REPO" --arg path ".github/workflows/$SYSTEM.yml" \
+            '.conclusion == "success" and .path == $path and .head_branch == "main" and .head_repository.full_name == $repo' run.json
+          source=$(jq -r .head_sha run.json)
+          git merge-base --is-ancestor "$source" HEAD
+          gh run download "$run" --name "$ARTIFACT" --dir assets
+          version=$(cat assets/version.txt)
+          rm assets/version.txt
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[a-z]+\.[0-9]+)?-$SYSTEM\.[0-9]+$ ]]
+          (cd assets && tr -d '\r' < SHA256SUMS > sums && mv sums SHA256SUMS && sha256sum --check SHA256SUMS && ls -l)
+          test -f "docs/releases/v$version.md"
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+          echo "SOURCE=$source" >> "$GITHUB_ENV"
+      - name: Publish
+        run: |
+          if gh release view "v$VERSION" > /dev/null 2>&1; then echo "$VERSION is already published"; exit; fi
+          gh release create "v$VERSION" assets/* --target "$SOURCE" --title "$TITLE ${VERSION%-*} (experimental)" \
+            --notes-file "docs/releases/v$VERSION.md" --prerelease --latest=false

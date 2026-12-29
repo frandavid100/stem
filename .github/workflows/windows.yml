@@ -2,6 +2,10 @@ name: Stem for Windows
 # Builds the installer and the ZIP, and tries both on a clean Windows. It publishes nothing.
 on:
   workflow_dispatch:
+  # Only a build of main can be published: see publish-desktop.yml.
+  push:
+    branches: [main]
+    paths: ['.github/workflows/windows.yml', 'packaging/windows/**', 'tools/*windows*']
   pull_request:
     paths:
       - '.github/workflows/windows.yml'

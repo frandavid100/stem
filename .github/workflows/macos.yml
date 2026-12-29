@@ -2,6 +2,10 @@ name: Stem for Mac
 # Builds the app for Apple silicon and tries it on Macs without GTK. It publishes nothing.
 on:
   workflow_dispatch:
+  # Only a build of main can be published: see publish-desktop.yml.
+  push:
+    branches: [main]
+    paths: ['.github/workflows/macos.yml', 'packaging/macos/**', 'tools/*macos*']
   pull_request:
     paths:
       - '.github/workflows/macos.yml'
