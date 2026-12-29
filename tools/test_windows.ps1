@@ -15,6 +15,8 @@ if ($Installer) {
     Expand-Archive "$output/Stem-$version-x86_64-portable.zip" $stage
     $stage = Join-Path $stage "Stem-$version-x86_64"
 }
+# En la pantalla de las máquinas de GitHub, de 1024 × 768, no cabe ni la ventana normal.
+try { Set-DisplayResolution -Width 1600 -Height 1000 -Force -ErrorAction Stop } catch { Write-Output "display: $_" }
 $env:PATH = "$env:SystemRoot\system32;$env:SystemRoot"
 $exe = Join-Path $stage 'bin/stem.exe'
 
@@ -114,6 +116,7 @@ foreach ($i in 1..2) {
     Write-Output "maximized: normal $normal, large $large, after F9 $(Get-Size), zoomed $([Win.Api]::IsZoomed($p.MainWindowHandle))"
     if ((Get-Size) -ne $large) { throw 'The window did not stay maximized' }
 }
+Save-Screen 'maximized'
 [Win.Api]::ShowWindow($p.MainWindowHandle, 9) | Out-Null
 Start-Sleep 1
 Write-Output "restored: $(Get-Size)"
