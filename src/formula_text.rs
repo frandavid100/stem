@@ -1,6 +1,6 @@
 //! Lo que se teclea y lo que se ve, frente a lo que guarda el motor: idioma de las fórmulas,
 //! decimales y fechas de la región.
-use crate::functions_es::NAMES;
+use crate::{functions_es::NAMES, local};
 use gridcraft_core::{CellRef, Region, parse};
 use gridcraft_engine::formula::{self, FormulaLocale, ParseError, lexer};
 use gridcraft_model::Workbook;
@@ -43,7 +43,10 @@ pub fn display(text: &str, locale: FormulaLocale, wb: &Workbook, sheet: usize) -
     let known = |name: &str| wb.name(name, sheet).is_some() || wb.table(name).is_some();
     let shown = formula::parse(body).and_then(|e| formula::print_input(&e, locale, known));
     match shown {
-        Ok(shown) => format!("={}", rename(&shown, locale, |n| Some(local_name(n, locale).to_string()))),
+        Ok(shown) => {
+            let shown = rename(&shown, locale, |n| Some(local_name(n, locale).to_string()));
+            format!("={}", if locale == FormulaLocale::Es { local::formula_to_spanish(&shown) } else { shown })
+        }
         Err(_) => text.to_string(),
     }
 }
@@ -61,6 +64,9 @@ pub fn canonical(
     if is_text || text.starts_with('\'') {
         return Ok(text.to_string());
     }
+    if let Some(value) = local::typed(text).filter(|_| locale == FormulaLocale::Es) {
+        return Ok(value.to_string());
+    }
     if let Some(typed) = parse::canonical_typed_input(text, wb.date_system, region) {
         return Ok(typed);
     }
@@ -72,7 +78,7 @@ pub fn canonical(
         return Ok(text.to_string());
     }
     let known = |name: &str| wb.name(name, sheet).is_some() || wb.table(name).is_some();
-    let body = if locale == FormulaLocale::Es { rename(text[1..].trim(), locale, |n| english_name(n).map(str::to_string)) } else { text[1..].to_string() };
+    let body = if locale == FormulaLocale::Es { rename(&local::formula_from_spanish(text[1..].trim()), locale, |n| english_name(n).map(str::to_string)) } else { text[1..].to_string() };
     // Como Excel, cierra los paréntesis que falten al final.
     let expr = formula::parse_closing_parens(&format!("={body}"), |t| formula::parse_input(t, locale, known))?;
     Ok(format!("={}", formula::print(&expr)))
@@ -147,6 +153,7 @@ mod tests {
             ("=SI.ERROR(BUSCARX(A1;B:B;C:C);\"no\")", "=IFERROR(XLOOKUP(A1,B:B,C:C),\"no\")"),
             ("=SI(Y(A1>1;NO(B1));VERDADERO;FALSO)", "=IF(AND(A1>1,NOT(B1)),TRUE,FALSE)"),
             ("=AÑO(HOY())", "=YEAR(TODAY())"),
+            ("=SI.ERROR(A1;#N/D)", "=IFERROR(A1,#N/A)"),
         ] {
             assert_eq!(enter(es).unwrap(), en);
             assert_eq!(display(en, FormulaLocale::Es, &Workbook::new(), 0), es);

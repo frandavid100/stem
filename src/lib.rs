@@ -3,6 +3,7 @@ pub mod document;
 pub mod formula_text;
 mod functions_es;
 pub mod i18n;
+pub mod local;
 pub mod look;
 
 pub use gridcraft_core as core;

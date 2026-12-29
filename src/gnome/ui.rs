@@ -77,6 +77,13 @@ pub fn popup(popover: &impl IsA<gtk::Popover>, parent: &impl IsA<gtk::Widget>, x
     popover.popup();
 }
 
+/// Cierra el menú en el que está un control.
+pub fn close(inside: &impl IsA<gtk::Widget>) {
+    if let Some(popover) = inside.ancestor(gtk::Popover::static_type()).and_downcast::<gtk::Popover>() {
+        popover.popdown();
+    }
+}
+
 pub fn main_menu() -> gtk::MenuButton {
     let menu = gio::Menu::new();
     let theme = gio::MenuItem::new(None, None);
@@ -117,7 +124,7 @@ impl History {
         let menu = gtk::MenuButton::builder().icon_name("pan-down-symbolic").popover(&popover).tooltip_text(t!("History")).build();
         menu.set_sensitive(false);
         list.connect_row_activated(move |list, row| {
-            super::palette::close(list);
+            close(list);
             let action = if command == "edit.undo" { "win.undo" } else { "win.redo" };
             let _ = list.activate_action(action, Some(&(row.index() + 1).to_variant()));
         });
@@ -543,6 +550,7 @@ impl Ui {
     fn finish(&self, page: &Page, result: Result<Json, String>) -> Option<Json> {
         page.grid.refresh();
         self.update();
+        self.back_to_sheet();
         match result {
             Ok(value) => Some(value),
             Err(e) => {
@@ -550,6 +558,20 @@ impl Ui {
                 None
             }
         }
+    }
+
+    /// Después de usar la barra se sigue en la hoja: lo siguiente que se teclee es para ella.
+    pub fn back_to_sheet(&self) {
+        let (window, bar) = (self.window.clone(), self.bar.get().map(|b| b.toolbar.root.clone()));
+        let (Some(bar), Some(grid)) = (bar, self.page().map(|p| p.grid.clone())) else { return };
+        // Los menús terminan de cerrarse antes.
+        glib::idle_add_local_once(move || {
+            let Some(focus) = gtk::prelude::GtkWindowExt::focus(&window) else { return };
+            let open = focus.ancestor(gtk::MenuButton::static_type()).and_downcast::<gtk::MenuButton>().is_some_and(|b| b.is_active());
+            if focus.is_ancestor(&bar) && !open && !focus.is::<gtk::Text>() && focus.ancestor(gtk::Popover::static_type()).is_none() {
+                grid.grab_focus();
+            }
+        });
     }
 
     pub fn toast(&self, text: &str) {
@@ -845,7 +867,7 @@ fn zoom_row(value: &gtk::Label) -> gtk::Box {
         let button = gtk::Button::builder().child(&name).css_classes(["flat", "menu-row"]).build();
         button.set_action_name(Some("win.zoom"));
         button.set_action_target_value(Some(&(percent as f64).to_variant()));
-        button.connect_clicked(super::palette::close);
+        button.connect_clicked(close);
         list.append(&button);
     }
     let label = gtk::Box::new(gtk::Orientation::Horizontal, 6);

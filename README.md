@@ -6,7 +6,7 @@ La interfaz es GTK 4 y libadwaita; el motor es [GridCraft](https://github.com/st
 **Está en pruebas.** Stem avisa antes de guardar un libro del que perdería algo: texto con varios
 formatos en una celda, formas agrupadas, segmentaciones y algunas tablas dinámicas.
 
-- Compilar: `cargo build --release` (hacen falta `libgtk-4-dev` 4.14 y `libadwaita-1-dev` 1.5). Los menús de elemento vienen de [posy-ui](https://github.com/frandavid100/posy-ui), que es privado: si Cargo no puede descargarlo, `CARGO_NET_GIT_FETCH_WITH_CLI=true` usa la sesión de Git.
+- Compilar: `cargo build --release` (hacen falta `libgtk-4-dev` 4.14 y `libadwaita-1-dev` 1.5). La barra, los menús, la paleta y el historial vienen de [posy-ui](https://github.com/frandavid100/posy-ui), común con Leaf y Petal.
 - Probar: `cargo test --release`.
 - Paquete de prueba: `packaging/build-bundle.sh` deja un Flatpak en `dist/`.
 - Buscar cierres con archivos reales: `STEM_CHECK=lista.txt stem`, con una ruta por línea.

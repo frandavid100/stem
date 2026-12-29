@@ -962,3 +962,144 @@ msgstr "Salir"
 
 msgid "These slicers filter a pivot table or a table that has changed or is gone. Save a copy to keep the original file as it is."
 msgstr "Estas segmentaciones filtran una tabla dinámica o una tabla que ha cambiado o ya no está. Guarda una copia para conservar el archivo original como está."
+
+msgid "Reference isn't valid."
+msgstr "Esa referencia no es válida."
+
+msgid "A source reference overlaps the destination area."
+msgstr "El origen se solapa con el destino."
+
+msgid "A table can't overlap a PivotTable report."
+msgstr "Una tabla no puede solaparse con una tabla dinámica."
+
+msgid "A table can't overlap another table."
+msgstr "Una tabla no puede solaparse con otra."
+
+msgid "A table can't overlap merged cells."
+msgstr "Una tabla no puede contener celdas combinadas."
+
+msgid "A workbook must contain at least one visible worksheet."
+msgstr "Un libro necesita al menos una hoja visible."
+
+msgid "Cannot change part of a merged cell."
+msgstr "No se puede cambiar una parte de una celda combinada."
+
+msgid "Multi-cell array formulas aren't allowed in tables."
+msgstr "Una tabla no admite fórmulas matriciales de varias celdas."
+
+msgid "No cells were found."
+msgstr "No se ha encontrado ninguna celda."
+
+msgid "Nothing to paste."
+msgstr "No hay nada que pegar."
+
+msgid "Select data for the chart first."
+msgstr "Selecciona antes los datos del gráfico."
+
+msgid "That selection is too large to fill."
+msgstr "La selección es demasiado grande para rellenarla."
+
+msgid "The cell you are trying to change is on a protected sheet that does not allow selecting it."
+msgstr "Esa celda está en una hoja protegida."
+
+msgid "The cell you're trying to change is on a protected sheet."
+msgstr "Esa celda está en una hoja protegida."
+
+msgid "The copied cells don't fit here: paste them where the whole copied area fits on the sheet."
+msgstr "Las celdas copiadas no caben aquí."
+
+msgid "The copied cells don't fit on the sheet at this position."
+msgstr "Las celdas copiadas no caben aquí."
+
+msgid "The copied sheet no longer exists."
+msgstr "La hoja copiada ya no existe."
+
+msgid "The copy area is the whole sheet; there is no room to insert it."
+msgstr "Se ha copiado la hoja entera y no hay sitio para insertarla."
+
+msgid "The cut area can't be pasted into rows the filter hides."
+msgstr "No se puede pegar en filas ocultas por el filtro."
+
+msgid "The cut cells' sheet no longer exists."
+msgstr "La hoja de las celdas cortadas ya no existe."
+
+msgid "The cut rows or columns can't be inserted inside themselves."
+msgstr "Las filas o columnas cortadas no se pueden insertar dentro de sí mismas."
+
+msgid "The fill is too large."
+msgstr "El relleno es demasiado grande."
+
+msgid "The name entered already exists. Enter a unique name."
+msgstr "Ese nombre ya existe."
+
+msgid "The name that you entered is not valid."
+msgstr "Ese nombre no es válido."
+
+msgid "The number must be between 1 and 409."
+msgstr "El número tiene que estar entre 1 y 409."
+
+msgid "Column width must be between 0 and 255 characters."
+msgstr "El ancho de la columna tiene que estar entre 0 y 255 caracteres."
+
+msgid "Row height must be between 0 and 409.5 points."
+msgstr "El alto de la fila tiene que estar entre 0 y 409,5 puntos."
+
+msgid "The replacements make too much text. Replace in a smaller range."
+msgstr "El texto resultante es demasiado largo. Reemplaza en menos celdas."
+
+msgid "The selection has no visible rows to copy."
+msgstr "La selección no tiene filas visibles que copiar."
+
+msgid "The sheet is protected with a password. Unprotect it first (Review › Unprotect Sheet)."
+msgstr "La hoja está protegida con contraseña."
+
+msgid "The text has more rows or columns than a sheet has."
+msgstr "El texto tiene más filas o columnas de las que caben en una hoja."
+
+msgid "The workbook is protected and cannot be changed."
+msgstr "El libro está protegido y no se puede cambiar."
+
+msgid "There's a problem with this formula."
+msgstr "Hay un problema con esta fórmula."
+
+msgid "There's no comment in this cell."
+msgstr "Esta celda no tiene ninguna nota."
+
+msgid "There's no hyperlink in this cell."
+msgstr "Esta celda no tiene ningún enlace."
+
+msgid "There's no room below the selection for the totals."
+msgstr "No hay sitio debajo de la selección para los totales."
+
+msgid "There's no room below the table for the total row."
+msgstr "No hay sitio debajo de la tabla para la fila de totales."
+
+msgid "There's no room next to the selection for the result."
+msgstr "No hay sitio junto a la selección para el resultado."
+
+msgid "There's no room to the right of the selection for the total."
+msgstr "No hay sitio a la derecha de la selección para el total."
+
+msgid "This action won't work on multiple selections."
+msgstr "Esto no funciona con varias selecciones a la vez."
+
+msgid "This operation isn't allowed: it would shift cells in a table on your worksheet."
+msgstr "No se puede hacer, porque movería las celdas de una tabla."
+
+msgid "To do this, all the merged cells need to be the same size."
+msgstr "Para esto, todas las celdas combinadas tienen que ser del mismo tamaño."
+
+msgid "To prevent possible loss of data, GridCraft cannot shift nonblank cells off of the worksheet."
+msgstr "No se puede hacer, porque sacaría de la hoja celdas con contenido."
+
+msgid "To prevent possible loss of data, cells can't be pushed off the end of the worksheet."
+msgstr "No se puede hacer, porque sacaría de la hoja celdas con contenido."
+
+msgid "To prevent possible loss of data, columns cannot be shifted off of the worksheet."
+msgstr "No se puede hacer, porque sacaría de la hoja columnas con contenido."
+
+msgid "You can't change part of an array."
+msgstr "No se puede cambiar una parte de una matriz."
+
+msgid "You can't merge cells in a table."
+msgstr "No se pueden combinar celdas de una tabla."

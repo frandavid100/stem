@@ -130,6 +130,16 @@ pub(super) fn rect(x: f64, y: f64, w: f64, h: f64) -> Rect {
 
 pub type Callback = Box<dyn Fn(Event)>;
 
+/// Una nota, o una conversación con sus respuestas.
+fn note_text(comment: &stem::model::Comment) -> String {
+    let said = |author: &str, text: &str| if author.is_empty() { text.trim().to_string() } else { format!("{author}: {}", text.trim()) };
+    // El texto de una nota clásica ya empieza por su autor, si lo tiene.
+    let first = if comment.threaded { said(&comment.author, &comment.text) } else { comment.text.trim().to_string() };
+    let all: Vec<String> = std::iter::once(first).chain(comment.replies.iter().map(|(a, t)| said(a, t))).collect();
+    // Lo que sigue no se leería en una ventanita.
+    all.join("\n\n").chars().take(2000).collect()
+}
+
 mod imp {
     use super::*;
 
@@ -243,6 +253,7 @@ mod imp {
             grid.set_overflow(gtk::Overflow::Hidden);
             grid.setup_editor();
             grid.setup_input();
+            grid.set_has_tooltip(true);
         }
         fn dispose(&self) {
             if let Some(source) = self.autoscroll.take() {
@@ -259,6 +270,18 @@ mod imp {
     impl WidgetImpl for Grid {
         fn measure(&self, _: gtk::Orientation, _: i32) -> (i32, i32, i32, i32) {
             (120, 400, -1, -1)
+        }
+        /// La nota de la celda por la que pasa el ratón.
+        fn query_tooltip(&self, x: i32, y: i32, keyboard: bool, tooltip: &gtk::Tooltip) -> bool {
+            let grid = self.obj();
+            let Some(g) = grid.geometry().filter(|g| !keyboard && x as f64 >= g.head.0 && y as f64 >= g.head.1) else { return false };
+            let cell = grid.merged(g.cell_at(x as f64, y as f64));
+            let Some(Some(text)) = grid.read(|d| d.sheet().comments.get(&cell.start).map(super::note_text)) else { return false };
+            let label = gtk::Label::builder().label(text).xalign(0.0).wrap(true).max_width_chars(50).build();
+            tooltip.set_custom(Some(&label));
+            let r = g.rect(cell);
+            tooltip.set_tip_area(&gdk::Rectangle::new(r.x() as i32, r.y() as i32, r.width() as i32, r.height() as i32));
+            true
         }
         fn size_allocate(&self, width: i32, height: i32, baseline: i32) {
             self.parent_size_allocate(width, height, baseline);

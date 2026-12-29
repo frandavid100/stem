@@ -1,5 +1,6 @@
 //! El aspecto final de una celda: estilo propio, tabla y formato condicional. Sigue a
 //! `cell_paint.rs` de GridCraft (MIT/Apache-2.0), que solo existe dentro de su interfaz.
+use crate::local;
 use gridcraft_core::{CellRef, Value};
 use gridcraft_engine::{cf::{CfCache, CfLook}, display, numfmt, tables};
 use gridcraft_model::{BorderLine, Color, HAlign, PatternType, Sheet, Style, Underline, Workbook};
@@ -86,6 +87,9 @@ pub fn shown(wb: &Workbook, sh: &Sheet, c: CellRef, v: &Value, st: &Style, width
         let max = (width / digit).floor().max(1.0) as usize;
         let text = numfmt::format_general_fit_in(*n, max.min(11), wb.region).unwrap_or_else(|| "#".repeat(max));
         return plain(text, true);
+    }
+    if let Some(text) = local::value(v) {
+        return plain(text.to_string(), false);
     }
     let f = display::format(v, code, wb);
     Shown { text: f.text, color: f.color.and_then(|c| c.rgb()), numeric: f.numeric, repeat: f.fill }

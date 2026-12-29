@@ -1,5 +1,5 @@
 //! Ventanitas: filtro de una columna, notas, enlaces, atajos y «Acerca de».
-use super::{palette::close, ui::Ui};
+use super::ui::{Ui, close};
 use adw::prelude::*;
 use gtk::{gdk, glib};
 use serde_json::json;
@@ -51,7 +51,13 @@ pub fn filter(ui: &Rc<Ui>, cell: CellRef, at: gdk::Rectangle) {
         .iter()
         .take(MAX_CHOICES)
         .map(|c| {
-            let label = if c.value.is_none() { t!("(Blank)") } else { c.label.clone() };
+            let value = match c.label.as_str() {
+                "TRUE" => Some(stem::core::Value::Bool(true)),
+                "FALSE" => Some(stem::core::Value::Bool(false)),
+                text => stem::core::CellError::parse(text).map(stem::core::Value::Error),
+            };
+            let label = value.as_ref().and_then(stem::local::value).map_or_else(|| c.label.clone(), str::to_string);
+            let label = if c.value.is_none() { t!("(Blank)") } else { label };
             let check = gtk::CheckButton::builder().label(label).active(c.checked).build();
             list.append(&check);
             check

@@ -1,5 +1,5 @@
 //! Un libro abierto: una sesión del motor, su archivo y lo que se perdería al guardarlo.
-use crate::{formula_text, i18n};
+use crate::{formula_text, i18n, local};
 use gridcraft_core::{CellRef, RangeRef, Region, region};
 use gridcraft_engine::{DocState, Selection, Session, Trust, display, formula::FormulaLocale, io};
 use gridcraft_engine::cmd::data::{FilterChoice, filter_choices};
@@ -117,6 +117,11 @@ impl Document {
         if display::formula_hidden(wb, sheet, cell) {
             return String::new();
         }
+        if sheet.cell(cell).is_some_and(|c| c.formula.is_none())
+            && let Some(text) = local::value(&sheet.value(cell))
+        {
+            return text.to_string();
+        }
         let text = display::edit_text(wb, sheet, cell);
         // Más de lo que admite Excel en una celda solo lo tiene un archivo dañado o malicioso.
         if text.len() > 4 * 32767 {
@@ -148,6 +153,24 @@ impl Document {
             self.run("cell.set", json!({"cell": cell.a1(), "sheet": name, "input": input, "inPlace": kept}))?;
         }
         Ok(())
+    }
+
+    /// Rellena arrastrando. Las series de días y meses del motor están en inglés: se le dan las otras.
+    pub fn auto_fill(&mut self, source: RangeRef, target: RangeRef) -> Result<Json, String> {
+        let first = self.sheet().value(source.start);
+        let capital = first.as_text().and_then(|t| t.chars().next()).is_some_and(char::is_uppercase);
+        let lists = local::lists(capital);
+        if let Some(state) = self.session.active_mut()
+            && state.wb.custom_lists != lists
+        {
+            // No es un cambio del libro, que no guarda las series.
+            let saved = !state.is_dirty();
+            Arc::make_mut(&mut state.wb).custom_lists = lists;
+            if saved {
+                state.saved = state.wb.clone();
+            }
+        }
+        self.run("edit.autoFill", json!({"source": source.a1(), "target": target.a1()}))
     }
 
     /// El motor solo filtra con el filtro de la hoja, que es uno. Una tabla guarda el suyo aparte:

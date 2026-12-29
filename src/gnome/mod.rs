@@ -4,7 +4,6 @@ mod check;
 mod dialogs;
 mod files;
 mod grid;
-mod palette;
 mod recent;
 mod sidebar;
 mod ui;

@@ -209,7 +209,10 @@ impl Sidebar {
         for hit in list.iter().take(500) {
             let (name, cell) = (hit["sheet"].as_str().unwrap_or_default(), hit["cell"].as_str().unwrap_or_default());
             let Some(index) = doc.wb().sheets.iter().position(|s| s.name == name) else { continue };
-            let shown = stem::core::CellRef::parse(cell).map(|c| stem::engine::display::cell_text(doc.wb(), &doc.wb().sheets[index], c));
+            let shown = stem::core::CellRef::parse(cell).map(|c| {
+                let sheet = &doc.wb().sheets[index];
+                stem::local::value(&sheet.value(c)).map_or_else(|| stem::engine::display::cell_text(doc.wb(), sheet, c), str::to_string)
+            });
             let shown = shown.unwrap_or_default().replace('\n', " ");
             let text = gtk::Label::builder().label(shown).xalign(0.0).ellipsize(gtk::pango::EllipsizeMode::End).build();
             let place = gtk::Label::builder().label(format!("{name}, {cell}")).xalign(0.0).ellipsize(gtk::pango::EllipsizeMode::End).build();

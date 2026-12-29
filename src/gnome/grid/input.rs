@@ -513,7 +513,14 @@ impl Grid {
                 self.run("home.rowHeight", json!({"rows": self.selected_lines(false, row), "height": height}));
             }
             Drag::Fill { source, target } if source != target => {
-                self.run("edit.autoFill", json!({"source": source.a1(), "target": target.a1()}));
+                if let Some(doc) = self.doc() {
+                    let result = doc.borrow_mut().auto_fill(source, target);
+                    if let Err(e) = result {
+                        self.emit(Event::Error(e));
+                    }
+                    self.refresh();
+                    self.emit(Event::Changed);
+                }
             }
             Drag::Object { object, start, now, .. } if start != now => {
                 let cell = g.cell_at((now.x() as f64).max(g.head.0), (now.y() as f64).max(g.head.1));

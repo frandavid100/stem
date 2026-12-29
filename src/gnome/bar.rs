@@ -1,11 +1,10 @@
 //! La barra inferior: el formato de la celda y un menú por cada cosa que puede haber en la hoja.
 use super::{
-    palette::{Palette, close},
-    ui::{Ui, item, run_item, section},
+    ui::{Ui, close, item, run_item, section},
 };
 use adw::prelude::*;
 use gtk::{gio, glib};
-use posy_ui::{ElementMenu, Group, Page, Placement, Tool, Toolbar};
+use posy_ui::{Color, ElementMenu, Group, Page, Palette, Placement, Tool, Toolbar};
 use serde_json::{Value as Json, json};
 use std::{
     cell::Cell,
@@ -154,6 +153,13 @@ fn heading(text: String) -> gtk::Label {
     gtk::Label::builder().label(text).xalign(0.0).css_classes(["heading"]).build()
 }
 
+fn menu_buttons(root: &gtk::Widget) -> Vec<gtk::MenuButton> {
+    if let Some(button) = root.downcast_ref::<gtk::MenuButton>() {
+        return vec![button.clone()];
+    }
+    std::iter::successors(root.first_child(), |w| w.next_sibling()).flat_map(|w| menu_buttons(&w)).collect()
+}
+
 impl Bar {
     pub fn new(ui: &Rc<Ui>) -> Rc<Bar> {
         // Formato de número.
@@ -208,7 +214,7 @@ impl Bar {
             s.set_text(&if stem::i18n::is_spanish() { text.replace('.', ",") } else { text });
             glib::Propagation::Stop
         });
-        let text_color = Self::palette(ui, t!("Automatic"), "home.fontColor", "color");
+        let text_color = Self::palette(ui, t!("Automatic"), "home.fontColor");
         let font_row = gtk::Box::new(gtk::Orientation::Horizontal, 6);
         font.set_hexpand(true);
         font_row.append(&font);
@@ -221,7 +227,7 @@ impl Bar {
         ])));
 
         // Celda.
-        let fill_color = Self::palette(ui, t!("No Fill"), "home.fillColor", "color");
+        let fill_color = Self::palette(ui, t!("No Fill"), "home.fillColor");
         let fill = menu_button("stem-fill-symbolic", t!("Fill Color"));
         fill.set_popover(Some(&popover(&[fill_color.root.upcast_ref()])));
 
@@ -347,14 +353,32 @@ impl Bar {
             stat_rows,
         });
         bar.connect(ui);
+        for button in menu_buttons(&bar.toolbar.root) {
+            if let Some(popover) = button.popover() {
+                popover.connect_closed(glib::clone!(
+                    #[weak]
+                    ui,
+                    move |_| ui.back_to_sheet()
+                ));
+            }
+        }
         bar
     }
 
-    fn palette(ui: &Rc<Ui>, automatic: String, id: &'static str, key: &'static str) -> Palette {
+    /// Los colores del tema se guardan por su índice, para que cambien con él.
+    fn palette(ui: &Rc<Ui>, none: String, id: &'static str) -> Palette {
         let weak = Rc::downgrade(ui);
-        Palette::new(ui, automatic, move |color| {
+        Palette::new(&none, move |color| {
+            let color = match color {
+                Color::None => json!("auto"),
+                Color::Theme(index) => json!({"theme": index}),
+                Color::Fixed(c) => {
+                    let [r, g, b] = [c.red(), c.green(), c.blue()].map(|v| (v * 255.0).round() as u8);
+                    json!(format!("#{r:02X}{g:02X}{b:02X}"))
+                }
+            };
             if let Some(ui) = weak.upgrade() {
-                ui.run(id, json!({key: color}));
+                ui.run(id, json!({"color": color}));
             }
         })
     }
@@ -486,7 +510,11 @@ impl Bar {
         }
         self.font.set_selected(index as u32);
         self.size.set_value(style.font.size as f64);
-        self.palettes.iter().for_each(|p| p.update(wb));
+        let theme = std::array::from_fn(|i| {
+            let [r, g, b] = stem::model::Color::Theme(i as u8, 0).resolve(&wb.theme).unwrap_or([0; 3]).map(|v| v as f32 / 255.0);
+            gtk::gdk::RGBA::new(r, g, b, 1.0)
+        });
+        self.palettes.iter().for_each(|p| p.set_theme(&theme));
         let h = match style.align.h {
             HAlign::Left => Some(0),
             HAlign::Center => Some(1),
