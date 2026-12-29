@@ -25,7 +25,6 @@ textview.cell-editor { padding: 1px 3px; }
 .formula-field:focus-within { outline: 2px solid alpha(@accent_color, 0.5); outline-offset: -2px; }
 .tool-bar { padding: 6px; }
 .tool-bar separator { margin: 6px 3px; }
-.menu-row { padding: 6px 10px; font-weight: normal; }
 .swatch { padding: 2px; min-width: 24px; min-height: 24px; border-radius: 6px; }
 .completion row { padding: 5px 6px; }
 .sheet-list row { padding: 9px 6px 8px 6px; margin-bottom: 4px; }

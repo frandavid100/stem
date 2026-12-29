@@ -703,10 +703,10 @@ msgid "Zoom"
 msgstr "Zoom"
 
 msgid "Zoom In"
-msgstr "Ampliar"
+msgstr "Aumentar zoom"
 
 msgid "Zoom Out"
-msgstr "Reducir"
+msgstr "Disminuir zoom"
 
 msgid "{name} (copy)"
 msgstr "{name} (copia)"

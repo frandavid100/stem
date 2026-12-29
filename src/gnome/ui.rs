@@ -2,7 +2,7 @@
 use super::{bar::Bar, dialogs, files, grid::{Event, Grid}, recent, sidebar::Sidebar};
 use adw::prelude::*;
 use gtk::{gdk, gio, glib};
-use posy_ui::{History, Room};
+use posy_ui::{History, Room, Zoom};
 use serde_json::{Value as Json, json};
 use std::{
     cell::{Cell, OnceCell, RefCell},
@@ -27,7 +27,7 @@ pub struct Ui {
     modified: gtk::Label,
     name_box: gtk::Entry,
     formula: gtk::TextView,
-    zoom: gtk::Label,
+    zoom: Zoom,
     sidebar: OnceCell<Rc<Sidebar>>,
     bar: OnceCell<Rc<Bar>>,
 }
@@ -205,6 +205,14 @@ impl Ui {
             bar: OnceCell::new(),
         });
         own.replace(Rc::downgrade(&ui));
+        if let Some(menu) = document_menu.popover() {
+            let ui = Rc::downgrade(&ui);
+            menu.connect_closed(move |_| {
+                if let Some(ui) = ui.upgrade() {
+                    ui.back_to_sheet();
+                }
+            });
+        }
         let sidebar = Sidebar::new(Rc::downgrade(&ui));
         ui.split.set_sidebar(Some(&sidebar.root));
         let _ = ui.sidebar.set(sidebar);
@@ -534,15 +542,16 @@ impl Ui {
         }
     }
 
-    /// Después de usar la barra se sigue en la hoja: lo siguiente que se teclee es para ella.
+    /// Después de usar la barra o el menú del libro se sigue en la hoja: lo siguiente que se teclee es para ella.
     pub fn back_to_sheet(&self) {
         let (window, bar) = (self.window.clone(), self.bar.get().map(|b| b.toolbar.root.clone()));
         let (Some(bar), Some(grid)) = (bar, self.page().map(|p| p.grid.clone())) else { return };
         // Los menús terminan de cerrarse antes.
         glib::idle_add_local_once(move || {
             let Some(focus) = gtk::prelude::GtkWindowExt::focus(&window) else { return };
-            let open = focus.ancestor(gtk::MenuButton::static_type()).and_downcast::<gtk::MenuButton>().is_some_and(|b| b.is_active());
-            if focus.is_ancestor(&bar) && !open && !focus.is::<gtk::Text>() && focus.ancestor(gtk::Popover::static_type()).is_none() {
+            let button = focus.ancestor(gtk::MenuButton::static_type()).and_downcast::<gtk::MenuButton>();
+            let open = button.as_ref().is_some_and(|b| b.is_active());
+            if (focus.is_ancestor(&bar) || button.is_some()) && !open && !focus.is::<gtk::Text>() && focus.ancestor(gtk::Popover::static_type()).is_none() {
                 grid.grab_focus();
             }
         });
@@ -647,7 +656,9 @@ impl Ui {
                 None => selection.active.a1(),
             });
         }
-        self.zoom.set_label(&format!("{} %", sheet.zoom));
+        self.zoom.set(sheet.zoom as f64);
+        self.enable("zoom-in", sheet.zoom < 400);
+        self.enable("zoom-out", sheet.zoom > 25);
         if let Some(sidebar) = self.sidebar.get() {
             sidebar.update(&doc);
         }
@@ -798,49 +809,14 @@ const TOGGLES: [(&str, &str, &str); 12] = [
     ("filter", "data.filter", "toggle"),
 ];
 
-fn document_menu(history: &gio::Menu) -> (gtk::MenuButton, gtk::Label) {
+fn document_menu(history: &gio::Menu) -> (gtk::MenuButton, Zoom) {
     let menu = gio::Menu::new();
-    let zoom = gio::MenuItem::new(None, None);
-    zoom.set_attribute_value("custom", Some(&"zoom".to_variant()));
-    section(&menu, [zoom]);
+    section(&menu, [Zoom::item()]);
     menu.append_section(None, history);
     section(&menu, [item(t!("Save"), "win.save"), item(t!("Save As…"), "win.save-as"), item(t!("Export as PDF…"), "win.export-pdf"), item(t!("Print…"), "win.print")]);
     section(&menu, [item(t!("Freeze Rows and Columns Before the Cell"), "win.freeze"), item(t!("Grid Lines"), "win.gridlines")]);
     let popover = gtk::PopoverMenu::from_model(Some(&menu));
-    // Elegir un zoom cierra su lista, no el menú que la contiene.
-    popover.set_cascade_popdown(false);
-    let value = gtk::Label::builder().css_classes(["numeric"]).build();
-    popover.add_child(&zoom_row(&value), "zoom");
-    (gtk::MenuButton::builder().icon_name("view-more-symbolic").popover(&popover).tooltip_text(t!("Workbook Menu")).build(), value)
-}
-
-/// El zoom es un solo desplegable, con los pasos dentro.
-fn zoom_row(value: &gtk::Label) -> gtk::Box {
-    let list = gtk::Box::new(gtk::Orientation::Vertical, 2);
-    let popover = gtk::Popover::builder().child(&list).build();
-    let steps = gtk::Box::builder().spacing(6).margin_bottom(4).build();
-    let step = |icon: &str, tooltip: String, action: &str| gtk::Button::builder().icon_name(icon).tooltip_text(tooltip).action_name(action).css_classes(["flat", "circular"]).build();
-    let current = gtk::Label::builder().hexpand(true).css_classes(["numeric"]).build();
-    value.bind_property("label", &current, "label").sync_create().build();
-    steps.append(&step("list-remove-symbolic", t!("Zoom Out"), "win.zoom-out"));
-    steps.append(&current);
-    steps.append(&step("list-add-symbolic", t!("Zoom In"), "win.zoom-in"));
-    list.append(&steps);
-    list.append(&gtk::Separator::new(gtk::Orientation::Horizontal));
-    for percent in [50, 75, 100, 125, 150, 200] {
-        let name = gtk::Label::builder().label(format!("{percent} %")).xalign(0.0).build();
-        let button = gtk::Button::builder().child(&name).css_classes(["flat", "menu-row"]).build();
-        button.set_action_name(Some("win.zoom"));
-        button.set_action_target_value(Some(&(percent as f64).to_variant()));
-        button.connect_clicked(close);
-        list.append(&button);
-    }
-    let label = gtk::Box::new(gtk::Orientation::Horizontal, 6);
-    label.append(value);
-    label.append(&gtk::Image::from_icon_name("pan-down-symbolic"));
-    let level = gtk::MenuButton::builder().child(&label).popover(&popover).tooltip_text(t!("Choose the Zoom")).build();
-    let row = gtk::Box::builder().spacing(6).margin_top(6).margin_bottom(6).margin_start(12).margin_end(6).build();
-    row.append(&gtk::Label::builder().label(t!("Zoom")).xalign(0.0).hexpand(true).build());
-    row.append(&level);
-    row
+    let zoom = Zoom::new("win.zoom-out", "win.zoom-in", &[], |percent| format!("win.zoom({percent}.0)"));
+    zoom.attach(&popover);
+    (gtk::MenuButton::builder().icon_name("view-more-symbolic").popover(&popover).tooltip_text(t!("Workbook Menu")).build(), zoom)
 }
