@@ -27,7 +27,8 @@ textview.cell-editor { padding: 1px 3px; }
 .tool-bar separator { margin: 6px 3px; }
 .swatch { padding: 2px; min-width: 24px; min-height: 24px; border-radius: 6px; }
 .completion row { padding: 5px 6px; }
-.sheet-list row { min-height: 36px; }
+.sheet-list row { padding: 9px 6px 8px 6px; margin-bottom: 4px; }
+.thumbnail { border-radius: 6px; box-shadow: 0 0 0 1px alpha(black, 0.12), 0 1px 3px alpha(black, 0.12); }
 .stats { font-feature-settings: \"tnum\"; font-weight: normal; }
 ";
 

@@ -212,6 +212,34 @@ impl Grid {
         }
     }
 
+    /// La esquina superior izquierda de una hoja, en pequeño, para el panel lateral.
+    pub fn thumbnail(&self, index: usize, width: f64, height: f64) -> Option<gdk::Paintable> {
+        let doc = self.doc()?;
+        let doc = doc.try_borrow().ok()?;
+        let (wb, sh) = (doc.wb(), doc.wb().sheet(index)?);
+        let lines = Rc::new(Lines::new(wb, index, sh));
+        // Una tabla estrecha se ve más grande; una ancha enseña solo su comienzo.
+        let used = sh.used_range().map_or(0.0, |r| lines.cols.start(r.end.col + 1));
+        let z = (width / used.max(1.0)).clamp(0.28, 0.45);
+        let g = Geometry { lines, z, head: (0.0, 0.0), scroll: (0.0, 0.0), frozen: (0, 0), size: (width, height) };
+        let s = gtk::Snapshot::new();
+        let p = self.palette();
+        s.append_color(&p.paper, &rect(0.0, 0.0, width, height));
+        let imp = self.imp();
+        // La hoja pequeña no enseña la selección y tiene su propia caché de formato condicional.
+        let object = imp.object.take();
+        let cf = imp.cf.replace(imp.thumbnail_cf.take());
+        for (area, rows, cols) in g.panes() {
+            s.push_clip(&area);
+            self.paint_pane(&Pane { s: &s, g: &g, p: &p, wb, si: index, sh, rows, cols });
+            self.paint_objects(&s, &g, &p, wb, index, sh, &area);
+            s.pop();
+        }
+        imp.thumbnail_cf.replace(imp.cf.replace(cf));
+        imp.object.set(object);
+        s.to_paintable(Some(&gtk::graphene::Size::new(width as f32, height as f32)))
+    }
+
     fn paint_pane(&self, pane: &Pane) {
         let (g, sh, s) = (pane.g, pane.sh, pane.s);
         let range = pane.range();

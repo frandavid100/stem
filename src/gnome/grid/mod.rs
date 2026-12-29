@@ -40,6 +40,17 @@ pub(super) struct Lines {
     pub rows: LineIndex,
 }
 
+impl Lines {
+    fn new(wb: &Arc<Workbook>, si: usize, sheet: &Sheet) -> Lines {
+        Lines {
+            wb: wb.clone(),
+            sheet: si,
+            cols: LineIndex::new(&sheet.cols, sheet.default_col_width, MAX_COLS),
+            rows: LineIndex::new(&sheet.rows, sheet.default_row_height, MAX_ROWS),
+        }
+    }
+}
+
 /// Dónde cae cada cosa en el widget en este momento.
 #[derive(Clone)]
 pub(super) struct Geometry {
@@ -130,6 +141,7 @@ mod imp {
         pub adjustment_signals: RefCell<Vec<(gtk::Adjustment, glib::SignalHandlerId)>>,
         pub lines: RefCell<Option<Rc<Lines>>>,
         pub cf: RefCell<CfCache>,
+        pub thumbnail_cf: RefCell<CfCache>,
         pub layouts: RefCell<HashMap<paint::TextKey, pango::Layout>>,
         pub textures: RefCell<HashMap<usize, Option<gdk::Texture>>>,
         pub charts: RefCell<HashMap<objects::ChartKey, gsk::RenderNode>>,
@@ -161,6 +173,7 @@ mod imp {
                 adjustment_signals: Default::default(),
                 lines: Default::default(),
                 cf: RefCell::new(CfCache::new()),
+                thumbnail_cf: RefCell::new(CfCache::new()),
                 layouts: Default::default(),
                 textures: Default::default(),
                 charts: Default::default(),
@@ -418,12 +431,7 @@ impl Grid {
         if let Some(lines) = cache.as_ref().filter(|l| Arc::ptr_eq(&l.wb, wb) && l.sheet == si) {
             return lines.clone();
         }
-        let lines = Rc::new(Lines {
-            wb: wb.clone(),
-            sheet: si,
-            cols: LineIndex::new(&sheet.cols, sheet.default_col_width, MAX_COLS),
-            rows: LineIndex::new(&sheet.rows, sheet.default_row_height, MAX_ROWS),
-        });
+        let lines = Rc::new(Lines::new(wb, si, sheet));
         *cache = Some(lines.clone());
         self.imp().charts.borrow_mut().clear();
         lines

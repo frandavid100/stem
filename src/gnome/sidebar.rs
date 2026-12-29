@@ -17,6 +17,8 @@ struct Entry {
     hidden: bool,
 }
 
+const THUMBNAIL: (i32, i32) = (190, 118);
+
 pub struct Sidebar {
     pub root: adw::ToolbarView,
     ui: Weak<Ui>,
@@ -30,6 +32,10 @@ pub struct Sidebar {
     shown: RefCell<(Vec<Entry>, usize)>,
     found: RefCell<Vec<(usize, String)>>,
     updating: Cell<bool>,
+    pictures: RefCell<Vec<gtk::Picture>>,
+    /// El libro que enseñan las miniaturas; cambia con cada edición.
+    drawn: Cell<(usize, usize, bool)>,
+    waiting: RefCell<Option<glib::SourceId>>,
 }
 
 impl Sidebar {
@@ -92,6 +98,9 @@ impl Sidebar {
             shown: Default::default(),
             found: Default::default(),
             updating: Cell::new(false),
+            pictures: Default::default(),
+            drawn: Default::default(),
+            waiting: Default::default(),
         });
         this.connect(&add);
         this
@@ -230,6 +239,11 @@ impl Sidebar {
             })
             .collect();
         let active = doc.sheet_index();
+        let state = doc.state();
+        let drawn = (std::sync::Arc::as_ptr(doc.wb()) as usize, state.undo.len() + state.redo.len(), adw::StyleManager::default().is_dark());
+        if self.drawn.replace(drawn) != drawn || self.shown.borrow().0 != entries {
+            self.draw_soon();
+        }
         let before = self.shown.replace((entries.clone(), active));
         if before == (entries.clone(), active) && self.list.first_child().is_some() {
             return;
@@ -237,6 +251,7 @@ impl Sidebar {
         self.updating.set(true);
         if before.0 != entries || self.list.first_child().is_none() {
             self.list.remove_all();
+            self.pictures.borrow_mut().clear();
             for (i, entry) in entries.iter().enumerate() {
                 self.list.append(&self.row(i, entry));
             }
@@ -245,23 +260,47 @@ impl Sidebar {
         self.updating.set(false);
     }
 
+    /// Las miniaturas se ponen al día cuando se deja de escribir, no con cada cambio.
+    fn draw_soon(self: &Rc<Self>) {
+        if let Some(source) = self.waiting.take() {
+            source.remove();
+        }
+        let weak = Rc::downgrade(self);
+        let source = glib::timeout_add_local_once(std::time::Duration::from_millis(250), move || {
+            let Some(this) = weak.upgrade() else { return };
+            this.waiting.take();
+            let Some(page) = this.ui.upgrade().and_then(|ui| ui.page()) else { return };
+            for (index, picture) in this.pictures.borrow().iter().enumerate() {
+                picture.set_paintable(page.grid.thumbnail(index, THUMBNAIL.0 as f64, THUMBNAIL.1 as f64).as_ref());
+            }
+        });
+        self.waiting.replace(Some(source));
+    }
+
     fn row(self: &Rc<Self>, index: usize, entry: &Entry) -> gtk::ListBoxRow {
-        let content = gtk::Box::new(gtk::Orientation::Horizontal, 8);
-        let dot = gtk::DrawingArea::builder().content_width(4).content_height(18).valign(gtk::Align::Center).build();
+        let content = gtk::Box::new(gtk::Orientation::Vertical, 6);
+        let picture = gtk::Picture::builder().can_shrink(false).halign(gtk::Align::Center).overflow(gtk::Overflow::Hidden).css_classes(["thumbnail"]).build();
+        picture.set_size_request(THUMBNAIL.0, THUMBNAIL.1);
+        content.append(&picture);
+        self.pictures.borrow_mut().push(picture.clone());
+        let line = gtk::Box::builder().spacing(8).halign(gtk::Align::Center).build();
         if let Some(color) = entry.color {
+            let dot = gtk::DrawingArea::builder().content_width(10).content_height(10).valign(gtk::Align::Center).build();
             dot.set_draw_func(move |_, cr, w, h| {
                 let [r, g, b] = color.map(|v| v as f64 / 255.0);
                 cr.set_source_rgb(r, g, b);
-                cr.rectangle(0.0, 0.0, w as f64, h as f64);
+                cr.arc(w as f64 / 2.0, h as f64 / 2.0, w as f64 / 2.0, 0.0, std::f64::consts::TAU);
                 let _ = cr.fill();
             });
+            line.append(&dot);
         }
-        content.append(&dot);
-        let label = gtk::Label::builder().label(&entry.name).xalign(0.0).hexpand(true).ellipsize(gtk::pango::EllipsizeMode::End).build();
-        content.append(&label);
+        let label = gtk::Label::builder().label(&entry.name).ellipsize(gtk::pango::EllipsizeMode::End).build();
+        line.append(&label);
+        content.append(&line);
         if entry.hidden {
             label.add_css_class("dim-label");
-            content.append(&gtk::Image::builder().icon_name("view-conceal-symbolic").tooltip_text(t!("Hidden sheet")).css_classes(["dim-label"]).build());
+            picture.set_opacity(0.5);
+            line.append(&gtk::Image::builder().icon_name("view-conceal-symbolic").tooltip_text(t!("Hidden sheet")).css_classes(["dim-label"]).build());
         }
         let row = gtk::ListBoxRow::builder().child(&content).build();
 
