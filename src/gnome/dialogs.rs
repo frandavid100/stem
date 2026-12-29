@@ -222,22 +222,26 @@ pub fn chart_title(ui: &Rc<Ui>) {
 }
 
 pub fn about(ui: &Rc<Ui>) {
-    let dialog = adw::AboutDialog::builder()
-        .application_name("Stem")
-        .application_icon(super::APP_ID)
-        .version(super::VERSION)
-        .comments(t!("Spreadsheets for GNOME, compatible with Excel"))
-        .developer_name("David")
-        .license_type(gtk::License::Gpl30)
-        .build();
+    let comments = t!("Spreadsheets for GNOME, compatible with Excel");
+    let about = posy_ui::About {
+        name: "Stem",
+        id: super::APP_ID,
+        version: super::VERSION,
+        developer: "David Prieto",
+        comments: &comments,
+        // El repositorio es privado: sin página hasta que se publique.
+        repository: None,
+        news: &[],
+    };
+    let dialog = about.dialog();
     dialog.add_acknowledgement_section(Some(&t!("Spreadsheet engine")), &["GridCraft https://github.com/storytold/gridcraft"]);
     dialog.present(Some(&ui.window));
 }
 
 pub fn shortcuts(ui: &Rc<Ui>) {
-    let groups: [(String, Vec<(String, &str)>); 4] = [
+    let groups = [
         (
-            t!("Workbook"),
+            t!("File"),
             vec![
                 (t!("New Workbook"), "<Control>n <Control>t"),
                 (t!("New Window"), "<Control><Shift>n"),
@@ -247,20 +251,15 @@ pub fn shortcuts(ui: &Rc<Ui>) {
                 (t!("Print…"), "<Control>p"),
                 (t!("Close Workbook"), "<Control>w"),
                 (t!("Quit"), "<Control>q"),
-                (t!("Find in Workbook"), "<Control>f"),
-                (t!("Undo"), "<Control>z"),
-                (t!("Redo"), "<Control>y"),
-                (t!("Previous or Next Sheet"), "<Control>Page_Up <Control>Page_Down"),
             ],
         ),
         (
-            t!("Window and Zoom"),
+            t!("Edit"),
             vec![
-                (t!("Show or Hide Sheets"), "F9"),
-                (t!("Full Screen"), "F11"),
-                (t!("Zoom In"), "<Control>plus"),
-                (t!("Zoom Out"), "<Control>minus"),
-                (t!("Normal Size (100 %)"), "<Control>0"),
+                (t!("Undo"), "<Control>z"),
+                (t!("Redo"), "<Control>y"),
+                (t!("Find in Workbook"), "<Control>f"),
+                (t!("Previous or Next Sheet"), "<Control>Page_Up <Control>Page_Down"),
             ],
         ),
         (
@@ -285,40 +284,16 @@ pub fn shortcuts(ui: &Rc<Ui>) {
                 (t!("Everything"), "<Control>a"),
             ],
         ),
-    ];
-    // La ventana de GNOME, con su buscador: el diálogo de libadwaita 1.8 o, si no lo hay, el de GTK.
-    let modern = adw::minor_version() >= 8;
-    let (group, entry) = if modern { ("AdwShortcutsSection", "AdwShortcutsItem") } else { ("GtkShortcutsGroup", "GtkShortcutsShortcut") };
-    let escape = |text: &str| glib::markup_escape_text(text).to_string();
-    let mut body = String::new();
-    for (title, rows) in groups {
-        body += &format!("<child><object class=\"{group}\"><property name=\"title\">{}</property>", escape(&title));
-        for (label, keys) in rows {
-            body += &format!(
-                "<child><object class=\"{entry}\"><property name=\"title\">{}</property><property name=\"accelerator\">{}</property></object></child>",
-                escape(label.trim_end_matches('…')),
-                escape(keys)
-            );
-        }
-        body += "</object></child>";
-    }
-    let (open, close) = if modern {
-        ("<object class=\"AdwShortcutsDialog\" id=\"shortcuts\">", "")
-    } else {
         (
-            "<object class=\"GtkShortcutsWindow\" id=\"shortcuts\"><property name=\"modal\">true</property><child><object class=\"GtkShortcutsSection\"><property name=\"section-name\">all</property><property name=\"max-height\">14</property>",
-            "</object></child>",
-        )
-    };
-    let builder = gtk::Builder::new();
-    if let Err(e) = builder.add_from_string(&format!("<interface>{open}{body}{close}</object></interface>")) {
-        return eprintln!("stem: {e}");
-    }
-    if let Some(dialog) = builder.object::<adw::Dialog>("shortcuts") {
-        dialog.set_title(&t!("Keyboard Shortcuts"));
-        dialog.present(Some(&ui.window));
-    } else if let Some(window) = builder.object::<gtk::Window>("shortcuts") {
-        window.set_transient_for(Some(&ui.window));
-        window.present();
-    }
+            t!("Interface"),
+            vec![
+                (t!("Show or Hide Side Panel"), "F9"),
+                (t!("Full Screen"), "F11"),
+                (t!("Zoom In"), "<Control>plus"),
+                (t!("Zoom Out"), "<Control>minus"),
+                (t!("Normal Size (100 %)"), "<Control>0"),
+            ],
+        ),
+    ];
+    posy_ui::shortcuts::show(&ui.window, &groups);
 }

@@ -38,7 +38,10 @@ pub fn run() -> glib::ExitCode {
     app.connect_startup(|app| {
         glib::set_application_name("Stem");
         recent::apply_theme();
-        start::watch();
+        // La prueba con muchos archivos no deja copias por recuperar.
+        if std::env::var_os("STEM_CHECK").is_none() {
+            start::watch();
+        }
         gtk::Window::set_default_icon_name(APP_ID);
         if let Some(display) = gdk::Display::default() {
             let css = gtk::CssProvider::new();

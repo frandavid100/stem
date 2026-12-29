@@ -6,14 +6,9 @@ license = "GPL-3.0-or-later"
 publish = false
 description = "Hojas de cálculo para GNOME sobre el motor de GridCraft"
 
-[features]
-default = ["gui"]
-gui = ["dep:gtk", "dep:adw", "dep:base64", "dep:posy-ui"]
-
 [[bin]]
 name = "stem"
 path = "src/bin/stem.rs"
-required-features = ["gui"]
 
 [dependencies]
 # Copia de GridCraft con las correcciones de Stem (rama stem), anclada a una revisión concreta.
@@ -24,11 +19,11 @@ gridcraft-core = { git = "https://github.com/frandavid100/gridcraft", rev = "2b1
 gridcraft-chart = { git = "https://github.com/frandavid100/gridcraft", rev = "2b19cc33e4b0a36d047d541d7c1ecb7487b6fa22" }
 gridcraft-xlsx = { git = "https://github.com/frandavid100/gridcraft", rev = "2b19cc33e4b0a36d047d541d7c1ecb7487b6fa22" }
 serde_json = "1"
-base64 = { version = "0.23", optional = true }
-gtk = { package = "gtk4", version = "0.10", features = ["v4_14"], optional = true }
+base64 = "0.23"
+gtk = { package = "gtk4", version = "0.10", features = ["v4_14"] }
 # Piezas de interfaz comunes con Leaf y Petal, en una versión fija.
-posy-ui = { git = "https://github.com/frandavid100/posy-ui", rev = "fa72d1f640a304eb635f6e4b7633c52ae03374e1", optional = true }
-adw = { package = "libadwaita", version = "0.8", features = ["v1_5"], optional = true }
+posy-ui = { git = "https://github.com/frandavid100/posy-ui", rev = "18573a6ee9fa3baebefb7cbfc9bb3413e32be70a" }
+adw = { package = "libadwaita", version = "0.8", features = ["v1_5"] }
 
 [profile.release]
 opt-level = 3

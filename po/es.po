@@ -441,9 +441,6 @@ msgstr "Abrir…"
 msgid "Orange"
 msgstr "Naranja"
 
-msgid "Other Color…"
-msgstr "Otro color…"
-
 msgid "Outline"
 msgstr "Contorno"
 
@@ -497,9 +494,6 @@ msgstr "Sustituir todo"
 
 msgid "Replace with"
 msgstr "Sustituir por"
-
-msgid "Reset Zoom"
-msgstr "Restablecer zoom"
 
 msgid "Right"
 msgstr "Derecha"
@@ -560,9 +554,6 @@ msgstr "Mostrar columnas ocultas"
 
 msgid "Show Hidden Rows"
 msgstr "Mostrar filas ocultas"
-
-msgid "Show or Hide Sheets"
-msgstr "Mostrar u ocultar las hojas"
 
 msgid "Sort"
 msgstr "Ordenar"
@@ -885,9 +876,6 @@ msgstr "Tipo de gráfico"
 msgid "Image Position"
 msgstr "Posición de la imagen"
 
-msgid "More Tools"
-msgstr "Más herramientas"
-
 msgid "Note"
 msgstr "Nota"
 
@@ -917,9 +905,6 @@ msgstr "Cambios sin guardar"
 
 msgid "Full Screen"
 msgstr "Pantalla completa"
-
-msgid "Window and Zoom"
-msgstr "Ventana y zoom"
 
 msgid "Normal Size (100 %)"
 msgstr "Tamaño normal (100 %)"
@@ -1184,3 +1169,15 @@ msgstr "Aparecerán aquí cuando corrijas los demás."
 
 msgid "{n} more errors"
 msgstr "{n} errores más"
+
+msgid "Edit"
+msgstr "Edición"
+
+msgid "File"
+msgstr "Archivo"
+
+msgid "Interface"
+msgstr "Interfaz"
+
+msgid "Show or Hide Side Panel"
+msgstr "Mostrar u ocultar el panel lateral"
