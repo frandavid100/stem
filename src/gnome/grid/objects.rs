@@ -4,12 +4,13 @@ use super::*;
 use gridcraft_chart::{HAlign, Measure, Prim, VAlign};
 use gridcraft_xlsx::{Figure, FigureGradientShape, FigurePaint, PictureFrame, Segment};
 use gtk::graphene::Point;
-use stem::model::{Anchor, Color, ObjKind, Shape, ShapeKind, ShapeTextAlign, ShapeTextAnchor};
+use stem::model::{Anchor, Chart, Color, GroupPart, Image, ObjKind, Shape, ShapeKind, ShapeTextAlign, ShapeTextAnchor};
 
 #[derive(Clone, PartialEq, Eq, Hash)]
 pub(super) struct ChartKey {
     sheet: u64,
     id: u32,
+    part: Option<usize>,
     size: (u32, u32),
     zoom: u32,
     dark: bool,
@@ -36,6 +37,11 @@ pub(super) fn handles(r: &Rect) -> [((i8, i8), Rect); 8] {
         let (cx, cy) = (x + w * (dx as f64 + 1.0) / 2.0, y + h * (dy as f64 + 1.0) / 2.0);
         ((dx, dy), rect(cx - HANDLE / 2.0, cy - HANDLE / 2.0, HANDLE, HANDLE))
     })
+}
+
+/// Una línea horizontal o vertical no tiene alto o ancho, y también se ve.
+fn visible(r: &Rect, area: &Rect) -> bool {
+    r.inset_r(-1.0, -1.0).intersection(area).is_some()
 }
 
 /// `color` mezclado con blanco (`shade` positivo) o con negro (negativo), como las caras de un cubo.
@@ -74,64 +80,17 @@ impl Grid {
 
     #[allow(clippy::too_many_arguments)]
     pub(super) fn paint_objects(&self, s: &gtk::Snapshot, g: &Geometry, p: &Palette, wb: &Workbook, si: usize, sh: &Sheet, area: &Rect) {
-        // Una línea horizontal o vertical no tiene alto o ancho.
-        let visible = |r: &Rect| r.inset_r(-1.0, -1.0).intersection(area).is_some();
-        for image in &sh.images {
-            let r = anchor_rect(g, &image.anchor);
-            let frame = gridcraft_xlsx::picture_frame(image);
-            if !visible(&r) && frame.is_none_or(|f| f.rotation == 0.0) {
-                continue;
-            }
-            let key = Arc::as_ptr(&image.data) as usize;
-            let texture = self
-                .imp()
-                .textures
-                .borrow_mut()
-                .entry(key)
-                .or_insert_with(|| gdk::Texture::from_bytes(&glib::Bytes::from(image.data.as_slice())).ok())
-                .clone();
-            match texture {
-                Some(t) if let Some(frame) = &frame => paint_framed(s, &t, frame, &r, g.z as f32),
-                Some(t) => s.append_scaled_texture(&t, gsk::ScalingFilter::Trilinear, &r),
-                None => self.placeholder(s, p, &r, &image.alt),
+        // Los grupos del archivo se ven, pero no se pueden seleccionar.
+        for (i, part) in sh.kept_objects.iter().flat_map(|o| o.placed()).enumerate() {
+            match part.as_ref() {
+                GroupPart::Image(o) => self.paint_image(s, g, p, o, area),
+                GroupPart::Shape(o) => self.paint_shape(s, g, p, wb, o, area),
+                GroupPart::Chart(o) => self.paint_chart(s, g, p, wb, si, o, Some(i), area),
             }
         }
-        for shape in &sh.shapes {
-            let r = anchor_rect(g, &shape.anchor);
-            if visible(&r) || shape.rotation != 0.0 {
-                self.paint_shape(s, g, p, wb, shape, &r);
-            }
-        }
-        for chart in &sh.charts {
-            let r = anchor_rect(g, &chart.anchor);
-            if !visible(&r) {
-                continue;
-            }
-            let key = ChartKey {
-                sheet: sh.uid.get(),
-                id: chart.id,
-                size: (chart.anchor.width.to_bits(), chart.anchor.height.to_bits()),
-                zoom: (g.z * 100.0) as u32,
-                dark: p.dark,
-            };
-            let cached = self.imp().charts.borrow().get(&key).cloned();
-            let node = cached.or_else(|| {
-                let data = gridcraft_chart::resolve(wb, si, chart);
-                let mut prims = gridcraft_chart::render(chart, &data, chart.anchor.width, chart.anchor.height, &PangoMeasure(self));
-                localize(&mut prims, &data, wb.region);
-                let inner = gtk::Snapshot::new();
-                self.paint_prims(&inner, p, &prims, g.z as f32);
-                let node = inner.to_node()?;
-                self.imp().charts.borrow_mut().insert(key, node.clone());
-                Some(node)
-            });
-            if let Some(node) = node {
-                s.save();
-                s.translate(&gtk::graphene::Point::new(r.x().round(), r.y().round()));
-                s.append_node(node);
-                s.restore();
-            }
-        }
+        sh.images.iter().for_each(|o| self.paint_image(s, g, p, o, area));
+        sh.shapes.iter().for_each(|o| self.paint_shape(s, g, p, wb, o, area));
+        sh.charts.iter().for_each(|o| self.paint_chart(s, g, p, wb, si, o, None, area));
         for slicer in &sh.slicers {
             self.placeholder(s, p, &anchor_rect(g, &slicer.anchor), &slicer.caption);
         }
@@ -153,6 +112,59 @@ impl Grid {
         }
     }
 
+    fn paint_image(&self, s: &gtk::Snapshot, g: &Geometry, p: &Palette, image: &Image, area: &Rect) {
+        let r = anchor_rect(g, &image.anchor);
+        let frame = gridcraft_xlsx::picture_frame(image);
+        if !visible(&r, area) && frame.is_none_or(|f| f.rotation == 0.0) {
+            return;
+        }
+        let key = Arc::as_ptr(&image.data) as usize;
+        let texture = self
+            .imp()
+            .textures
+            .borrow_mut()
+            .entry(key)
+            .or_insert_with(|| gdk::Texture::from_bytes(&glib::Bytes::from(image.data.as_slice())).ok())
+            .clone();
+        match texture {
+            Some(t) if let Some(frame) = &frame => paint_framed(s, &t, frame, &r, g.z as f32),
+            Some(t) => s.append_scaled_texture(&t, gsk::ScalingFilter::Trilinear, &r),
+            None => self.placeholder(s, p, &r, &image.alt),
+        }
+    }
+
+    /// `part` es el lugar de un gráfico que está en un grupo: ahí los números se pueden repetir.
+    #[allow(clippy::too_many_arguments)]
+    fn paint_chart(&self, s: &gtk::Snapshot, g: &Geometry, p: &Palette, wb: &Workbook, si: usize, chart: &Chart, part: Option<usize>, area: &Rect) {
+        let r = anchor_rect(g, &chart.anchor);
+        let Some(sh) = wb.sheet(si).filter(|_| visible(&r, area)) else { return };
+        let key = ChartKey {
+            sheet: sh.uid.get(),
+            id: chart.id,
+            part,
+            size: (chart.anchor.width.to_bits(), chart.anchor.height.to_bits()),
+            zoom: (g.z * 100.0) as u32,
+            dark: p.dark,
+        };
+        let cached = self.imp().charts.borrow().get(&key).cloned();
+        let node = cached.or_else(|| {
+            let data = gridcraft_chart::resolve(wb, si, chart);
+            let mut prims = gridcraft_chart::render(chart, &data, chart.anchor.width, chart.anchor.height, &PangoMeasure(self));
+            localize(&mut prims, &data, wb.region);
+            let inner = gtk::Snapshot::new();
+            self.paint_prims(&inner, p, &prims, g.z as f32);
+            let node = inner.to_node()?;
+            self.imp().charts.borrow_mut().insert(key, node.clone());
+            Some(node)
+        });
+        if let Some(node) = node {
+            s.save();
+            s.translate(&Point::new(r.x().round(), r.y().round()));
+            s.append_node(node);
+            s.restore();
+        }
+    }
+
     /// Algo que el motor conserva pero Stem todavía no dibuja.
     fn placeholder(&self, s: &gtk::Snapshot, p: &Palette, r: &Rect, text: &str) {
         let gray = gdk::RGBA::new(0.5, 0.5, 0.5, 0.6);
@@ -166,7 +178,11 @@ impl Grid {
         s.pop();
     }
 
-    fn paint_shape(&self, s: &gtk::Snapshot, g: &Geometry, p: &Palette, wb: &Workbook, shape: &Shape, r: &Rect) {
+    fn paint_shape(&self, s: &gtk::Snapshot, g: &Geometry, p: &Palette, wb: &Workbook, shape: &Shape, area: &Rect) {
+        let r = anchor_rect(g, &shape.anchor);
+        if !visible(&r, area) && shape.rotation == 0.0 {
+            return;
+        }
         let f = &shape.format;
         let color = |c: &Color| c.resolve(&wb.theme).map(|c| p.color(c));
         let (w, h) = (r.width(), r.height());
