@@ -1,5 +1,5 @@
 //! Un libro abierto: una sesión del motor, su archivo y lo que se perdería al guardarlo.
-use crate::{formula_text, i18n, inherit, local, paste};
+use crate::{formula_text, i18n, inherit, local, memory, paste};
 use gridcraft_core::{CellRef, RangeRef, Region, Value, parse, region};
 use gridcraft_engine::{DocState, EngineError, Selection, Session, Trust, compare::Compare, display, formula::FormulaLocale, io};
 use gridcraft_engine::cmd::data::{FilterChoice, filter_choices};
@@ -534,6 +534,9 @@ impl Document {
     pub fn save(&mut self, path: &Path) -> Result<(), String> {
         let name = path.to_str().ok_or_else(|| crate::t!("The file name is not valid"))?;
         let wb = self.wb().clone();
+        if !memory::can_save(&wb) {
+            return Err(crate::t!("There is not enough free memory to save it. Your changes are still here: close other apps or workbooks and try again."));
+        }
         let mut bytes = io::save_file_bytes(&wb, name).map_err(|e| e.to_string())?;
         // Los formatos de texto no admiten contraseña.
         let password = self.password.clone().filter(|_| io::FileKind::from_path(name) == Some(io::FileKind::Xlsx));
@@ -579,6 +582,9 @@ fn app_region() -> &'static Region {
 }
 
 fn read(name: &str, bytes: &[u8], password: Option<&str>) -> Result<Workbook, OpenError> {
+    if !memory::can_open(bytes) {
+        return Err(OpenError::Other(crate::t!("There is not enough free memory to open it.")));
+    }
     let (wb, _) = io::open_bytes_in(name, bytes, password, false, app_region()).map_err(|e| {
         let text = e.to_string();
         if text.contains(io::PASSWORD_REQUIRED) {

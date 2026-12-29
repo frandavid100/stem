@@ -85,6 +85,9 @@ impl Copy {
         if self.gone.load(Ordering::SeqCst) {
             return Ok(());
         }
+        if !crate::memory::can_save(wb) {
+            return Err("sin memoria para la copia".into());
+        }
         let macros = name.rsplit('.').next().is_some_and(|e| e.eq_ignore_ascii_case("xlsm") || e.eq_ignore_ascii_case("xltm"));
         let file = self.folder.join(NAMES[macros as usize]);
         let bytes = io::save_file_bytes(wb, &file.to_string_lossy()).map_err(|e| e.to_string())?;

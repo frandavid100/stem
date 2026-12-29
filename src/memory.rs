@@ -1,0 +1,65 @@
+//! Un libro enorme puede pedir varios GB. Sin memoria bastante, el sistema cerraría la aplicación
+//! con todos sus libros: es mejor decirlo antes. Los libros corrientes no se miran.
+use crate::model::Workbook;
+
+/// Lo que ocupa un libro abierto por cada byte de sus hojas sin comprimir. Medido: 10 con una hoja
+/// de 574 MB, y 14 con seis millones de números sin formato.
+const OPEN: u64 = 15;
+/// Lo que hace falta además por cada celda mientras se guarda.
+const SAVE: u64 = 300;
+const SMALL: u64 = 100 << 20;
+
+pub fn can_open(bytes: &[u8]) -> bool {
+    enough(sheets(bytes), free())
+}
+
+pub fn can_save(wb: &Workbook) -> bool {
+    let cells: usize = wb.sheets.iter().map(|s| s.cells.len()).sum();
+    let need = cells as u64 * SAVE;
+    need < 5 * SMALL || free().is_none_or(|free| need < free)
+}
+
+fn enough(size: u64, free: Option<u64>) -> bool {
+    size < SMALL || free.is_none_or(|free| size.saturating_mul(OPEN) < free)
+}
+
+/// Los bytes de las hojas sin comprimir. Lo que no es un ZIP cuenta entero, y lo cifrado, que por
+/// fuera no dice cuánto tiene, como si se comprimiera a la octava parte.
+fn sheets(bytes: &[u8]) -> u64 {
+    let len = bytes.len() as u64;
+    let Ok(mut zip) = zip::ZipArchive::new(std::io::Cursor::new(bytes)) else {
+        return if bytes.starts_with(&[0xd0, 0xcf, 0x11, 0xe0]) { len.saturating_mul(8) } else { len };
+    };
+    let mut size = 0u64;
+    for i in 0..zip.len() {
+        if let Ok(file) = zip.by_index_raw(i)
+            && file.name().is_ok_and(|n| n.starts_with("xl/worksheets/") || n == "content.xml")
+        {
+            size = size.saturating_add(file.size());
+        }
+    }
+    size
+}
+
+/// La memoria que queda sin cerrar nada, en bytes.
+fn free() -> Option<u64> {
+    let info = std::fs::read_to_string("/proc/meminfo").ok()?;
+    let line = info.lines().find_map(|l| l.strip_prefix("MemAvailable:"))?;
+    line.split_whitespace().next()?.parse::<u64>().ok()?.checked_mul(1024)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_a_huge_workbook_is_refused_and_only_without_memory() {
+        let gb = 1 << 30;
+        assert!(enough(50 << 20, Some(0)));
+        assert!(enough(574 << 20, Some(9 * gb)));
+        assert!(!enough(574 << 20, Some(4 * gb)));
+        assert!(enough(574 << 20, None));
+        assert!(free().is_some_and(|f| f > 0));
+        assert_eq!(sheets(b"a;b"), 3);
+    }
+}

@@ -1328,3 +1328,9 @@ msgstr "De los libros .xlsb solo se leen los datos y las fórmulas. Faltan los f
 
 msgid "Series"
 msgstr "Serie"
+
+msgid "There is not enough free memory to open it."
+msgstr "No hay bastante memoria libre para abrirlo."
+
+msgid "There is not enough free memory to save it. Your changes are still here: close other apps or workbooks and try again."
+msgstr "No hay bastante memoria libre para guardarlo. Los cambios siguen aquí: cierra otras aplicaciones o libros y vuelve a intentarlo."
