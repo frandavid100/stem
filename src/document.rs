@@ -292,6 +292,14 @@ impl Document {
         Ok(done)
     }
 
+    /// El formato que le toca a una fórmula. Unos euros sin céntimos no se los quitan al total.
+    fn inherited(&self, sheet: usize, cell: CellRef) -> Option<String> {
+        let code = inherit::format(self.wb(), sheet, cell)?;
+        let cents = self.wb().sheet(sheet)?.value(cell).as_f64().is_some_and(|n| (n - n.round()).abs() > 1e-9);
+        let region = self.region();
+        Some(if cents && code == region.currency_format_int { region.currency_format.to_string() } else { code })
+    }
+
     /// El formato de una cantidad escrita con la moneda de la región.
     fn typed_currency(&self, text: &str) -> Option<&'static str> {
         let region = self.region();
@@ -314,7 +322,7 @@ impl Document {
         };
         let new: Vec<CellRef> = self.sheet().cells.iter_range(around).filter(|(c, x)| x.formula.is_some() && !had.contains(c)).map(|(c, _)| c).collect();
         for cell in new {
-            if let Some(code) = inherit::format(self.wb(), sheet, cell) {
+            if let Some(code) = self.inherited(sheet, cell) {
                 let _ = self.session.execute("home.numberFormat", json!({"range": cell.a1(), "code": code}));
             }
         }
@@ -438,7 +446,7 @@ impl Document {
         // Al escribir «10 €» el motor solo entiende el número. Y poner a la celda el formato que ya
         // tiene ensancha su columna, si nadie la ha medido a mano, para que no se vea «####».
         let is = self.number_format(sheet, cell);
-        let format = currency.map(str::to_string).or_else(|| inherit::format(self.wb(), sheet, cell)).filter(|_| was == "General" && is == "General").or_else(|| (is != "General" && (!fill || is != was)).then_some(is));
+        let format = currency.map(str::to_string).or_else(|| self.inherited(sheet, cell)).filter(|_| was == "General" && is == "General").or_else(|| (is != "General" && (!fill || is != was)).then_some(is));
         let number = self.wb().sheet(sheet).is_some_and(|s| matches!(s.value_ref(cell), Some(Value::Number(_))));
         if let Some(code) = format.filter(|_| number) {
             let _ = self.session.execute("home.numberFormat", json!({"range": target, "sheet": name, "code": code}));

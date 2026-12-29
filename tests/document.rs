@@ -220,7 +220,7 @@ fn a_formula_takes_the_format_of_what_it_uses() {
     doc.select(&[stem::core::RangeRef::parse("A1:A3").unwrap()], cell("A1"));
     let steps = doc.state().undo.len();
     doc.run("formulas.autoSum", serde_json::json!({})).unwrap();
-    assert_eq!(shown(&doc, "A3"), "31 €");
+    assert_eq!(shown(&doc, "A3"), "30,50 €");
     assert_eq!(doc.state().undo.len(), steps + 1);
 }
 
