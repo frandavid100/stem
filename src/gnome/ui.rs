@@ -1,5 +1,5 @@
 //! Una ventana: pestañas con sus libros y las herramientas, que siguen a la pestaña visible.
-use super::{bar::Bar, dialogs, files, grid::{Event, Grid}, sidebar::Sidebar};
+use super::{bar::Bar, dialogs, files, grid::{Event, Grid}, recent, sidebar::Sidebar};
 use adw::prelude::*;
 use gtk::{gdk, gio, glib};
 use serde_json::{Value as Json, json};
@@ -23,6 +23,7 @@ pub struct Ui {
     pub busy: gtk::Spinner,
     split: adw::OverlaySplitView,
     title: adw::WindowTitle,
+    modified: gtk::Label,
 
     undo: History,
     redo: History,
@@ -78,9 +79,22 @@ pub fn popup(popover: &impl IsA<gtk::Popover>, parent: &impl IsA<gtk::Widget>, x
 
 pub fn main_menu() -> gtk::MenuButton {
     let menu = gio::Menu::new();
-    section(&menu, [item(t!("New Workbook"), "win.new"), item(t!("New Window"), "win.new-window"), item(t!("Open…"), "win.open")]);
+    let theme = gio::MenuItem::new(None, None);
+    theme.set_attribute_value("custom", Some(&"theme".to_variant()));
+    menu.append_item(&theme);
+    section(
+        &menu,
+        [
+            item(t!("New Window"), "win.new-window"),
+            item(t!("New Workbook"), "win.new"),
+            item(t!("Open…"), "win.open"),
+            gio::MenuItem::new_submenu(Some(&t!("Open Recent")), &recent::menu()),
+        ],
+    );
     section(&menu, [item(t!("Keyboard Shortcuts"), "win.shortcuts"), item(t!("About Stem"), "win.about")]);
-    gtk::MenuButton::builder().icon_name("open-menu-symbolic").menu_model(&menu).primary(true).tooltip_text(t!("Main Menu")).build()
+    let popover = gtk::PopoverMenu::from_model(Some(&menu));
+    popover.add_child(&recent::theme_selector(), "theme");
+    gtk::MenuButton::builder().icon_name("open-menu-symbolic").popover(&popover).primary(true).tooltip_text(t!("Main Menu")).build()
 }
 
 impl History {
@@ -131,7 +145,7 @@ impl Ui {
     }
 
     pub fn open_window(app: &adw::Application) -> Rc<Ui> {
-        let window = adw::ApplicationWindow::builder().application(app).default_width(1180).default_height(780).title("Stem").build();
+        let window = adw::ApplicationWindow::builder().application(app).default_width(1240).default_height(780).title("Stem").build();
         window.set_size_request(360, 294);
         let tabs = adw::TabView::new();
         tabs.remove_shortcuts(adw::TabViewShortcuts::ALL_SHORTCUTS);
@@ -139,9 +153,15 @@ impl Ui {
         let title = adw::WindowTitle::new("Stem", "");
 
         let header = adw::HeaderBar::new();
-        header.set_title_widget(Some(&title));
+        let modified = gtk::Label::builder().label("•").css_classes(["heading"]).tooltip_text(t!("Unsaved Changes")).visible(false).build();
+        let title_box = gtk::Box::builder().halign(gtk::Align::Center).build();
+        title_box.append(&modified);
+        title_box.append(&title);
+        header.set_title_widget(Some(&title_box));
         let sidebar_button = gtk::ToggleButton::builder().icon_name("sidebar-show-symbolic").tooltip_text(t!("Sheets")).build();
         header.pack_start(&sidebar_button);
+        let search = gtk::Button::builder().icon_name("edit-find-symbolic").tooltip_text(t!("Find in Workbook")).action_name("win.find").build();
+        header.pack_start(&search);
         let undo = History::new("edit-undo-symbolic", t!("Undo"), "edit.undo");
         let redo = History::new("edit-redo-symbolic", t!("Redo"), "edit.redo");
         header.pack_start(&undo.root);
@@ -178,9 +198,11 @@ impl Ui {
         view.set_content(Some(&tabs));
         let toasts = adw::ToastOverlay::new();
         toasts.set_child(Some(&view));
-        let split = adw::OverlaySplitView::builder().content(&toasts).min_sidebar_width(200.0).max_sidebar_width(260.0).build();
+        let split = adw::OverlaySplitView::builder().content(&toasts).min_sidebar_width(240.0).max_sidebar_width(240.0).build();
         split.bind_property("show-sidebar", &sidebar_button, "active").bidirectional().sync_create().build();
-        split.bind_property("show-sidebar", &main_menu, "visible").invert_boolean().sync_create().build();
+        for hidden in [main_menu.upcast_ref::<gtk::Widget>(), search.upcast_ref()] {
+            split.bind_property("show-sidebar", hidden, "visible").invert_boolean().sync_create().build();
+        }
         window.set_content(Some(&split));
         let narrow = adw::Breakpoint::new(adw::BreakpointCondition::parse("max-width: 760sp").expect("condición fija"));
         narrow.add_setter(&split, "collapsed", Some(&true.to_value()));
@@ -200,6 +222,7 @@ impl Ui {
             busy,
             split,
             title,
+            modified,
 
             undo,
             redo,
@@ -317,6 +340,7 @@ impl Ui {
             self,
             move |_| {
                 ui.pages.borrow().iter().for_each(|p| p.grid.queue_draw());
+                ui.update();
             }
         ));
         let drop = gtk::DropTarget::new(gdk::FileList::static_type(), gdk::DragAction::COPY);
@@ -339,7 +363,7 @@ impl Ui {
     }
 
     fn add_actions(self: &Rc<Self>) {
-        let plain: [(&str, fn(&Rc<Ui>)); 26] = [
+        let plain: [(&str, fn(&Rc<Ui>)); 28] = [
             ("new", |ui| ui.new_document()),
             ("new-window", |ui| {
                 if let Some(app) = ui.window.application().and_downcast::<adw::Application>() {
@@ -356,6 +380,8 @@ impl Ui {
                     ui.tabs.close_page(&page.tab);
                 }
             }),
+            ("fullscreen", |ui| ui.window.set_fullscreened(!ui.window.is_fullscreen())),
+            ("clear-recent", |_| recent::clear()),
             ("find", |ui| {
                 ui.split.set_show_sidebar(true);
                 if let Some(sidebar) = ui.sidebar.get() {
@@ -394,6 +420,17 @@ impl Ui {
             ));
             self.window.add_action(&action);
         }
+        let open = gio::SimpleAction::new("open-recent", Some(glib::VariantTy::STRING));
+        open.connect_activate(glib::clone!(
+            #[weak(rename_to = ui)]
+            self,
+            move |_, uri| {
+                if let Some(uri) = uri.and_then(|u| u.str()) {
+                    files::open(&ui, gio::File::for_uri(uri));
+                }
+            }
+        ));
+        self.window.add_action(&open);
         let zoom = gio::SimpleAction::new("zoom", Some(glib::VariantTy::DOUBLE));
         zoom.connect_activate(glib::clone!(
             #[weak(rename_to = ui)]
@@ -603,7 +640,8 @@ impl Ui {
                 p.tab.set_title(&if d.is_dirty() { format!("• {}", d.title()) } else { d.title().to_string() });
             }
         }
-        self.title.set_title(&page.tab.title());
+        self.title.set_title(doc.title());
+        self.modified.set_visible(doc.is_dirty());
         self.title.set_subtitle(if self.split.shows_sidebar() && !self.split.is_collapsed() { "" } else { &doc.sheet().name });
         self.window.set_title(Some(&format!("{} - Stem", doc.title())));
         let sheet = doc.sheet();
@@ -746,11 +784,11 @@ impl Ui {
         sort.append_item(&run_item(t!("Ascending"), "run", "data.sortAscending", json!({})));
         sort.append_item(&run_item(t!("Descending"), "run", "data.sortDescending", json!({})));
         section(&menu, [gio::MenuItem::new_submenu(Some(&t!("Sort")), &sort), item(t!("Filter"), "win.filter")]);
-        let mut extra = vec![item(if note { t!("Edit Note…") } else { t!("Add Note…") }, "win.note")];
+        let mut extra = vec![item(if note { t!("Edit Note…") } else { t!("Insert Note…") }, "win.note")];
         if note {
             extra.push(run_item(t!("Delete Note"), "run-note", "review.deleteComment", json!({})));
         }
-        extra.push(item(if link { t!("Edit Link…") } else { t!("Add Link…") }, "win.link"));
+        extra.push(item(if link { t!("Edit Link…") } else { t!("Insert Link…") }, "win.link"));
         if link {
             extra.push(run_item(t!("Remove Link"), "run-link", "edit.clearHyperlinks", json!({})));
         }
@@ -786,8 +824,7 @@ fn document_menu() -> (gtk::MenuButton, gtk::Label) {
         item
     };
     section(&menu, [step(t!("Undo"), "win.undo"), step(t!("Redo"), "win.redo")]);
-    section(&menu, [item(t!("Save"), "win.save"), item(t!("Save As…"), "win.save-as")]);
-    section(&menu, [item(t!("Export as PDF…"), "win.export-pdf"), item(t!("Print…"), "win.print")]);
+    section(&menu, [item(t!("Save"), "win.save"), item(t!("Save As…"), "win.save-as"), item(t!("Export as PDF…"), "win.export-pdf"), item(t!("Print…"), "win.print")]);
     section(&menu, [item(t!("Freeze Rows and Columns Before the Cell"), "win.freeze"), item(t!("Grid Lines"), "win.gridlines")]);
     let popover = gtk::PopoverMenu::from_model(Some(&menu));
     // Elegir un zoom cierra su lista, no el menú que la contiene.

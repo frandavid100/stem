@@ -22,6 +22,7 @@ pub enum Subject {
 pub enum Group {
     /// Siempre a la vista; si no cabe, la barra se desplaza.
     Always,
+    Text,
     Cells,
     Elements,
 }
@@ -40,7 +41,7 @@ pub struct Tool {
 pub struct Toolbar {
     pub root: gtk::Overlay,
     tools: Vec<Tool>,
-    boxes: [(gtk::Box, gtk::Separator); 3],
+    boxes: [(gtk::Box, gtk::Separator); 4],
     stats: gtk::MenuButton,
     more: gtk::MenuButton,
     menu: gtk::Popover,
@@ -51,7 +52,7 @@ pub struct Toolbar {
     costs: OnceCell<Vec<i32>>,
 }
 
-const GROUPS: [Group; 3] = [Group::Always, Group::Cells, Group::Elements];
+const GROUPS: [Group; 4] = [Group::Always, Group::Text, Group::Cells, Group::Elements];
 const GAP: i32 = 3;
 /// Sitio que se guarda para el resumen, para que las herramientas no bailen al seleccionar.
 const SUMMARY: i32 = 120;
@@ -61,7 +62,7 @@ impl Toolbar {
         let line = gtk::Box::new(gtk::Orientation::Horizontal, GAP);
         let boxes = GROUPS.map(|group| {
             let separator = gtk::Separator::new(gtk::Orientation::Vertical);
-            separator.set_visible(group != Group::Always);
+            separator.set_visible(!matches!(group, Group::Always | Group::Text));
             line.append(&separator);
             let content = gtk::Box::new(gtk::Orientation::Horizontal, GAP);
             tools.iter().filter(|t| t.group == group).for_each(|t| content.append(&t.widget));
@@ -154,14 +155,15 @@ impl Toolbar {
         let own = |t: &Tool| t.subject == Some(subject);
         let candidate = |t: &Tool| !t.only || own(t);
         // Los márgenes, las líneas entre grupos y el botón ⋮; cada grupo cuenta un hueco de más.
-        let mut available = self.width.get() - 12 - 2 * (7 + 2 * GAP) - 40 + 3 * GAP;
+        let mut available = self.width.get() - 12 - 2 * (7 + 2 * GAP) - 40 + 2 * GAP;
         for (tool, cost) in self.tools.iter().zip(costs) {
             available -= if tool.group == Group::Always { *cost } else { 0 };
         }
         let room = available >= SUMMARY;
         available -= if room { SUMMARY } else { 0 };
         let mut turns: Vec<usize> = (0..self.tools.len()).filter(|i| self.tools[*i].group != Group::Always && candidate(&self.tools[*i])).collect();
-        turns.sort_by_key(|i| !own(&self.tools[*i]));
+        // Primero lo de la selección, luego las celdas y el tamaño de letra, y al final los demás elementos.
+        turns.sort_by_key(|i| (!own(&self.tools[*i]), [Group::Cells, Group::Text].iter().position(|g| *g == self.tools[*i].group).unwrap_or(2)));
         let mut shown = vec![false; self.tools.len()];
         for i in turns {
             if costs[i] > available {
@@ -181,7 +183,7 @@ impl Toolbar {
                 previous = Some(widget);
                 widget.set_visible(group == Group::Always || shown[*i]);
             }
-            separator.set_visible(group != Group::Always && order.iter().any(|i| shown[*i]));
+            separator.set_visible(!matches!(group, Group::Always | Group::Text) && order.iter().any(|i| shown[*i]));
         }
         self.stats.set_visible(self.summary.get() && room);
         self.more.set_visible(self.waiting().next().is_some() || self.summary.get() && !room);
@@ -201,7 +203,7 @@ impl Toolbar {
             self.list.remove(&child);
         }
         let summary = (self.summary.get() && !self.stats.get_visible()).then(|| self.stats.child().and_downcast::<gtk::Label>()).flatten();
-        for (group, title) in [(Group::Cells, t!("Cells")), (Group::Elements, t!("Elements"))] {
+        for (group, title) in [(Group::Text, t!("Text")), (Group::Cells, t!("Cells")), (Group::Elements, t!("Elements"))] {
             let mut rows: Vec<gtk::Button> = self.waiting().filter(|t| t.group == group).map(|t| self.row(&t.widget, Some(t.icon), &t.label)).collect();
             if let Some(label) = summary.as_ref().filter(|_| group == Group::Cells) {
                 rows.push(self.row(self.stats.upcast_ref(), None, &label.label()));

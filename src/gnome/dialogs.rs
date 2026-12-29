@@ -224,19 +224,32 @@ pub fn about(ui: &Rc<Ui>) {
 }
 
 pub fn shortcuts(ui: &Rc<Ui>) {
-    let page = adw::PreferencesPage::new();
-    let groups: [(String, Vec<(String, &str)>); 3] = [
+    let groups: [(String, Vec<(String, &str)>); 4] = [
         (
             t!("Workbook"),
             vec![
-                (t!("Save"), "<Control>s"),
+                (t!("New Workbook"), "<Control>n <Control>t"),
+                (t!("New Window"), "<Control><Shift>n"),
                 (t!("Open"), "<Control>o"),
-                (t!("New Workbook"), "<Control>n"),
+                (t!("Save"), "<Control>s"),
+                (t!("Save As…"), "<Control><Shift>s"),
+                (t!("Print…"), "<Control>p"),
+                (t!("Close Workbook"), "<Control>w"),
+                (t!("Quit"), "<Control>q"),
                 (t!("Find in Workbook"), "<Control>f"),
                 (t!("Undo"), "<Control>z"),
                 (t!("Redo"), "<Control>y"),
-                (t!("Show or Hide Sheets"), "F9"),
                 (t!("Previous or Next Sheet"), "<Control>Page_Up <Control>Page_Down"),
+            ],
+        ),
+        (
+            t!("Window and Zoom"),
+            vec![
+                (t!("Show or Hide Sheets"), "F9"),
+                (t!("Full Screen"), "F11"),
+                (t!("Zoom In"), "<Control>plus"),
+                (t!("Zoom Out"), "<Control>minus"),
+                (t!("Normal Size (100 %)"), "<Control>0"),
             ],
         ),
         (
@@ -247,7 +260,7 @@ pub fn shortcuts(ui: &Rc<Ui>) {
                 (t!("Fill the Selection"), "<Control>Return"),
                 (t!("Fill Down"), "<Control>d"),
                 (t!("Fill Right"), "<Control>r"),
-                (t!("Add Link…"), "<Control>k"),
+                (t!("Insert Link…"), "<Control>k"),
                 (t!("Fixed Reference in a Formula"), "F4"),
             ],
         ),
@@ -262,21 +275,39 @@ pub fn shortcuts(ui: &Rc<Ui>) {
             ],
         ),
     ];
+    // La ventana de GNOME, con su buscador: el diálogo de libadwaita 1.8 o, si no lo hay, el de GTK.
+    let modern = adw::minor_version() >= 8;
+    let (group, entry) = if modern { ("AdwShortcutsSection", "AdwShortcutsItem") } else { ("GtkShortcutsGroup", "GtkShortcutsShortcut") };
+    let escape = |text: &str| glib::markup_escape_text(text).to_string();
+    let mut body = String::new();
     for (title, rows) in groups {
-        let group = adw::PreferencesGroup::builder().title(title).build();
+        body += &format!("<child><object class=\"{group}\"><property name=\"title\">{}</property>", escape(&title));
         for (label, keys) in rows {
-            let row = adw::ActionRow::builder().title(label).build();
-            for key in keys.split(' ') {
-                let shortcut = gtk::ShortcutLabel::builder().accelerator(key).valign(gtk::Align::Center).build();
-                row.add_suffix(&shortcut);
-            }
-            group.add(&row);
+            body += &format!(
+                "<child><object class=\"{entry}\"><property name=\"title\">{}</property><property name=\"accelerator\">{}</property></object></child>",
+                escape(label.trim_end_matches('…')),
+                escape(keys)
+            );
         }
-        page.add(&group);
+        body += "</object></child>";
     }
-    let view = adw::ToolbarView::new();
-    view.add_top_bar(&adw::HeaderBar::new());
-    view.set_content(Some(&page));
-    let dialog = adw::Dialog::builder().title(t!("Keyboard Shortcuts")).content_width(460).content_height(620).child(&view).build();
-    dialog.present(Some(&ui.window));
+    let (open, close) = if modern {
+        ("<object class=\"AdwShortcutsDialog\" id=\"shortcuts\">", "")
+    } else {
+        (
+            "<object class=\"GtkShortcutsWindow\" id=\"shortcuts\"><property name=\"modal\">true</property><child><object class=\"GtkShortcutsSection\"><property name=\"section-name\">all</property><property name=\"max-height\">14</property>",
+            "</object></child>",
+        )
+    };
+    let builder = gtk::Builder::new();
+    if let Err(e) = builder.add_from_string(&format!("<interface>{open}{body}{close}</object></interface>")) {
+        return eprintln!("stem: {e}");
+    }
+    if let Some(dialog) = builder.object::<adw::Dialog>("shortcuts") {
+        dialog.set_title(&t!("Keyboard Shortcuts"));
+        dialog.present(Some(&ui.window));
+    } else if let Some(window) = builder.object::<gtk::Window>("shortcuts") {
+        window.set_transient_for(Some(&ui.window));
+        window.present();
+    }
 }

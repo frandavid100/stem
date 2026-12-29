@@ -15,23 +15,23 @@ msgstr "Aceptar"
 msgid "Accounting"
 msgstr "Contabilidad"
 
-msgid "Add Chart"
-msgstr "Añadir gráfico"
+msgid "Insert Chart"
+msgstr "Insertar gráfico"
 
-msgid "Add Image"
-msgstr "Añadir imagen"
+msgid "Insert Image"
+msgstr "Insertar imagen"
 
-msgid "Add Image…"
-msgstr "Añadir imagen…"
+msgid "Insert Image…"
+msgstr "Insertar imagen…"
 
-msgid "Add Link…"
-msgstr "Añadir enlace…"
+msgid "Insert Link…"
+msgstr "Insertar enlace…"
 
-msgid "Add Note…"
-msgstr "Añadir nota…"
+msgid "Insert Note…"
+msgstr "Insertar nota…"
 
-msgid "Add Table"
-msgstr "Añadir tabla"
+msgid "Insert Table"
+msgstr "Insertar tabla"
 
 msgid "Align Bottom"
 msgstr "Alinear abajo"
@@ -537,9 +537,6 @@ msgstr "Guardar como"
 msgid "Save As…"
 msgstr "Guardar como…"
 
-msgid "Save Changes?"
-msgstr "¿Guardar los cambios?"
-
 msgid "Save a Copy…"
 msgstr "Guardar una copia…"
 
@@ -717,9 +714,6 @@ msgstr "Libro"
 msgid "Workbook Menu"
 msgstr "Menú del libro"
 
-msgid "Workbook saved"
-msgstr "Libro guardado"
-
 msgid "Wrap Text"
 msgstr "Ajustar texto"
 
@@ -740,9 +734,6 @@ msgstr "{name} (copia)"
 
 msgid "{n} replacements"
 msgstr "{n} sustituciones"
-
-msgid "“{name}” has changes that are not saved. If you do not save them, they will be lost."
-msgstr "«{name}» tiene cambios sin guardar. Si no los guardas, se perderán."
 
 msgid "“{name}” is protected."
 msgstr "«{name}» está protegido."
@@ -844,7 +835,7 @@ msgid "Insert Cells…"
 msgstr "Insertar celdas"
 
 msgid "Insert Sheet"
-msgstr "Añadir hoja"
+msgstr "Insertar hoja"
 
 msgid "Insert Sheet Columns"
 msgstr "Insertar columnas"
@@ -871,7 +862,7 @@ msgid "Move or Copy Sheet…"
 msgstr "Mover hoja"
 
 msgid "New Note"
-msgstr "Nota"
+msgstr "Insertar nota"
 
 msgid "Object Properties"
 msgstr "Posición del objeto"
@@ -880,10 +871,10 @@ msgid "Paste Special…"
 msgstr "Pegado especial"
 
 msgid "Picture"
-msgstr "Añadir imagen"
+msgstr "Insertar imagen"
 
 msgid "Recommended Charts"
-msgstr "Añadir gráfico"
+msgstr "Insertar gráfico"
 
 msgid "Rename Sheet"
 msgstr "Renombrar hoja"
@@ -947,3 +938,45 @@ msgstr "Nota"
 
 msgid "Table Style"
 msgstr "Estilo de tabla"
+
+msgid "Save Changes to “{name}”?"
+msgstr "¿Guardar los cambios en «{name}»?"
+
+msgid "If you continue without saving, your changes will be lost."
+msgstr "Si continúas sin guardar, se perderán los cambios del libro."
+
+msgid "Follow System"
+msgstr "Seguir el sistema"
+
+msgid "Light"
+msgstr "Claro"
+
+msgid "Dark"
+msgstr "Oscuro"
+
+msgid "No Recent Workbooks"
+msgstr "No hay libros recientes"
+
+msgid "Clear Recent Workbooks"
+msgstr "Borrar libros recientes"
+
+msgid "Open Recent"
+msgstr "Abrir reciente"
+
+msgid "Unsaved Changes"
+msgstr "Cambios sin guardar"
+
+msgid "Full Screen"
+msgstr "Pantalla completa"
+
+msgid "Window and Zoom"
+msgstr "Ventana y zoom"
+
+msgid "Normal Size (100 %)"
+msgstr "Tamaño normal (100 %)"
+
+msgid "Close Workbook"
+msgstr "Cerrar libro"
+
+msgid "Quit"
+msgstr "Salir"

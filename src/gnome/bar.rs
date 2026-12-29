@@ -31,6 +31,7 @@ pub struct Bar {
     font: gtk::DropDown,
     fonts: Vec<String>,
     size: gtk::SpinButton,
+    size_label: gtk::Label,
     palettes: Vec<Palette>,
     align_h: [gtk::ToggleButton; 3],
     align_v: [gtk::ToggleButton; 3],
@@ -155,7 +156,7 @@ fn heading(text: String) -> gtk::Label {
 impl Bar {
     pub fn new(ui: &Rc<Ui>) -> Rc<Bar> {
         // Formato de número.
-        let format = gtk::Label::builder().width_chars(12).max_width_chars(12).ellipsize(gtk::pango::EllipsizeMode::End).build();
+        let format = gtk::Label::builder().width_chars(10).max_width_chars(10).ellipsize(gtk::pango::EllipsizeMode::End).build();
         let format_child = gtk::Box::new(gtk::Orientation::Horizontal, 6);
         format_child.append(&format);
         format_child.append(&gtk::Image::from_icon_name("pan-up-symbolic"));
@@ -198,12 +199,33 @@ impl Bar {
             .search_match_mode(gtk::StringFilterMatchMode::Substring)
             .build();
         let size = gtk::SpinButton::with_range(1.0, 409.0, 1.0);
-        size.set_tooltip_text(Some(&t!("Font Size")));
+        let size_label = gtk::Label::builder().width_chars(3).css_classes(["numeric"]).build();
+        let size_child = gtk::Box::new(gtk::Orientation::Horizontal, 2);
+        size_child.append(&size_label);
+        size_child.append(&gtk::Image::from_icon_name("pan-up-symbolic"));
+        let sizes = gtk::Grid::builder().row_spacing(3).column_spacing(3).column_homogeneous(true).build();
+        for (i, points) in [8, 9, 10, 11, 12, 14, 16, 18, 20, 24, 28, 36].into_iter().enumerate() {
+            let button = push("", String::new(), ui, "home.fontSize", json!({"size": points}));
+            button.set_label(&points.to_string());
+            button.set_tooltip_text(None);
+            button.connect_clicked(close);
+            sizes.attach(&button, i as i32 % 4, i as i32 / 4, 1, 1);
+        }
+        let size_button = gtk::MenuButton::builder()
+            .child(&size_child)
+            .direction(gtk::ArrowType::Up)
+            .tooltip_text(t!("Font Size"))
+            .css_classes(["flat"])
+            .popover(&popover(&[size.upcast_ref(), sizes.upcast_ref()]))
+            .build();
         let text_color = Self::palette(ui, t!("Automatic"), "home.fontColor", "color");
+        let font_row = gtk::Box::new(gtk::Orientation::Horizontal, 6);
+        font.set_hexpand(true);
+        font_row.append(&font);
+        font_row.append(&strike);
         let text = menu_button("stem-text-color-symbolic", t!("Text"));
         text.set_popover(Some(&popover(&[
-            font.upcast_ref(),
-            row(&[size.upcast_ref(), underline.upcast_ref(), strike.upcast_ref()]).upcast_ref(),
+            font_row.upcast_ref(),
             heading(t!("Text Color")).upcast_ref(),
             text_color.root.upcast_ref(),
         ])));
@@ -282,7 +304,9 @@ impl Bar {
             (format_button.upcast::<gtk::Widget>(), Group::Always, "", t!("Number Format")),
             (bold.clone().upcast(), Group::Always, "", t!("Bold")),
             (italic.clone().upcast(), Group::Always, "", t!("Italic")),
+            (underline.clone().upcast(), Group::Always, "", t!("Underline")),
             (text.upcast(), Group::Always, "", t!("Text")),
+            (size_button.upcast(), Group::Text, "stem-size-symbolic", t!("Font Size")),
             (fill.upcast(), Group::Cells, "stem-fill-symbolic", t!("Fill Color")),
             (borders.upcast(), Group::Cells, "stem-borders-symbolic", t!("Borders")),
             (align.upcast(), Group::Cells, "format-justify-left-symbolic", t!("Alignment")),
@@ -305,6 +329,7 @@ impl Bar {
             font,
             fonts,
             size,
+            size_label,
             palettes: vec![text_color, fill_color],
             align_h,
             align_v,
@@ -436,6 +461,8 @@ impl Bar {
         }
         self.font.set_selected(index as u32);
         self.size.set_value(style.font.size as f64);
+        let points = style.font.size.to_string();
+        self.size_label.set_label(&if stem::i18n::is_spanish() { points.replace('.', ",") } else { points });
         self.palettes.iter().for_each(|p| p.update(wb));
         let h = match style.align.h {
             HAlign::Left => Some(0),
@@ -538,11 +565,11 @@ fn elements(ui: &Rc<Ui>) -> Vec<Tool> {
 
     let note = gio::Menu::new();
     section(&note, [item(t!("Edit Note…"), "win.note-edit"), run_item(t!("Delete Note"), "run-note", "review.deleteComment", json!({}))]);
-    section(&note, [item(t!("Add Note…"), "win.note-add")]);
+    section(&note, [item(t!("Insert Note…"), "win.note-add")]);
     add(menu("stem-note-symbolic", t!("Note"), note), "stem-note-symbolic", t!("Note"), None, false);
     let link = gio::Menu::new();
     section(&link, [item(t!("Edit Link…"), "win.link-edit"), run_item(t!("Remove Link"), "run-link", "edit.clearHyperlinks", json!({}))]);
-    section(&link, [item(t!("Add Link…"), "win.link-add")]);
+    section(&link, [item(t!("Insert Link…"), "win.link-add")]);
     add(menu("stem-link-symbolic", t!("Link"), link), "stem-link-symbolic", t!("Link"), None, false);
     tools
 }
@@ -570,7 +597,7 @@ fn table_menu(ui: &Rc<Ui>) -> gtk::PopoverMenu {
             run_item(t!("Convert to Normal Cells"), "run-table", "table.convertToRange", json!({})),
         ],
     );
-    section(&menu, [run_item(t!("Add Table"), "run-no-table", "insert.table", json!({}))]);
+    section(&menu, [run_item(t!("Insert Table"), "run-no-table", "insert.table", json!({}))]);
     let popover = gtk::PopoverMenu::from_model(Some(&menu));
     popover.add_child(&table_styles(ui), "styles");
     popover
@@ -670,7 +697,7 @@ fn chart_menu() -> gio::Menu {
             run_item(t!("Delete Chart"), "run-chart", "object.delete", json!({})),
         ],
     );
-    section(&menu, [run_item(t!("Add Chart"), "run-cells", "insert.recommendedCharts", json!({}))]);
+    section(&menu, [run_item(t!("Insert Chart"), "run-cells", "insert.recommendedCharts", json!({}))]);
     menu
 }
 
@@ -683,6 +710,6 @@ fn image_positions() -> Vec<gio::MenuItem> {
 fn image_menu() -> gio::Menu {
     let menu = gio::Menu::new();
     section(&menu, [submenu(t!("Position"), "in-image", image_positions()), run_item(t!("Delete Image"), "run-image", "object.delete", json!({}))]);
-    section(&menu, [item(t!("Add Image…"), "win.picture")]);
+    section(&menu, [item(t!("Insert Image…"), "win.picture")]);
     menu
 }

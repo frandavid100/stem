@@ -58,7 +58,7 @@ pub fn open(ui: &Rc<Ui>, file: gio::File) {
                 Ok(Ok(doc)) => {
                     let losses = !doc.risks.is_empty();
                     ui.add_page(doc);
-                    gtk::RecentManager::default().add_item(&file.uri());
+                    super::recent::remember(&path);
                     if losses {
                         ui.toast(&t!("Stem cannot save everything in this workbook"));
                     }
@@ -184,8 +184,7 @@ fn write(ui: &Rc<Ui>, page: &Rc<Page>, path: &Path) -> bool {
     ui.update();
     match result {
         Ok(()) => {
-            gtk::RecentManager::default().add_item(&gio::File::for_path(path).uri());
-            ui.toast(&t!("Workbook saved"));
+            super::recent::remember(path);
             true
         }
         Err(e) => {
@@ -205,7 +204,7 @@ pub async fn may_close(ui: &Rc<Ui>, page: &Rc<Page>) -> bool {
     }
     ui.tabs.set_selected_page(&page.tab);
     let name = page.doc.borrow().title().to_string();
-    let dialog = adw::AlertDialog::new(Some(&t!("Save Changes?")), Some(&t!("“{name}” has changes that are not saved. If you do not save them, they will be lost.", name = name)));
+    let dialog = adw::AlertDialog::new(Some(&t!("Save Changes to “{name}”?", name = name)), Some(&t!("If you continue without saving, your changes will be lost.")));
     dialog.add_responses(&[("cancel", &t!("Cancel")), ("discard", &t!("Discard")), ("save", &t!("Save"))]);
     dialog.set_response_appearance("discard", adw::ResponseAppearance::Destructive);
     dialog.set_response_appearance("save", adw::ResponseAppearance::Suggested);
@@ -255,7 +254,7 @@ pub fn print(ui: &Rc<Ui>) {
 pub fn insert_picture(ui: &Rc<Ui>) {
     let ui = ui.clone();
     glib::spawn_future_local(async move {
-        let dialog = gtk::FileDialog::builder().title(t!("Add Image")).filters(&filters(&[(t!("Images"), &["png", "jpg", "jpeg", "gif", "bmp", "webp"])])).build();
+        let dialog = gtk::FileDialog::builder().title(t!("Insert Image")).filters(&filters(&[(t!("Images"), &["png", "jpg", "jpeg", "gif", "bmp", "webp"])])).build();
         if let Some(path) = dialog.open_future(Some(&ui.window)).await.ok().and_then(|f| f.path()) {
             ui.run("insert.picture", json!({"path": path.to_string_lossy()}));
         }

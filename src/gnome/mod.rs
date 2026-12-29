@@ -5,6 +5,7 @@ mod dialogs;
 mod files;
 mod grid;
 mod palette;
+mod recent;
 mod sidebar;
 mod tools;
 mod ui;
@@ -38,15 +39,18 @@ pub fn run() -> glib::ExitCode {
     let app = adw::Application::builder().application_id(APP_ID).flags(gio::ApplicationFlags::HANDLES_OPEN).build();
     app.connect_startup(|app| {
         glib::set_application_name("Stem");
+        recent::apply_theme();
         gtk::Window::set_default_icon_name(APP_ID);
         if let Some(display) = gdk::Display::default() {
             let css = gtk::CssProvider::new();
-            css.load_from_string(CSS);
+            css.load_from_string(&format!("{CSS}{}", include_str!("../../data/theme-selector.css")));
             gtk::style_context_add_provider_for_display(&display, &css, gtk::STYLE_PROVIDER_PRIORITY_APPLICATION);
             add_icons(&gtk::IconTheme::for_display(&display));
         }
         for (action, keys) in [
-            ("win.new", &["<Control>n"][..]),
+            ("win.new", &["<Control>n", "<Control>t"][..]),
+            ("win.new-window", &["<Control><Shift>n"]),
+            ("win.fullscreen", &["F11"]),
             ("win.open", &["<Control>o"]),
             ("win.save", &["<Control>s"]),
             ("win.save-as", &["<Control><Shift>s"]),
