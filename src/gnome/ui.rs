@@ -2,10 +2,11 @@
 use super::{bar::Bar, dialogs, files, grid::{Event, Grid}, recent, sidebar::Sidebar};
 use adw::prelude::*;
 use gtk::{gdk, gio, glib};
+use posy_ui::{History, Room};
 use serde_json::{Value as Json, json};
 use std::{
     cell::{Cell, OnceCell, RefCell},
-    rc::Rc,
+    rc::{Rc, Weak},
 };
 use stem::{document::Document, model::ObjKind, t};
 
@@ -24,19 +25,11 @@ pub struct Ui {
     split: adw::OverlaySplitView,
     title: adw::WindowTitle,
     modified: gtk::Label,
-
-    undo: History,
-    redo: History,
     name_box: gtk::Entry,
     formula: gtk::TextView,
     zoom: gtk::Label,
     sidebar: OnceCell<Rc<Sidebar>>,
     bar: OnceCell<Rc<Bar>>,
-}
-
-struct History {
-    root: gtk::Box,
-    list: gtk::ListBox,
 }
 
 thread_local! {
@@ -104,47 +97,6 @@ pub fn main_menu() -> gtk::MenuButton {
     gtk::MenuButton::builder().icon_name("open-menu-symbolic").popover(&popover).primary(true).tooltip_text(t!("Main Menu")).build()
 }
 
-impl History {
-    fn new(icon: &str, tooltip: String, command: &'static str) -> History {
-        let button = gtk::Button::builder().icon_name(icon).tooltip_text(&tooltip).build();
-        button.set_action_name(Some(if command == "edit.undo" { "win.undo" } else { "win.redo" }));
-        button.set_action_target_value(Some(&1i32.to_variant()));
-        let list = gtk::ListBox::new();
-        list.add_css_class("navigation-sidebar");
-        list.set_selection_mode(gtk::SelectionMode::None);
-        let scrolled = gtk::ScrolledWindow::builder()
-            .child(&list)
-            .hscrollbar_policy(gtk::PolicyType::Never)
-            .propagate_natural_height(true)
-            .propagate_natural_width(true)
-            .max_content_height(360)
-            .build();
-        let popover = gtk::Popover::builder().child(&scrolled).build();
-        popover.add_css_class("menu");
-        let menu = gtk::MenuButton::builder().icon_name("pan-down-symbolic").popover(&popover).tooltip_text(t!("History")).build();
-        menu.set_sensitive(false);
-        list.connect_row_activated(move |list, row| {
-            close(list);
-            let action = if command == "edit.undo" { "win.undo" } else { "win.redo" };
-            let _ = list.activate_action(action, Some(&(row.index() + 1).to_variant()));
-        });
-        let root = gtk::Box::new(gtk::Orientation::Horizontal, 0);
-        root.append(&button);
-        root.append(&menu);
-        History { root, list }
-    }
-
-    fn update(&self, labels: &[String]) {
-        if let Some(menu) = self.root.last_child() {
-            menu.set_sensitive(!labels.is_empty());
-        }
-        self.list.remove_all();
-        for label in labels.iter().take(50) {
-            self.list.append(&gtk::Label::builder().label(stem::i18n::tr(label)).xalign(0.0).margin_top(4).margin_bottom(4).build());
-        }
-    }
-}
-
 impl Ui {
     pub fn current(app: &adw::Application) -> Option<Rc<Ui>> {
         let active = app.active_window();
@@ -169,12 +121,24 @@ impl Ui {
         header.pack_start(&sidebar_button);
         let search = gtk::Button::builder().icon_name("edit-find-symbolic").tooltip_text(t!("Find in Workbook")).action_name("win.find").build();
         header.pack_start(&search);
-        let undo = History::new("edit-undo-symbolic", t!("Undo"), "edit.undo");
-        let redo = History::new("edit-redo-symbolic", t!("Redo"), "edit.redo");
-        header.pack_start(&undo.root);
-        header.pack_start(&redo.root);
+        let own: Rc<RefCell<Weak<Ui>>> = Rc::default();
+        let (reader, traveller) = (own.clone(), own.clone());
+        let history = History::new(
+            "win.undo(1)",
+            "win.redo(1)",
+            move |redo| reader.borrow().upgrade().map(|ui| ui.steps(redo)).unwrap_or_default(),
+            move |redo, count| {
+                if let Some(ui) = traveller.borrow().upgrade() {
+                    let _ = WidgetExt::activate_action(&ui.window, if redo { "win.redo" } else { "win.undo" }, Some(&(count as i32).to_variant()));
+                    if let Some(page) = ui.page() {
+                        page.grid.grab_focus();
+                    }
+                }
+            },
+        );
+        header.pack_start(&history.root);
         let main_menu = main_menu();
-        let (document_menu, zoom) = document_menu();
+        let (document_menu, zoom) = document_menu(&history.menu);
         header.pack_end(&document_menu);
         header.pack_end(&main_menu);
         let busy = gtk::Spinner::new();
@@ -214,11 +178,14 @@ impl Ui {
         let narrow = adw::Breakpoint::new(adw::BreakpointCondition::parse("max-width: 760sp").expect("condición fija"));
         narrow.add_setter(&split, "collapsed", Some(&true.to_value()));
         window.add_breakpoint(narrow);
-        // En lo más estrecho, deshacer y rehacer ceden su sitio: siguen en el menú del libro.
+        let narrower = adw::Breakpoint::new(adw::BreakpointCondition::parse("max-width: 560sp").expect("condición fija"));
+        narrower.add_setter(&split, "collapsed", Some(&true.to_value()));
+        history.set_room_at(&narrower, Room::Buttons);
+        window.add_breakpoint(narrower);
+        // En lo más estrecho, deshacer y rehacer pasan al menú del libro.
         let narrowest = adw::Breakpoint::new(adw::BreakpointCondition::parse("max-width: 460sp").expect("condición fija"));
         narrowest.add_setter(&split, "collapsed", Some(&true.to_value()));
-        narrowest.add_setter(&undo.root, "visible", Some(&false.to_value()));
-        narrowest.add_setter(&redo.root, "visible", Some(&false.to_value()));
+        history.set_room_at(&narrowest, Room::Menu);
         window.add_breakpoint(narrowest);
 
         let ui = Rc::new(Ui {
@@ -231,14 +198,13 @@ impl Ui {
             title,
             modified,
 
-            undo,
-            redo,
             name_box,
             formula,
             zoom,
             sidebar: OnceCell::new(),
             bar: OnceCell::new(),
         });
+        own.replace(Rc::downgrade(&ui));
         let sidebar = Sidebar::new(Rc::downgrade(&ui));
         ui.split.set_sidebar(Some(&sidebar.root));
         let _ = ui.sidebar.set(sidebar);
@@ -540,6 +506,14 @@ impl Ui {
         self.finish(&page, result)
     }
 
+    /// Los pasos que se pueden deshacer o rehacer, el más reciente primero.
+    fn steps(&self, redo: bool) -> Vec<Option<String>> {
+        let Some(page) = self.page() else { return Vec::new() };
+        let doc = page.doc.borrow();
+        let list = if redo { &doc.state().redo } else { &doc.state().undo };
+        list.iter().rev().map(|step| Some(stem::i18n::tr(&step.label))).collect()
+    }
+
     pub fn filter(&self, cell: stem::core::CellRef, params: Json) {
         if let Some(page) = self.page() {
             let result = page.doc.borrow_mut().filter(cell, params);
@@ -682,12 +656,8 @@ impl Ui {
         }
 
         let state = doc.state();
-        let undo: Vec<String> = state.undo.iter().rev().map(|e| e.label.to_string()).collect();
-        let redo: Vec<String> = state.redo.iter().rev().map(|e| e.label.to_string()).collect();
-        self.enable("undo", !undo.is_empty() || page.grid.is_editing());
-        self.enable("redo", !redo.is_empty());
-        self.undo.update(&undo);
-        self.redo.update(&redo);
+        self.enable("undo", !state.undo.is_empty() || page.grid.is_editing());
+        self.enable("redo", !state.redo.is_empty());
 
         let table = sheet.table_at(selection.active).filter(|_| object.is_none());
         self.enable("run-table", table.is_some());
@@ -828,17 +798,12 @@ const TOGGLES: [(&str, &str, &str); 12] = [
     ("filter", "data.filter", "toggle"),
 ];
 
-fn document_menu() -> (gtk::MenuButton, gtk::Label) {
+fn document_menu(history: &gio::Menu) -> (gtk::MenuButton, gtk::Label) {
     let menu = gio::Menu::new();
     let zoom = gio::MenuItem::new(None, None);
     zoom.set_attribute_value("custom", Some(&"zoom".to_variant()));
     section(&menu, [zoom]);
-    let step = |label: String, action: &str| {
-        let item = gio::MenuItem::new(Some(&label), None);
-        item.set_action_and_target_value(Some(action), Some(&1i32.to_variant()));
-        item
-    };
-    section(&menu, [step(t!("Undo"), "win.undo"), step(t!("Redo"), "win.redo")]);
+    menu.append_section(None, history);
     section(&menu, [item(t!("Save"), "win.save"), item(t!("Save As…"), "win.save-as"), item(t!("Export as PDF…"), "win.export-pdf"), item(t!("Print…"), "win.print")]);
     section(&menu, [item(t!("Freeze Rows and Columns Before the Cell"), "win.freeze"), item(t!("Grid Lines"), "win.gridlines")]);
     let popover = gtk::PopoverMenu::from_model(Some(&menu));

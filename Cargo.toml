@@ -26,8 +26,8 @@ gridcraft-xlsx = { git = "https://github.com/frandavid100/gridcraft", rev = "28c
 serde_json = "1"
 base64 = { version = "0.23", optional = true }
 gtk = { package = "gtk4", version = "0.10", features = ["v4_14"], optional = true }
-# Piezas de interfaz comunes con Leaf y Petal, en una versión fija. Es un repositorio privado.
-posy-ui = { git = "https://github.com/frandavid100/posy-ui", rev = "2f2b462a9b075890bcb4cfa6bc714ef9c893d4ea", optional = true }
+# Piezas de interfaz comunes con Leaf y Petal, en una versión fija.
+posy-ui = { git = "https://github.com/frandavid100/posy-ui", rev = "a164bf12a2e84f5d8df4434720a886083e17d18f", optional = true }
 adw = { package = "libadwaita", version = "0.8", features = ["v1_5"], optional = true }
 
 [profile.release]
