@@ -442,7 +442,7 @@ impl Ui {
             ("protect", |ui| files::protect(ui)),
             ("number-format", |ui| {
                 if let Some(bar) = ui.bar.get() {
-                    bar.open_formats();
+                    bar.toolbar.open("format");
                 }
             }),
             ("close-tab", |ui| {
