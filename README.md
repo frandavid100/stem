@@ -1,17 +1,64 @@
 # Stem
 
-Hojas de cálculo para GNOME, compatibles con Excel. Hermana de [Leaf](https://github.com/frandavid100/leaf).
-La interfaz es GTK 4 y libadwaita; el motor es [GridCraft](https://github.com/storytold/gridcraft), en una [copia propia](https://github.com/frandavid100/gridcraft/tree/stem) con correcciones, fijada a una revisión en `Cargo.toml`.
+<img src="data/icons/hicolor/scalable/apps/io.github.frandavid100.stem.svg" width="96" height="96" alt="Stem’s icon: a green sprout growing out of a spreadsheet shaped like a planter box">
 
-**Está en pruebas.** Stem avisa antes de guardar un libro del que perdería algo: la contraseña o
-alguna segmentación cuya tabla ha cambiado. Lo que no se ha guardado se copia en
-`~/.local/state/stem/recovery` (en Flatpak, dentro de `~/.var/app`) y se ofrece en Inicio.
+Stem is a spreadsheet app for GNOME that opens and saves Excel workbooks. It is a sister app of
+[Leaf](https://github.com/frandavid100/leaf), the word processor, and aims for the same thing:
+fidelity to your files behind a simple interface, in English and Spanish.
 
-- Compilar: `cargo build --release` (hacen falta `libgtk-4-dev` 4.14, `libadwaita-1-dev` 1.5 y `glib-compile-resources`, de `libglib2.0-dev-bin`). La barra, los menús, la paleta, el historial, el zoom, la búsqueda, los diálogos de cerrar y guardar, el panel lateral, los iconos, la ventana de atajos, «Acerca de» y la traducción vienen de [posy-ui](https://github.com/frandavid100/posy-ui), común con Leaf y Petal.
-- Probar: `cargo test --release`.
-- Paquete de prueba: `packaging/build-bundle.sh` deja un Flatpak en `dist/`.
-- Buscar cierres con archivos reales: `STEM_CHECK=lista.txt stem`, con una ruta por línea.
+**Stem is an early alpha and has no public release yet. Work on copies of important files.**
 
-El código está en `src/` (documento, fórmulas en español, riesgos al guardar), `src/gnome/`
-(ventana, barra y diálogos) y `src/gnome/grid/` (la cuadrícula). Los textos van en inglés en el
-código y en español en `po/es.po`.
+## Files
+
+| Format | Open | Save |
+| --- | --- | --- |
+| `.xlsx`, `.xlsm`, `.csv`, `.tsv` | Yes | Yes |
+| `.xls` | Yes | No, only as a copy in another format |
+| `.ods` | Yes, with some parts missing | No, only as a copy in another format |
+| `.xlsb` | Data and formulas only | No, only as a copy in another format |
+
+Stem says so in the header bar when parts of a workbook could not be read, and warns before saving
+if something would be lost. Unsaved work is copied to `~/.local/state/stem/recovery` (inside
+`~/.var/app` in Flatpak) and offered again when Stem starts.
+
+Compatibility is checked with public test workbooks. That does not prove that every Excel file is
+kept whole.
+
+## Build
+
+You need a recent Rust toolchain, GTK 4.14, libadwaita 1.5 and `glib-compile-resources`. On Debian and Ubuntu:
+`libgtk-4-dev`, `libadwaita-1-dev` and `libglib2.0-dev-bin`.
+
+```sh
+cargo build --release
+cargo test --release
+./target/release/stem
+```
+
+- `packaging/build-bundle.sh` makes a test Flatpak in `dist/` from the built executable.
+- `STEM_CHECK=list.txt stem` opens, draws and edits every workbook of a list, one path per line, to look for crashes.
+
+## Code
+
+- `src/`: the document, Spanish formulas, safe saving, recovery and what a save would lose.
+- `src/gnome/`: the window, the toolbar and the dialogs. `src/gnome/grid/` is the grid.
+- `po/es.po`: the Spanish translation. Interface texts are in English in the code; comments are in Spanish.
+
+The engine is [GridCraft](https://github.com/storytold/gridcraft), from
+[a copy with fixes](https://github.com/frandavid100/gridcraft/tree/stem) pinned to one revision in
+`Cargo.toml`. The interface pieces shared with Leaf come from
+[posy-ui](https://github.com/frandavid100/posy-ui).
+
+## Report a problem
+
+[Open an issue](https://github.com/frandavid100/stem/issues), in English or Spanish. Please don't
+attach confidential workbooks: a small one with made-up data is best.
+
+## Development with AI
+
+Most of the code, the tests and the documentation are written by AI agents (Claude). The maintainer
+directs the design, chooses the features and tests the builds. Automated tests don't replace a full
+human code review.
+
+Stem is an independent project, not an official GNOME application, and has no connection with
+Microsoft. Free software under [GPL-3.0-or-later](LICENSE).

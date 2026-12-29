@@ -260,8 +260,7 @@ pub fn about(ui: &Rc<Ui>) {
         version: super::VERSION,
         developer: "David Prieto",
         comments: &comments,
-        // El repositorio es privado: sin página hasta que se publique.
-        repository: None,
+        repository: Some("https://github.com/frandavid100/stem"),
         news: &[],
     };
     let dialog = about.dialog();
