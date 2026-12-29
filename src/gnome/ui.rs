@@ -273,12 +273,9 @@ impl Ui {
                 if !asking.replace(true) {
                     let asking = asking.clone();
                     glib::spawn_future_local(async move {
-                        let pages = ui.pages.borrow().clone();
-                        for page in pages {
-                            if !files::may_close(&ui, &page).await {
-                                asking.set(false);
-                                return;
-                            }
+                        if !files::may_close_all(&ui).await {
+                            asking.set(false);
+                            return;
                         }
                         ui.forget();
                         ui.window.destroy();

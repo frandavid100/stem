@@ -2,6 +2,7 @@
 use super::ui::{Page, Ui};
 use adw::prelude::*;
 use gtk::{gio, glib};
+use posy_ui::dialogs::{self, Changes, Losses, Unsaved};
 use serde_json::json;
 use std::{
     path::{Path, PathBuf},
@@ -64,8 +65,8 @@ pub fn open(ui: &Rc<Ui>, file: gio::File) {
                         continue;
                     }
                 }
-                Ok(Err(OpenError::Other(e))) => failed(&ui, t!("The File Could Not Be Opened"), &e),
-                Err(_) => failed(&ui, t!("The File Could Not Be Opened"), &t!("Stem found something in it that it does not understand.")),
+                Ok(Err(OpenError::Other(e))) => dialogs::open_failed(&ui.window, &file_name(&path), &stem::i18n::tr(&e)).await,
+                Err(_) => dialogs::open_failed(&ui.window, &file_name(&path), &t!("Stem found something in it that it does not understand.")).await,
             }
             break;
         }
@@ -75,8 +76,29 @@ pub fn open(ui: &Rc<Ui>, file: gio::File) {
     });
 }
 
+fn file_name(path: &Path) -> String {
+    path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()
+}
+
+/// La carpeta de un libro, para leerla. El portal de Flatpak da a cada archivo una ruta propia y
+/// guarda la de verdad en un atributo.
+fn folder(path: &Path) -> String {
+    const REAL: &str = "xattr::document-portal.host-path";
+    let real = gio::File::for_path(path)
+        .query_info(REAL, gio::FileQueryInfoFlags::NONE, gio::Cancellable::NONE)
+        .ok()
+        .and_then(|info| info.attribute_as_string(REAL))
+        .map_or_else(|| path.to_path_buf(), |real| PathBuf::from(real.trim_end_matches("\\x00")));
+    let folder = real.parent().unwrap_or(Path::new(""));
+    match folder.strip_prefix(glib::home_dir()) {
+        Ok(inside) if inside.as_os_str().is_empty() => "~".into(),
+        Ok(inside) => format!("~/{}", inside.display()),
+        Err(_) => folder.display().to_string(),
+    }
+}
+
 async fn ask_password(ui: &Ui, path: &Path, wrong: bool) -> Option<String> {
-    let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    let name = file_name(path);
     let dialog = adw::AlertDialog::new(Some(&t!("Password Required")), Some(&if wrong { t!("The password is not correct. Try again.") } else { t!("“{name}” is protected.", name = name) }));
     let entry = gtk::PasswordEntry::builder().show_peek_icon(true).activates_default(true).build();
     dialog.set_extra_child(Some(&entry));
@@ -86,12 +108,6 @@ async fn ask_password(ui: &Ui, path: &Path, wrong: bool) -> Option<String> {
     dialog.set_close_response("cancel");
     dialog.set_focus(Some(&entry));
     (dialog.choose_future(Some(&ui.window)).await == "open").then(|| entry.text().to_string())
-}
-
-fn failed(ui: &Ui, title: String, detail: &str) {
-    let dialog = adw::AlertDialog::new(Some(&title), Some(&stem::i18n::tr(detail)));
-    dialog.add_response("ok", &t!("Close"));
-    dialog.present(Some(&ui.window));
 }
 
 pub fn save(ui: &Rc<Ui>) {
@@ -119,29 +135,17 @@ async fn save_page(ui: &Rc<Ui>, page: &Rc<Page>) -> bool {
     };
     let Some(path) = path else { return save_copy(ui, page).await };
     if !losses.is_empty() {
-        match ask_losses(ui, &losses).await.as_str() {
-            "copy" => return save_copy(ui, page).await,
-            "overwrite" => {}
-            _ => return false,
+        let reason = t!("These slicers filter a pivot table or a table that has changed or is gone.");
+        match dialogs::ask_losses(&ui.window, &reason, &losses, true).await {
+            Losses::Copy => return save_copy(ui, page).await,
+            Losses::Overwrite => {}
+            Losses::Cancel => return false,
         }
     }
-    write(ui, page, &path)
-}
-
-async fn ask_losses(ui: &Ui, losses: &[String]) -> glib::GString {
-    let dialog = adw::AlertDialog::new(
-        Some(&t!("Some Content Would Be Lost")),
-        Some(&t!("These slicers filter a pivot table or a table that has changed or is gone. Save a copy to keep the original file as it is.")),
-    );
-    let list = gtk::ListBox::builder().selection_mode(gtk::SelectionMode::None).css_classes(["boxed-list"]).build();
-    losses.iter().for_each(|name| list.append(&adw::ActionRow::builder().title(name).use_markup(false).build()));
-    dialog.set_extra_child(Some(&list));
-    dialog.add_responses(&[("cancel", &t!("Cancel")), ("overwrite", &t!("Save Anyway")), ("copy", &t!("Save a Copy…"))]);
-    dialog.set_response_appearance("overwrite", adw::ResponseAppearance::Destructive);
-    dialog.set_response_appearance("copy", adw::ResponseAppearance::Suggested);
-    dialog.set_default_response(Some("copy"));
-    dialog.set_close_response("cancel");
-    dialog.choose_future(Some(&ui.window)).await
+    match write(ui, page, &path).await {
+        Some(saved) => saved,
+        None => save_copy(ui, page).await,
+    }
 }
 
 async fn save_copy(ui: &Rc<Ui>, page: &Rc<Page>) -> bool {
@@ -160,29 +164,32 @@ async fn save_copy(ui: &Rc<Ui>, page: &Rc<Page>) -> bool {
     if let Some(folder) = path.parent().filter(|p| p.is_dir()) {
         dialog.set_initial_folder(Some(&gio::File::for_path(folder)));
     }
-    let Ok(file) = dialog.save_future(Some(&ui.window)).await else { return false };
-    let Some(mut to) = file.path() else {
-        ui.toast(&t!("Only files on this computer can be saved"));
-        return false;
-    };
-    if to.extension().is_none() {
-        to.set_extension(keep.unwrap_or("xlsx"));
+    loop {
+        let Ok(file) = dialog.save_future(Some(&ui.window)).await else { return false };
+        let Some(mut to) = file.path() else {
+            ui.toast(&t!("Only files on this computer can be saved"));
+            return false;
+        };
+        // «Informe v1.2» no tiene extensión, aunque lo parezca.
+        if !to.extension().and_then(|e| e.to_str()).is_some_and(|e| ["xlsx", "xlsm", "csv", "tsv"].contains(&e.to_lowercase().as_str())) {
+            to = to.with_file_name(format!("{}.{}", file_name(&to), keep.unwrap_or("xlsx")));
+        }
+        if let Some(saved) = write(ui, page, &to).await {
+            return saved;
+        }
     }
-    write(ui, page, &to)
 }
 
-fn write(ui: &Rc<Ui>, page: &Rc<Page>, path: &Path) -> bool {
+/// `None`: no se ha podido y hay que elegir otro sitio.
+async fn write(ui: &Rc<Ui>, page: &Rc<Page>, path: &Path) -> Option<bool> {
     let result = page.doc.borrow_mut().save(path);
     ui.update();
     match result {
         Ok(()) => {
             super::recent::remember(path);
-            true
+            Some(true)
         }
-        Err(e) => {
-            failed(ui, t!("The Workbook Could Not Be Saved"), &e);
-            false
-        }
+        Err(e) => (!dialogs::save_failed(&ui.window, &file_name(path), &stem::i18n::tr(&e)).await).then_some(false),
     }
 }
 
@@ -196,17 +203,41 @@ pub async fn may_close(ui: &Rc<Ui>, page: &Rc<Page>) -> bool {
     }
     ui.tabs.set_selected_page(&page.tab);
     let name = page.doc.borrow().title().to_string();
-    let dialog = adw::AlertDialog::new(Some(&t!("Save Changes to “{name}”?", name = name)), Some(&t!("If you continue without saving, your changes will be lost.")));
-    dialog.add_responses(&[("cancel", &t!("Cancel")), ("discard", &t!("Discard")), ("save", &t!("Save"))]);
-    dialog.set_response_appearance("discard", adw::ResponseAppearance::Destructive);
-    dialog.set_response_appearance("save", adw::ResponseAppearance::Suggested);
-    dialog.set_default_response(Some("save"));
-    dialog.set_close_response("cancel");
-    match dialog.choose_future(Some(&ui.window)).await.as_str() {
-        "save" => save_page(ui, page).await,
-        "discard" => true,
-        _ => false,
+    match dialogs::ask_save(&ui.window, &name).await {
+        Changes::Save => save_page(ui, page).await,
+        Changes::Discard => true,
+        Changes::Cancel => false,
     }
+}
+
+/// Lo mismo al cerrar la ventana, con una sola pregunta para todos los libros.
+pub async fn may_close_all(ui: &Rc<Ui>) -> bool {
+    let mut pages = ui.pages.borrow().clone();
+    for page in &pages {
+        if !page.grid.commit(false) {
+            ui.tabs.set_selected_page(&page.tab);
+            return false;
+        }
+    }
+    pages.retain(|p| p.doc.borrow().is_dirty());
+    if let [page] = &pages[..] {
+        return may_close(ui, page).await;
+    }
+    let unsaved: Vec<Unsaved> = pages
+        .iter()
+        .map(|page| {
+            let doc = page.doc.borrow();
+            Unsaved { name: doc.title().to_string(), place: doc.path.as_deref().map(folder) }
+        })
+        .collect();
+    let Some(answer) = dialogs::ask_save_all(&ui.window, &unsaved).await else { return false };
+    for (page, _) in pages.iter().zip(answer).filter(|(_, keep)| *keep) {
+        ui.tabs.set_selected_page(&page.tab);
+        if !save_page(ui, page).await {
+            return false;
+        }
+    }
+    true
 }
 
 pub fn export_pdf(ui: &Rc<Ui>) {

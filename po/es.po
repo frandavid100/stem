@@ -198,9 +198,6 @@ msgstr "Eliminar filas"
 msgid "Descending"
 msgstr "Descendente"
 
-msgid "Discard"
-msgstr "Descartar"
-
 msgid "Double at Bottom"
 msgstr "Doble abajo"
 
@@ -323,9 +320,6 @@ msgstr "Ocultar columnas"
 
 msgid "Hide Rows"
 msgstr "Ocultar filas"
-
-msgid "History"
-msgstr "Historial"
 
 msgid "Image"
 msgstr "Imagen"
@@ -525,17 +519,11 @@ msgstr "Filas como columnas"
 msgid "Save"
 msgstr "Guardar"
 
-msgid "Save Anyway"
-msgstr "Guardar de todos modos"
-
 msgid "Save As"
 msgstr "Guardar como"
 
 msgid "Save As…"
 msgstr "Guardar como…"
-
-msgid "Save a Copy…"
-msgstr "Guardar una copia…"
 
 msgid "Scatter"
 msgstr "Dispersión"
@@ -575,9 +563,6 @@ msgstr "Mostrar filas ocultas"
 
 msgid "Show or Hide Sheets"
 msgstr "Mostrar u ocultar las hojas"
-
-msgid "Some Content Would Be Lost"
-msgstr "Se perdería parte del contenido"
 
 msgid "Sort"
 msgstr "Ordenar"
@@ -626,12 +611,6 @@ msgstr "Texto separado por comas (.csv)"
 
 msgid "Text with Tabs (.tsv)"
 msgstr "Texto separado por tabuladores (.tsv)"
-
-msgid "The File Could Not Be Opened"
-msgstr "No se ha podido abrir el archivo"
-
-msgid "The Workbook Could Not Be Saved"
-msgstr "No se ha podido guardar el libro"
 
 msgid "The file name is not valid"
 msgstr "El nombre del archivo no es válido"
@@ -903,9 +882,6 @@ msgstr "Elementos del gráfico"
 msgid "Chart Type"
 msgstr "Tipo de gráfico"
 
-msgid "Choose the Zoom"
-msgstr "Elegir el zoom"
-
 msgid "Image Position"
 msgstr "Posición de la imagen"
 
@@ -917,12 +893,6 @@ msgstr "Nota"
 
 msgid "Table Style"
 msgstr "Estilo de tabla"
-
-msgid "Save Changes to “{name}”?"
-msgstr "¿Guardar los cambios en «{name}»?"
-
-msgid "If you continue without saving, your changes will be lost."
-msgstr "Si continúas sin guardar, se perderán los cambios del libro."
 
 msgid "Follow System"
 msgstr "Seguir el sistema"
@@ -960,8 +930,8 @@ msgstr "Cerrar libro"
 msgid "Quit"
 msgstr "Salir"
 
-msgid "These slicers filter a pivot table or a table that has changed or is gone. Save a copy to keep the original file as it is."
-msgstr "Estas segmentaciones filtran una tabla dinámica o una tabla que ha cambiado o ya no está. Guarda una copia para conservar el archivo original como está."
+msgid "These slicers filter a pivot table or a table that has changed or is gone."
+msgstr "Estas segmentaciones filtran una tabla dinámica o una tabla que ha cambiado o ya no está."
 
 msgid "Reference isn't valid."
 msgstr "Esa referencia no es válida."
@@ -1103,3 +1073,18 @@ msgstr "No se puede cambiar una parte de una matriz."
 
 msgid "You can't merge cells in a table."
 msgstr "No se pueden combinar celdas de una tabla."
+
+msgid "It is too large."
+msgstr "Es demasiado grande."
+
+msgid "It is damaged or is not a spreadsheet."
+msgstr "Está dañado o no es una hoja de cálculo."
+
+msgid "The file or its folder no longer exists."
+msgstr "El archivo o su carpeta ya no existen."
+
+msgid "You do not have permission for this file or its folder."
+msgstr "No tienes permiso para usar este archivo o su carpeta."
+
+msgid "There is no space left on the disk."
+msgstr "No queda espacio en el disco."

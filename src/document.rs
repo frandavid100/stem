@@ -45,7 +45,7 @@ impl Document {
     }
 
     pub fn open(path: &Path, password: Option<&str>) -> Result<Document, OpenError> {
-        let bytes = std::fs::read(path).map_err(|e| OpenError::Other(e.to_string()))?;
+        let bytes = std::fs::read(path).map_err(|e| OpenError::Other(disk_error(&e)))?;
         Self::from_bytes(path, &bytes, password)
     }
 
@@ -58,7 +58,12 @@ impl Document {
             } else if text.contains(io::WRONG_PASSWORD) {
                 OpenError::WrongPassword
             } else {
-                OpenError::Other(text)
+                eprintln!("{text}");
+                OpenError::Other(if text.contains("limit of") || text.contains("larger than") {
+                    crate::t!("It is too large.")
+                } else {
+                    crate::t!("It is damaged or is not a spreadsheet.")
+                })
             }
         })?;
         let mut session = new_session();
@@ -236,6 +241,17 @@ impl Document {
     }
 }
 
+/// Un fallo del disco, para quien no sabe qué es un «os error 13».
+fn disk_error(e: &std::io::Error) -> String {
+    use std::io::ErrorKind::*;
+    match e.kind() {
+        NotFound => crate::t!("The file or its folder no longer exists."),
+        PermissionDenied | ReadOnlyFilesystem => crate::t!("You do not have permission for this file or its folder."),
+        StorageFull | QuotaExceeded => crate::t!("There is no space left on the disk."),
+        _ => e.to_string(),
+    }
+}
+
 fn saves_as_opened(path: &Path) -> bool {
     use io::FileKind::*;
     matches!(path.to_str().and_then(io::FileKind::from_path), Some(Xlsx | Csv | Tsv))
@@ -261,5 +277,5 @@ fn write(path: &Path, bytes: &[u8]) -> Result<(), String> {
         return Ok(());
     }
     let _ = std::fs::remove_file(&temporary);
-    std::fs::write(path, bytes).map_err(|e| e.to_string())
+    std::fs::write(path, bytes).map_err(|e| disk_error(&e))
 }
