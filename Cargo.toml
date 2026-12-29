@@ -23,7 +23,7 @@ base64 = "0.23"
 zip = { version = "9.8.2", default-features = false, features = ["deflate"] }
 gtk = { package = "gtk4", version = "0.10", features = ["v4_14"] }
 # Piezas de interfaz comunes con Leaf y Petal, en una versión fija.
-posy-ui = { git = "https://github.com/frandavid100/posy-ui", rev = "16cd7fda844f15944fe1f535e5ba3719567d8c40" }
+posy-ui = { git = "https://github.com/frandavid100/posy-ui", rev = "e857f7c6a813d924779b199af6187e83176f0c7a" }
 adw = { package = "libadwaita", version = "0.8", features = ["v1_5"] }
 
 [target.'cfg(windows)'.dependencies]
