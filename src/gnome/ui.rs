@@ -888,8 +888,8 @@ impl Ui {
             return;
         }
         let parts = doc.losses();
-        if let Some(no_formulas) = doc.data_only() {
-            self.losses.show(&files::import_reason(no_formulas), &[]);
+        if doc.data_only() {
+            self.losses.show(&files::import_reason(), &doc.unread);
         } else if doc.path.is_none() || parts.is_empty() {
             self.losses.hide();
         } else {

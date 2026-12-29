@@ -183,12 +183,8 @@ pub fn loss_reason(slicers: &[String]) -> String {
 }
 
 /// Qué le falta a un libro de un formato que se lee a medias.
-pub fn import_reason(no_formulas: bool) -> String {
-    if no_formulas {
-        t!("Only the data of OpenDocument workbooks can be read. Formulas have been replaced with their results, and formats, charts and images are missing.")
-    } else {
-        t!("Only the data and formulas of .xlsb workbooks can be read. Formats, charts and images are missing.")
-    }
+pub fn import_reason() -> String {
+    t!("Only the data and formulas of workbooks in this format can be read. Formats, charts and images are missing.")
 }
 
 /// Guarda en su sitio; si se fuera a perder algo del original, lo pregunta antes.

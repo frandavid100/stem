@@ -18,6 +18,8 @@ pub struct Document {
     pub origin: Option<PathBuf>,
     /// La contraseña con la que se abrió: se vuelve a poner al guardar.
     password: Option<io::Password>,
+    /// Lo que no se pudo leer al abrirlo, ya traducido.
+    pub unread: Vec<String>,
     /// Se ha puesto o quitado la contraseña y aún no se ha guardado.
     relocked: bool,
     /// Segmentaciones que ya faltan en el archivo guardado.
@@ -100,7 +102,7 @@ impl Document {
             d.undo.clear();
             d.saved = d.wb.clone();
         }
-        Document { session, path: None, origin: None, password: None, relocked: false, lost: Vec::new(), title, recent: Vec::new() }
+        Document { session, path: None, origin: None, password: None, relocked: false, lost: Vec::new(), unread: Vec::new(), title, recent: Vec::new() }
     }
 
     pub fn open(path: &Path, password: Option<&str>) -> Result<Document, OpenError> {
@@ -137,7 +139,7 @@ impl Document {
 
     pub fn from_bytes(path: &Path, bytes: &[u8], password: Option<&str>) -> Result<Document, OpenError> {
         let name = path.to_string_lossy().into_owned();
-        let mut wb = read(&name, bytes, password)?;
+        let (mut wb, warnings) = read(&name, bytes, password)?;
         wb.unnamed_series = crate::t!("Series").into();
         let mut session = new_session();
         let mut calc = gridcraft_calc::Calc::new();
@@ -146,7 +148,7 @@ impl Document {
         let mut state = DocState::from_saved(wb, Some(name), title.clone(), Trust::FromFile);
         state.calc = calc;
         session.add_document(state);
-        Ok(Document { session, path: Some(path.to_path_buf()), origin: None, password: password.and_then(|p| io::Password::new(p).ok()), relocked: false, lost: Vec::new(), title, recent: Vec::new() })
+        Ok(Document { session, path: Some(path.to_path_buf()), origin: None, password: password.and_then(|p| io::Password::new(p).ok()), relocked: false, lost: Vec::new(), unread: unread(&warnings), title, recent: Vec::new() })
     }
 
     /// Los formatos de datos no guardan el ancho de las columnas: se ensanchan las que enseñarían
@@ -183,7 +185,7 @@ impl Document {
     /// Otra versión de un libro, para comparar. Se queda como está en su archivo, sin calcular.
     pub fn read_version(path: &Path, password: Option<&str>) -> Result<Workbook, OpenError> {
         let bytes = std::fs::read(path).map_err(|e| OpenError::Other(disk_error(&e)))?;
-        read(&path.to_string_lossy(), &bytes, password)
+        read(&path.to_string_lossy(), &bytes, password).map(|(wb, _)| wb)
     }
 
     pub fn compare_with(&mut self, name: String, mut version: Workbook) {
@@ -404,14 +406,10 @@ impl Document {
         self.path.as_deref().is_some_and(|p| !saves_as_opened(p))
     }
 
-    /// El motor solo lee los datos de este formato. Dice si, además, sin las fórmulas.
-    pub fn data_only(&self) -> Option<bool> {
-        let extension = self.path.as_deref()?.extension()?.to_str()?.to_lowercase();
-        match extension.as_str() {
-            "ods" => Some(true),
-            "xlsb" => Some(false),
-            _ => None,
-        }
+    /// De este formato el motor solo lee los datos y las fórmulas.
+    pub fn data_only(&self) -> bool {
+        let extension = self.path.as_deref().and_then(|p| p.extension()?.to_str()).unwrap_or_default();
+        ["ods", "xlsb"].iter().any(|e| extension.eq_ignore_ascii_case(e))
     }
 
     /// El archivo tiene contraseña.
@@ -610,11 +608,11 @@ fn app_region() -> &'static Region {
     region::find(&i18n::region_tag()).unwrap_or_else(region::default_region)
 }
 
-fn read(name: &str, bytes: &[u8], password: Option<&str>) -> Result<Workbook, OpenError> {
+fn read(name: &str, bytes: &[u8], password: Option<&str>) -> Result<(Workbook, Vec<String>), OpenError> {
     if !memory::can_open(bytes) {
         return Err(OpenError::Other(crate::t!("There is not enough free memory to open it.")));
     }
-    let (wb, _) = io::open_bytes_in(name, bytes, password, false, app_region()).map_err(|e| {
+    io::open_bytes_in(name, bytes, password, false, app_region()).map_err(|e| {
         let text = e.to_string();
         if text.contains(io::PASSWORD_REQUIRED) {
             OpenError::NeedsPassword
@@ -628,8 +626,19 @@ fn read(name: &str, bytes: &[u8], password: Option<&str>) -> Result<Workbook, Op
                 crate::t!("It is damaged or is not a spreadsheet.")
             })
         }
-    })?;
-    Ok(wb)
+    })
+}
+
+/// Lo que no se ha podido leer, según los avisos del motor.
+fn unread(warnings: &[String]) -> Vec<String> {
+    let count = |what: &str| -> usize {
+        let number = |w: &String| w.contains(what).then(|| w.split(' ').next()?.parse::<usize>().ok()).flatten();
+        warnings.iter().filter_map(number).sum()
+    };
+    let (formulas, names) = (count(" formulas "), count(" defined names "));
+    let formulas = (formulas > 0).then(|| crate::t!("Formulas replaced with their last result: {n}", n = formulas));
+    let names = (names > 0).then(|| crate::t!("Defined names left out: {n}", n = names));
+    formulas.into_iter().chain(names).collect()
 }
 
 /// Un error del motor en el idioma de la interfaz.
@@ -684,4 +693,23 @@ fn write(path: &Path, bytes: &[u8]) -> Result<(), String> {
     }
     let _ = std::fs::remove_file(&temporary);
     std::fs::write(path, bytes).map_err(|e| disk_error(&e))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn what_the_engine_could_not_read_is_counted() {
+        let warnings = [
+            "Imported from an OpenDocument (.ods) spreadsheet: values, formulas, merged cells and defined names were read.",
+            "3 formulas use syntax GridCraft can't read; their saved results were kept as values.",
+            "2 GETPIVOTDATA formulas ask PivotTables, which are not imported; their saved results were kept as values.",
+            "1 defined names use syntax GridCraft can't read and were left out.",
+        ];
+        let parts = unread(&warnings.map(String::from));
+        assert_eq!(parts.len(), 2);
+        assert!(parts[0].ends_with('5') && parts[1].ends_with('1'));
+        assert!(unread(&[warnings[0].to_string()]).is_empty());
+    }
 }
