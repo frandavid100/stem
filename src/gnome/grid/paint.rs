@@ -59,6 +59,7 @@ impl Palette {
 
 /// Celdas a cada lado que pueden asomar su texto en la zona visible.
 const OVERFLOW: u32 = 20;
+const MAX_SHOWN: usize = 4000;
 const PAD: f64 = 2.5;
 
 /// Colores de los rangos de una fórmula que se está escribiendo.
@@ -264,7 +265,8 @@ impl Grid {
         let empty = |c: CellRef| sh.value_ref(c).is_none_or(Value::is_empty) && !merges.iter().any(|m| m.contains(c));
         let mut outside = Vec::new();
         for row in pane.shown_rows() {
-            let same_side = |c: &u32| (*c < g.frozen.1) == (range.start.col < g.frozen.1);
+            // Un texto cruza la línea de los paneles inmovilizados solo si no se ha desplazado la hoja.
+            let same_side = |c: &u32| g.scroll.0 == 0.0 || (*c < g.frozen.1) == (range.start.col < g.frozen.1);
             let left = (range.start.col.saturating_sub(OVERFLOW)..range.start.col).rev().filter(same_side).find(|c| !empty(CellRef::new(row, *c)));
             let right = (range.end.col + 1..=(range.end.col + OVERFLOW).min(MAX_COLS - 1)).filter(same_side).find(|c| !empty(CellRef::new(row, *c)));
             for col in [left, right].into_iter().flatten() {
@@ -336,7 +338,11 @@ impl Grid {
         let right = x0 + w - 1.0 - sh.filter_button_space(c.cell) as f64 * z;
         let room = right - left - 2.0 * PAD * z;
         let digit = self.layout(Self::text_key("0".into(), st, z)).pixel_size().0.max(1) as f64;
-        let shown = look::shown(pane.wb, sh, c.cell, &v, st, room, digit);
+        let mut shown = look::shown(pane.wb, sh, c.cell, &v, st, room, digit);
+        // Nadie lee más de esto en una celda, y componer un texto enorme bloquea la ventana.
+        if let Some((end, _)) = shown.text.char_indices().nth(MAX_SHOWN) {
+            shown.text.truncate(end);
+        }
         if shown.text.is_empty() {
             return;
         }

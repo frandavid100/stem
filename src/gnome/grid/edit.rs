@@ -28,6 +28,10 @@ struct Point {
     cursor: CellRef,
 }
 
+/// Un texto más largo se enseña recortado en la barra hasta que se empieza a editar: componerlo
+/// entero en cada celda por la que se pasa bloquea la ventana.
+const MAX_PREVIEW: usize = 4000;
+
 #[derive(Default)]
 pub(super) struct Completion {
     popover: RefCell<Option<gtk::Popover>>,
@@ -151,7 +155,10 @@ impl Grid {
         if self.is_editing() {
             return;
         }
-        let text = self.read(|d| d.edit_text(d.selection().active)).unwrap_or_default();
+        let mut text = self.read(|d| d.edit_text(d.selection().active)).unwrap_or_default();
+        if let Some((end, _)) = text.char_indices().nth(MAX_PREVIEW) {
+            text.truncate(end);
+        }
         if text != self.text() {
             self.replace_text(&text);
         }
@@ -184,6 +191,9 @@ impl Grid {
         imp.object.set(None);
         self.set_copied(false);
         let original = self.read(|d| d.edit_text(cell)).unwrap_or_default();
+        if !clear && original.chars().nth(MAX_PREVIEW).is_some() {
+            self.replace_text(&original);
+        }
         imp.edit.replace(Some(Edit { sheet, cell, mode, original, point: None }));
         if clear {
             self.replace_text("");

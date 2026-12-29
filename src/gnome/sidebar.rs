@@ -27,13 +27,17 @@ pub struct Sidebar {
     replace: gtk::Entry,
     replace_all: gtk::Button,
     pub search_button: gtk::ToggleButton,
+    /// Las hojas en pestañas, bajo la cuadrícula, en lugar del panel.
+    pub strip: Option<gtk::Box>,
+    strip_tabs: gtk::Box,
     shown: RefCell<(Vec<Entry>, usize)>,
     found: RefCell<Vec<(usize, String)>>,
     updating: Cell<bool>,
 }
 
 impl Sidebar {
-    pub fn new(ui: Weak<Ui>) -> Rc<Sidebar> {
+    /// `tabs`: las hojas van en pestañas y la búsqueda en una ventanita de su botón.
+    pub fn new(ui: Weak<Ui>, tabs: bool) -> Rc<Sidebar> {
         let root = adw::ToolbarView::new();
         let header = adw::HeaderBar::new();
         header.set_title_widget(Some(&adw::WindowTitle::new(&t!("Sheets"), "")));
@@ -68,7 +72,34 @@ impl Sidebar {
         stack.add_named(&scrolled(&list), Some("sheets"));
         stack.add_named(&scrolled(&results), Some("results"));
         stack.add_named(&empty, Some("empty"));
-        root.set_content(Some(&stack));
+        let strip_tabs = gtk::Box::new(gtk::Orientation::Horizontal, 2);
+        let strip = tabs.then(|| gtk::Box::new(gtk::Orientation::Horizontal, 2));
+        if tabs {
+            header.remove(&search_button);
+            revealer.set_child(gtk::Widget::NONE);
+            let found = gtk::Box::new(gtk::Orientation::Vertical, 6);
+            fields.set_margin_top(6);
+            fields.set_margin_start(6);
+            fields.set_margin_end(6);
+            found.append(&fields);
+            found.append(&stack);
+            stack.set_visible(false);
+            stack.set_size_request(280, 320);
+            let popover = gtk::Popover::builder().child(&found).build();
+            popover.set_parent(&search_button);
+            search_button.connect_toggled(glib::clone!(
+                #[weak]
+                popover,
+                move |b| if b.is_active() { popover.popup() } else { popover.popdown() }
+            ));
+            popover.connect_closed(glib::clone!(
+                #[weak]
+                search_button,
+                move |_| search_button.set_active(false)
+            ));
+        } else {
+            root.set_content(Some(&stack));
+        }
 
         let add = gtk::Button::builder().build();
         add.set_child(Some(&adw::ButtonContent::builder().icon_name("list-add-symbolic").label(t!("New Sheet")).build()));
@@ -78,6 +109,21 @@ impl Sidebar {
         bottom.add_css_class("tool-bar");
         bottom.append(&add);
         root.add_bottom_bar(&bottom);
+        if let Some(strip) = &strip {
+            strip.add_css_class("sheet-strip");
+            let scrolled = gtk::ScrolledWindow::builder()
+                .child(&strip_tabs)
+                .vscrollbar_policy(gtk::PolicyType::Never)
+                .hscrollbar_policy(gtk::PolicyType::External)
+                .propagate_natural_width(true)
+                .build();
+            strip.append(&scrolled);
+            bottom.remove(&add);
+            add.set_hexpand(false);
+            add.set_child(Some(&gtk::Image::from_icon_name("list-add-symbolic")));
+            add.set_tooltip_text(Some(&t!("New Sheet")));
+            strip.append(&add);
+        }
 
         let this = Rc::new(Sidebar {
             root,
@@ -89,6 +135,8 @@ impl Sidebar {
             replace,
             replace_all,
             search_button,
+            strip,
+            strip_tabs,
             shown: Default::default(),
             found: Default::default(),
             updating: Cell::new(false),
@@ -113,22 +161,28 @@ impl Sidebar {
             self,
             move |_, row| {
                 let (Some(row), Some(ui)) = (row, this.ui.upgrade()) else { return };
-                if this.updating.get() {
-                    return;
-                }
-                let index = row.index() as usize;
-                if this.shown.borrow().0.get(index).is_some_and(|e| e.hidden) {
-                    ui.run("sheet.unhide", json!({"sheet": index}));
-                }
-                if let Some(page) = ui.page().filter(|p| p.doc.borrow().sheet_index() != index) {
-                    // Al escribir una fórmula, cambiar de hoja sirve para señalar celdas de otra.
-                    if page.grid.is_editing() && !page.grid.buffer_is_formula() && !page.grid.commit(false) {
-                        return;
-                    }
-                    ui.run("sheet.activate", json!({"sheet": index}));
+                if !this.updating.get() {
+                    this.go(&ui, row.index() as usize);
                 }
             }
         ));
+        self.connect_search();
+    }
+
+    fn go(&self, ui: &Ui, index: usize) {
+        if self.shown.borrow().0.get(index).is_some_and(|e| e.hidden) {
+            ui.run("sheet.unhide", json!({"sheet": index}));
+        }
+        if let Some(page) = ui.page().filter(|p| p.doc.borrow().sheet_index() != index) {
+            // Al escribir una fórmula, cambiar de hoja sirve para señalar celdas de otra.
+            if page.grid.is_editing() && !page.grid.buffer_is_formula() && !page.grid.commit(false) {
+                return;
+            }
+            ui.run("sheet.activate", json!({"sheet": index}));
+        }
+    }
+
+    fn connect_search(self: &Rc<Self>) {
         let search = glib::clone!(
             #[weak(rename_to = this)]
             self,
@@ -187,6 +241,9 @@ impl Sidebar {
         let what = self.search.text();
         let searching = self.search_button.is_active() && !what.is_empty();
         self.replace_all.set_sensitive(false);
+        if self.strip.is_some() {
+            self.stack.set_visible(searching);
+        }
         if !searching {
             self.stack.set_visible_child_name("sheets");
             return;
@@ -242,19 +299,50 @@ impl Sidebar {
             }
         }
         self.list.select_row(self.list.row_at_index(active as i32).as_ref());
+        if self.strip.is_some() {
+            self.fill_strip(&entries, active);
+        }
         self.updating.set(false);
+    }
+
+    fn fill_strip(self: &Rc<Self>, entries: &[Entry], active: usize) {
+        while let Some(child) = self.strip_tabs.first_child() {
+            self.strip_tabs.remove(&child);
+        }
+        for (index, entry) in entries.iter().enumerate() {
+            let content = gtk::Box::new(gtk::Orientation::Vertical, 0);
+            let label = gtk::Label::builder().label(&entry.name).vexpand(true).ellipsize(gtk::pango::EllipsizeMode::End).max_width_chars(24).build();
+            content.append(&label);
+            if entry.hidden {
+                label.add_css_class("dim-label");
+            }
+            let mark = gtk::DrawingArea::builder().content_height(3).build();
+            if let Some(color) = entry.color {
+                paint_mark(&mark, color);
+            }
+            content.append(&mark);
+            let tab = gtk::ToggleButton::builder().child(&content).active(index == active).build();
+            tab.add_css_class("flat");
+            tab.connect_clicked(glib::clone!(
+                #[weak(rename_to = this)]
+                self,
+                move |tab| {
+                    tab.set_active(index == this.shown.borrow().1);
+                    if let Some(ui) = this.ui.upgrade() {
+                        this.go(&ui, index);
+                    }
+                }
+            ));
+            self.add_gestures(&tab, index);
+            self.strip_tabs.append(&tab);
+        }
     }
 
     fn row(self: &Rc<Self>, index: usize, entry: &Entry) -> gtk::ListBoxRow {
         let content = gtk::Box::new(gtk::Orientation::Horizontal, 8);
         let dot = gtk::DrawingArea::builder().content_width(4).content_height(18).valign(gtk::Align::Center).build();
         if let Some(color) = entry.color {
-            dot.set_draw_func(move |_, cr, w, h| {
-                let [r, g, b] = color.map(|v| v as f64 / 255.0);
-                cr.set_source_rgb(r, g, b);
-                cr.rectangle(0.0, 0.0, w as f64, h as f64);
-                let _ = cr.fill();
-            });
+            paint_mark(&dot, color);
         }
         content.append(&dot);
         let label = gtk::Label::builder().label(&entry.name).xalign(0.0).hexpand(true).ellipsize(gtk::pango::EllipsizeMode::End).build();
@@ -264,7 +352,13 @@ impl Sidebar {
             content.append(&gtk::Image::builder().icon_name("view-conceal-symbolic").tooltip_text(t!("Hidden sheet")).css_classes(["dim-label"]).build());
         }
         let row = gtk::ListBoxRow::builder().child(&content).build();
+        self.add_gestures(&row, index);
+        row
+    }
 
+    /// Menú, doble clic para renombrar y arrastre para ordenar, en una fila o en una pestaña.
+    fn add_gestures(self: &Rc<Self>, row: &impl IsA<gtk::Widget>, index: usize) {
+        let row = row.upcast_ref::<gtk::Widget>();
         let open = glib::clone!(
             #[weak(rename_to = this)]
             self,
@@ -314,10 +408,9 @@ impl Sidebar {
             }
         ));
         row.add_controller(drop);
-        row
     }
 
-    fn menu(self: &Rc<Self>, row: &gtk::ListBoxRow, index: usize, x: f64, y: f64) {
+    fn menu(self: &Rc<Self>, row: &gtk::Widget, index: usize, x: f64, y: f64) {
         let entries = self.shown.borrow().0.clone();
         let visible = entries.iter().filter(|e| !e.hidden).count();
         let menu = gio::Menu::new();
@@ -363,7 +456,7 @@ impl Sidebar {
         super::ui::popup(&popover, row, x, y);
     }
 
-    fn rename(self: &Rc<Self>, row: &gtk::ListBoxRow, index: usize) {
+    fn rename(self: &Rc<Self>, row: &gtk::Widget, index: usize) {
         let entry = gtk::Entry::builder().text(&self.shown.borrow().0[index].name).max_length(31).activates_default(false).build();
         let popover = gtk::Popover::builder().child(&entry).build();
         entry.connect_activate(glib::clone!(
@@ -381,6 +474,15 @@ impl Sidebar {
         super::ui::popup(&popover, row, row.width() as f64 / 2.0, row.height() as f64);
         entry.grab_focus();
     }
+}
+
+fn paint_mark(area: &gtk::DrawingArea, color: [u8; 3]) {
+    area.set_draw_func(move |_, cr, w, h| {
+        let [r, g, b] = color.map(|v| v as f64 / 255.0);
+        cr.set_source_rgb(r, g, b);
+        cr.rectangle(0.0, 0.0, w as f64, h as f64);
+        let _ = cr.fill();
+    });
 }
 
 /// «Hoja N» con el primer número libre.

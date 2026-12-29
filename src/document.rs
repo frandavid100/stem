@@ -120,7 +120,12 @@ impl Document {
         if display::formula_hidden(wb, sheet, cell) {
             return String::new();
         }
-        formula_text::display(&display::edit_text(wb, sheet, cell), Self::locale(), wb, self.sheet_index())
+        let text = display::edit_text(wb, sheet, cell);
+        // Más de lo que admite Excel en una celda solo lo tiene un archivo dañado o malicioso.
+        if text.len() > 4 * 32767 {
+            return text.chars().take(32767).collect();
+        }
+        formula_text::display(&text, Self::locale(), wb, self.sheet_index())
     }
 
     /// Escribe en una celda, o en toda la selección si `fill`.
