@@ -182,11 +182,6 @@ pub fn loss_reason(slicers: &[String]) -> String {
     if slicers.is_empty() { String::new() } else { t!("These slicers filter a pivot table or a table that has changed or is gone.") }
 }
 
-/// Qué le falta a un libro de un formato que se lee a medias.
-pub fn import_reason() -> String {
-    t!("Only the data and formulas of workbooks in this format can be read. Formats, charts and images are missing.")
-}
-
 /// Guarda en su sitio; si se fuera a perder algo del original, lo pregunta antes.
 async fn save_page(ui: &Rc<Ui>, page: &Rc<Page>) -> bool {
     if !page.grid.commit(false) {
@@ -311,9 +306,12 @@ pub fn export_pdf(ui: &Rc<Ui>) {
         let name = Path::new(page.doc.borrow().title()).with_extension("pdf");
         let dialog = gtk::FileDialog::builder().title(t!("Export as PDF")).initial_name(name.to_string_lossy()).filters(&filters(&[("PDF".into(), &["pdf"])])).build();
         if let Some(path) = dialog.save_future(Some(&ui.window)).await.ok().and_then(|f| f.path())
-            && ui.run("file.exportPdf", json!({"path": path.to_string_lossy(), "sheets": "all"})).is_some()
         {
-            ui.toast(&t!("PDF exported"));
+            if !page.grid.commit(false) {
+                return;
+            }
+            let result = page.doc.borrow_mut().export_pdf(&path);
+            ui.toast(&result.map_or_else(|e| e, |()| t!("PDF exported")));
         }
     });
 }

@@ -1,4 +1,5 @@
 //! Parte de Stem que no depende de GTK: GridCraft sigue siendo el modelo.
+mod disk;
 pub mod document;
 pub mod formula_text;
 pub mod glide;

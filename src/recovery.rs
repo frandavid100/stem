@@ -3,12 +3,12 @@
 //! Cada libro con cambios tiene su carpeta, bloqueada mientras está abierto. El sistema suelta el
 //! bloqueo cuando el programa termina, de la manera que sea: lo que queda sin bloquear es lo que
 //! hay que recuperar.
-use crate::{document::{Document, OpenError}, model::Workbook};
+use crate::{disk, document::{Document, OpenError}, model::Workbook};
 use gridcraft_engine::io;
 use serde_json::{Value as Json, json};
 use std::{
     fs::{self, File, TryLockError},
-    io::{Read, Write},
+    io::Read,
     os::unix::fs::DirBuilderExt,
     path::{Path, PathBuf},
     sync::{
@@ -99,7 +99,7 @@ impl Copy {
         }
         let time = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_secs();
         let info = json!({"name": name, "origin": origin.map(|p| p.to_string_lossy()), "saved_at": time});
-        replace(&self.folder.join(INFO), info.to_string().as_bytes()).and_then(|()| replace(&file, &bytes)).map_err(|e| e.to_string())
+        disk::write(&self.folder.join(INFO), info.to_string().as_bytes()).and_then(|()| disk::write(&file, &bytes)).map_err(|e| e.to_string())
     }
 
     /// El libro se ha guardado o se ha descartado: la copia ya no hace falta.
@@ -198,12 +198,4 @@ fn remove(folder: &Path) {
         let _ = fs::remove_file(folder.join(name));
     }
     let _ = fs::remove_dir_all(folder);
-}
-
-fn replace(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
-    let temporary = path.with_extension("tmp");
-    let mut file = File::create(&temporary)?;
-    file.write_all(bytes)?;
-    file.sync_all()?;
-    fs::rename(temporary, path)
 }

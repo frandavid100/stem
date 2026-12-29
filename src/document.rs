@@ -1,5 +1,5 @@
 //! Un libro abierto: una sesión del motor, su archivo y lo que se perdería al guardarlo.
-use crate::{formula_text, i18n, inherit, local, memory, paste, reach};
+use crate::{disk, formula_text, i18n, inherit, local, memory, paste, reach};
 use gridcraft_core::{CellRef, RangeRef, Region, Value, parse, region};
 use gridcraft_engine::{DocState, EngineError, Selection, Session, Trust, compare::Compare, display, formula::FormulaLocale, io};
 use gridcraft_engine::cmd::data::{FilterChoice, filter_choices};
@@ -155,7 +155,7 @@ impl Document {
     /// «####». No cuenta como un cambio. Basta con mirar el principio de cada columna.
     pub fn fit_imported(&mut self) {
         let extension = self.path.as_deref().and_then(|p| p.extension()?.to_str()).unwrap_or_default().to_lowercase();
-        if !["csv", "tsv", "txt", "ods", "xlsb"].contains(&extension.as_str()) {
+        if !["csv", "tsv", "txt", "xlsb"].contains(&extension.as_str()) {
             return;
         }
         let mut formats: BTreeMap<(String, String), Vec<String>> = BTreeMap::new();
@@ -406,10 +406,14 @@ impl Document {
         self.path.as_deref().is_some_and(|p| !saves_as_opened(p))
     }
 
-    /// De este formato el motor solo lee los datos y las fórmulas.
-    pub fn data_only(&self) -> bool {
-        let extension = self.path.as_deref().and_then(|p| p.extension()?.to_str()).unwrap_or_default();
-        ["ods", "xlsb"].iter().any(|e| extension.eq_ignore_ascii_case(e))
+    /// Qué no lee el motor de los libros de este formato, si no lo lee todo.
+    pub fn not_read(&self) -> Option<String> {
+        let extension = self.path.as_deref()?.extension()?.to_str()?.to_lowercase();
+        match extension.as_str() {
+            "ods" => Some(crate::t!("Charts, images, links, notes, conditional formats, validations, filters and print settings of OpenDocument workbooks cannot be read yet.")),
+            "xlsb" => Some(crate::t!("Only the data and formulas of .xlsb workbooks can be read. Formats, charts and images are missing.")),
+            _ => None,
+        }
     }
 
     /// El archivo tiene contraseña.
@@ -557,6 +561,14 @@ impl Document {
     }
 
     /// Escribe el libro. `path` pasa a ser su archivo solo si se ha escrito entero.
+    /// Escribe todas las hojas en un PDF.
+    pub fn export_pdf(&mut self, path: &Path) -> Result<(), String> {
+        use base64::Engine;
+        let made = self.session.execute("file.print", json!({"sheets": "all"})).map_err(|e| explain(&e))?;
+        let pdf = base64::engine::general_purpose::STANDARD.decode(made["base64"].as_str().unwrap_or_default()).map_err(|e| e.to_string())?;
+        disk::write(path, &pdf).map_err(|e| disk_error(&e))
+    }
+
     pub fn save(&mut self, path: &Path) -> Result<(), String> {
         let name = path.to_str().ok_or_else(|| crate::t!("The file name is not valid"))?;
         let wb = self.wb().clone();
@@ -569,7 +581,7 @@ impl Document {
         if let Some(password) = &password {
             bytes = io::encrypt(&bytes, password).map_err(|e| e.to_string())?;
         }
-        write(path, &bytes)?;
+        disk::write(path, &bytes).map_err(|e| disk_error(&e))?;
         self.title = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
         self.path = Some(path.to_path_buf());
         self.origin = None;
@@ -670,29 +682,6 @@ fn disk_error(e: &std::io::Error) -> String {
 fn saves_as_opened(path: &Path) -> bool {
     use io::FileKind::*;
     matches!(path.to_str().and_then(io::FileKind::from_path), Some(Xlsx | Csv | Tsv))
-}
-
-/// Sustituye el archivo de una vez, para que un fallo a medias no lo deje roto. En el portal de
-/// Flatpak la carpeta puede no admitir archivos nuevos: ahí se escribe sobre el que hay.
-fn write(path: &Path, bytes: &[u8]) -> Result<(), String> {
-    let target = std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
-    let temporary = target.with_file_name(format!(
-        ".{}.{}.tmp",
-        target.file_name().map(|n| n.to_string_lossy()).unwrap_or_default(),
-        std::process::id()
-    ));
-    let replaced = std::fs::write(&temporary, bytes).and_then(|()| {
-        if let Ok(meta) = std::fs::metadata(&target) {
-            std::fs::set_permissions(&temporary, meta.permissions())?;
-        }
-        std::fs::File::open(&temporary)?.sync_all()?;
-        std::fs::rename(&temporary, &target)
-    });
-    if replaced.is_ok() {
-        return Ok(());
-    }
-    let _ = std::fs::remove_file(&temporary);
-    std::fs::write(path, bytes).map_err(|e| disk_error(&e))
 }
 
 #[cfg(test)]

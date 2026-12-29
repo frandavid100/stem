@@ -888,8 +888,8 @@ impl Ui {
             return;
         }
         let parts = doc.losses();
-        if doc.data_only() {
-            self.losses.show(&files::import_reason(), &doc.unread);
+        if let Some(reason) = doc.not_read() {
+            self.losses.show(&reason, &doc.unread);
         } else if doc.path.is_none() || parts.is_empty() {
             self.losses.hide();
         } else {

@@ -1347,8 +1347,11 @@ msgstr "Fecha de hoy"
 msgid "The Data Around, Then Everything"
 msgstr "Los datos de alrededor y después todo"
 
-msgid "Only the data and formulas of workbooks in this format can be read. Formats, charts and images are missing."
-msgstr "De los libros de este formato solo se leen los datos y las fórmulas. Faltan los formatos, los gráficos y las imágenes."
+msgid "Only the data and formulas of .xlsb workbooks can be read. Formats, charts and images are missing."
+msgstr "De los libros .xlsb solo se leen los datos y las fórmulas. Faltan los formatos, los gráficos y las imágenes."
+
+msgid "Charts, images, links, notes, conditional formats, validations, filters and print settings of OpenDocument workbooks cannot be read yet."
+msgstr "De los libros de OpenDocument aún no se leen los gráficos, las imágenes, los enlaces, las notas, los formatos condicionales, las validaciones, los filtros ni los ajustes de impresión."
 
 msgid "Formulas replaced with their last result: {n}"
 msgstr "Fórmulas sustituidas por su último resultado: {n}"
