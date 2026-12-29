@@ -126,8 +126,16 @@ pub fn filter(ui: &Rc<Ui>, cell: CellRef, at: gdk::Rectangle) {
     apply.connect_clicked(glib::clone!(
         #[weak]
         ui,
+        #[weak]
+        search,
         move |b| {
-            let picked: Vec<(&FilterChoice, bool)> = choices.iter().enumerate().map(|(i, c)| (c, checks.get(i).map_or(c.checked, |b| b.is_active()))).collect();
+            // Con una búsqueda escrita se queda lo marcado de lo que se ve, como en Excel.
+            let searching = !search.text().is_empty();
+            let on = |check: &gtk::CheckButton| check.is_active() && (!searching || check.parent().is_none_or(|r| r.is_child_visible()));
+            let picked: Vec<(&FilterChoice, bool)> = choices.iter().enumerate().map(|(i, c)| (c, checks.get(i).map_or(c.checked && !searching, on))).collect();
+            if picked.iter().all(|(_, on)| !on) {
+                return;
+            }
             let params = filter_choices_params(&column, &picked);
             close(b);
             ui.filter(cell, params);
@@ -137,6 +145,12 @@ pub fn filter(ui: &Rc<Ui>, cell: CellRef, at: gdk::Rectangle) {
     buttons.append(&clear);
     buttons.append(&apply);
     content.append(&buttons);
+    search.connect_activate(glib::clone!(
+        #[weak]
+        apply,
+        move |_| apply.emit_clicked()
+    ));
+    search.connect_stop_search(|s| close(s));
     let popover = gtk::Popover::builder().child(&content).build();
     super::ui::popup(&popover, &page.grid, (at.x() + at.width() / 2) as f64, (at.y() + at.height()) as f64);
     search.grab_focus();
@@ -259,6 +273,7 @@ pub fn shortcuts(ui: &Rc<Ui>) {
                 (t!("Undo"), "<Control>z"),
                 (t!("Redo"), "<Control>y"),
                 (t!("Repeat Last Action"), "F4"),
+                (t!("Paste Values Only"), "<Control><Shift>v"),
                 (t!("Find in Workbook"), "<Control>f"),
                 (t!("Replace"), "<Control>h"),
                 (t!("Previous or Next Sheet"), "<Control>Page_Up <Control>Page_Down"),

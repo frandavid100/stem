@@ -174,6 +174,15 @@ pub fn loss_reason(protected: bool, slicers: &[String]) -> String {
     reasons.into_iter().flatten().collect::<Vec<_>>().join(" ")
 }
 
+/// Qué le falta a un libro de un formato que se lee a medias.
+pub fn import_reason(no_formulas: bool) -> String {
+    if no_formulas {
+        t!("Only the data of OpenDocument workbooks can be read. Formulas have been replaced with their results, and formats, charts and images are missing.")
+    } else {
+        t!("Only the data and formulas of .xlsb workbooks can be read. Formats, charts and images are missing.")
+    }
+}
+
 /// Guarda en su sitio; si se fuera a perder algo del original, lo pregunta antes.
 async fn save_page(ui: &Rc<Ui>, page: &Rc<Page>) -> bool {
     if !page.grid.commit(false) {

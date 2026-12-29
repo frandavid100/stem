@@ -4,8 +4,10 @@ pub mod formula_text;
 pub mod glide;
 mod functions_es;
 pub mod i18n;
+mod inherit;
 pub mod local;
 pub mod look;
+mod paste;
 pub mod recovery;
 pub mod search;
 

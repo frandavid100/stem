@@ -176,6 +176,15 @@ impl Grid {
         imp.loading.set(false);
     }
 
+    /// Devuelve el teclado a donde se estaba: la celda, o lo que se escribe en ella. Falso si lo que
+    /// se escribe está en otra hoja y solo se ve en la barra de fórmulas.
+    pub fn take_keyboard(&self) -> bool {
+        if !self.is_editing() {
+            return self.grab_focus();
+        }
+        self.imp().editor.is_visible() && self.imp().editor.grab_focus()
+    }
+
     /// Empieza a escribir. `clear` quita lo que había, como al teclear sobre una celda.
     pub fn start_edit(&self, mode: Mode, clear: bool) {
         self.begin(mode, clear);
@@ -340,7 +349,7 @@ impl Grid {
         self.report(Ok(()));
     }
 
-    fn editor_key(&self, key: gdk::Key, state: gdk::ModifierType, in_cell: bool) -> bool {
+    pub(super) fn editor_key(&self, key: gdk::Key, state: gdk::ModifierType, in_cell: bool) -> bool {
         use gdk::Key;
         let imp = self.imp();
         let (shift, ctrl, alt) =
@@ -363,14 +372,14 @@ impl Grid {
                 if self.commit(ctrl) {
                     self.grab_focus();
                     if !ctrl {
-                        self.advance(if shift { -1 } else { 1 }, 0);
+                        self.enter(shift);
                     }
                 }
             }
             Key::Tab | Key::KP_Tab | Key::ISO_Left_Tab => {
                 if self.commit(false) {
                     self.grab_focus();
-                    self.advance(0, if key == Key::ISO_Left_Tab || shift { -1 } else { 1 });
+                    self.tab(key == Key::ISO_Left_Tab || shift);
                 }
             }
             Key::F2 => {
@@ -380,6 +389,11 @@ impl Grid {
                 }
             }
             Key::F4 => self.cycle_absolute(),
+            // El punto del teclado numérico es la coma decimal donde se usa coma, como en Excel.
+            Key::KP_Decimal | Key::KP_Separator if !ctrl && !alt => {
+                imp.buffer.delete_selection(true, true);
+                imp.buffer.insert_at_cursor(&self.read(|d| d.region().decimal).unwrap_or('.').to_string());
+            }
             Key::Up | Key::KP_Up if choosing => imp.completion.step(-1),
             Key::Down | Key::KP_Down if choosing => imp.completion.step(1),
             Key::Page_Up | Key::Page_Down if ctrl && self.is_editing() && self.text().starts_with('=') => {

@@ -6,6 +6,7 @@ mod objects;
 mod paint;
 
 pub use edit::Mode;
+pub use paint::text_width;
 
 use adw::prelude::*;
 use gtk::{gdk, glib, graphene::Rect, gsk, pango, subclass::prelude::*};
@@ -164,6 +165,10 @@ mod imp {
         pub dragged: Cell<bool>,
         pub glide: RefCell<Glide<paint::Target>>,
         pub gliding: Cell<bool>,
+        /// El enlace que se abre si se suelta el ratón sin moverlo.
+        pub link: RefCell<Option<String>>,
+        /// Hasta dónde se ha ido con Tab, y la columna donde se empezó.
+        pub tabbed: Cell<Option<(CellRef, u32)>>,
         pub pointer: Cell<(f64, f64)>,
         pub autoscroll: RefCell<Option<glib::SourceId>>,
         pub object: Cell<Option<ObjRef>>,
@@ -198,6 +203,8 @@ mod imp {
                 dragged: Default::default(),
                 glide: Default::default(),
                 gliding: Default::default(),
+                link: Default::default(),
+                tabbed: Default::default(),
                 pointer: Default::default(),
                 autoscroll: Default::default(),
                 object: Default::default(),
@@ -284,7 +291,9 @@ mod imp {
             let grid = self.obj();
             let Some(g) = grid.geometry().filter(|g| !keyboard && x as f64 >= g.head.0 && y as f64 >= g.head.1) else { return false };
             let cell = grid.merged(g.cell_at(x as f64, y as f64));
-            let Some(Some(text)) = grid.read(|d| d.sheet().comments.get(&cell.start).map(super::note_text)) else { return false };
+            let note = grid.read(|d| d.sheet().comments.get(&cell.start).map(super::note_text)).flatten();
+            let link = || grid.link(cell.start).map(|l| l.tooltip.filter(|t| !t.is_empty()).unwrap_or(l.target).trim_start_matches('#').chars().take(200).collect());
+            let Some(text) = note.or_else(link) else { return false };
             let label = gtk::Label::builder().label(text).xalign(0.0).wrap(true).max_width_chars(50).build();
             tooltip.set_custom(Some(&label));
             let r = g.rect(cell);
@@ -355,6 +364,15 @@ impl Grid {
     /// Ejecuta un comando del motor y avisa del resultado.
     pub fn run(&self, id: &str, params: serde_json::Value) -> bool {
         let Some(doc) = self.doc() else { return false };
+        // Ctrl+Z sin nada que deshacer no es un error.
+        let state = |d: &Document| match id {
+            "edit.undo" => d.state().undo.is_empty(),
+            "edit.redo" => d.state().redo.is_empty(),
+            _ => false,
+        };
+        if state(&doc.borrow()) {
+            return false;
+        }
         let result = doc.borrow_mut().run(id, params);
         self.report(result.map(|_| ()))
     }
@@ -515,17 +533,19 @@ impl Grid {
         let Some(g) = self.geometry() else { return };
         let (Some(h), Some(v)) = (self.hadj(), self.vadj()) else { return };
         let (fw, fh) = g.frozen_size();
+        // Las barras de desplazamiento flotan sobre la hoja: la celda activa no queda debajo.
+        const BAR: f64 = 14.0;
         if c.col >= g.frozen.1 {
             let (x0, x1) = (g.x(c.col) - g.head.0 - fw, g.x_end(c.col) - g.head.0 - fw);
             let page = h.page_size();
-            let move_by = if x0 < 0.0 || x1 - x0 > page { x0 } else { (x1 - page).max(0.0) };
+            let move_by = if x0 < 0.0 || x1 - x0 > page - BAR { x0 } else { (x1 + BAR - page).max(0.0) };
             self.reach(&h, h.value() + move_by);
             h.set_value(h.value() + move_by);
         }
         if c.row >= g.frozen.0 {
             let (y0, y1) = (g.y(c.row) - g.head.1 - fh, g.y_end(c.row) - g.head.1 - fh);
             let page = v.page_size();
-            let move_by = if y0 < 0.0 || y1 - y0 > page { y0 } else { (y1 - page).max(0.0) };
+            let move_by = if y0 < 0.0 || y1 - y0 > page - BAR { y0 } else { (y1 + BAR - page).max(0.0) };
             self.reach(&v, v.value() + move_by);
             v.set_value(v.value() + move_by);
         }

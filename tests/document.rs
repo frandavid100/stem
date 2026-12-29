@@ -159,3 +159,82 @@ fn the_last_formats_are_repeated_in_one_step() {
     assert_eq!(doc.state().undo.len(), steps + 1);
     assert_eq!(doc.repeatable().len(), 2);
 }
+
+#[test]
+fn repeating_never_goes_back_past_something_else() {
+    let at = |a: &str| CellRef::parse(a).unwrap();
+    let mut doc = Document::blank("a".into());
+    doc.run("home.bold", serde_json::json!({"on": true})).unwrap();
+    doc.enter(0, at("A1"), "hola", false, false).unwrap();
+    doc.run("edit.clearContents", serde_json::json!({})).unwrap();
+    doc.enter(0, at("A1"), "hola", false, false).unwrap();
+    assert_eq!(doc.repeatable().len(), 1);
+    doc.run("edit.copy", serde_json::json!({})).unwrap();
+    doc.select(&[stem::core::RangeRef::parse("B2").unwrap()], at("B2"));
+    doc.run("edit.paste", serde_json::json!({})).unwrap();
+    assert!(doc.repeatable().is_empty());
+}
+
+#[test]
+fn what_is_written_keeps_its_currency_and_fits() {
+    let mut doc = Document::blank("Prueba".into());
+    doc.session.set_region_override(stem::core::region::find("es-ES").unwrap());
+    let shown = |doc: &Document, a1: &str| stem::engine::display::cell_text(doc.wb(), doc.sheet(), cell(a1));
+    doc.enter(0, cell("A1"), "10 €", false, false).unwrap();
+    doc.enter(0, cell("A2"), "1234,5 €", false, false).unwrap();
+    assert_eq!((shown(&doc, "A1"), shown(&doc, "A2")), ("10 €".into(), "1.234,50 €".into()));
+    let before = doc.sheet().col_width(1);
+    let steps = doc.state().undo.len();
+    doc.enter(0, cell("B1"), "15/12/2027 10:30:15", false, false).unwrap();
+    assert!(doc.sheet().col_width(1) > before);
+    assert_eq!(doc.state().undo.len(), steps + 1);
+    // Una medida a mano se respeta, y un formato puesto también.
+    doc.run("home.columnWidth", serde_json::json!({"cols": "C:C", "width": 30})).unwrap();
+    doc.enter(0, cell("C1"), "15/12/2027", false, false).unwrap();
+    assert_eq!(doc.sheet().col_width(2), 30.0);
+    doc.run("home.numberFormat", serde_json::json!({"range": "D1", "code": "0.000"})).unwrap();
+    doc.enter(0, cell("D1"), "5 €", false, false).unwrap();
+    assert_eq!(shown(&doc, "D1"), "5,000");
+}
+
+#[test]
+fn a_formula_takes_the_format_of_what_it_uses() {
+    let mut doc = Document::blank("Prueba".into());
+    doc.session.set_region_override(stem::core::region::find("es-ES").unwrap());
+    let shown = |doc: &Document, a1: &str| stem::engine::display::cell_text(doc.wb(), doc.sheet(), cell(a1));
+    for (a1, text) in [("A1", "10 €"), ("A2", "20,50 €"), ("B1", "5/1/2027"), ("B2", "7/1/2027"), ("C1", "10%"), ("C2", "3")] {
+        doc.enter(0, cell(a1), text, false, false).unwrap();
+    }
+    for (a1, text, expected) in [
+        ("D1", "=SUM(A2,A1)", "30,50 €"),
+        ("D2", "=B1+1", "06/01/2027"),
+        ("D3", "=B2-B1", "2"),
+        ("D4", "=C2*C1", "0,3"),
+        ("D5", "=C2*A2", "61,50 €"),
+        ("D6", "=A2/A1", "2,05"),
+        ("D7", "=C1", "10%"),
+    ] {
+        doc.enter(0, cell(a1), text, false, false).unwrap();
+        assert_eq!(shown(&doc, a1), expected, "{text}");
+    }
+    doc.select(&[stem::core::RangeRef::parse("A1:A3").unwrap()], cell("A1"));
+    let steps = doc.state().undo.len();
+    doc.run("formulas.autoSum", serde_json::json!({})).unwrap();
+    assert_eq!(shown(&doc, "A3"), "31 €");
+    assert_eq!(doc.state().undo.len(), steps + 1);
+}
+
+#[test]
+fn a_foreign_text_is_pasted_as_if_it_was_typed() {
+    let mut doc = Document::blank("Prueba".into());
+    doc.session.set_region_override(stem::core::region::find("es-ES").unwrap());
+    let shown = |doc: &Document, a1: &str| stem::engine::display::cell_text(doc.wb(), doc.sheet(), cell(a1));
+    doc.select(&[stem::core::RangeRef::parse("B2").unwrap()], cell("B2"));
+    let steps = doc.state().undo.len();
+    doc.run("edit.paste", serde_json::json!({"text": "Pan\t05/01/2027\t1.234,50\nLeche\t06/01/2027\t12,5 €\n007\t\"1\n2\"\tv1.5\n"})).unwrap();
+    assert_eq!(doc.state().undo.len(), steps + 1);
+    let got = ["C3", "D2", "D3", "C4", "D4"].map(|a| shown(&doc, a));
+    assert_eq!(got, ["06/01/2027", "1.234,50", "12,50 €", "1\n2", "v1.5"]);
+    assert_eq!(doc.sheet().value(cell("C2")).as_f64(), Some(46392.0));
+    assert!(doc.sheet().col_width(2) > doc.sheet().col_width(8));
+}

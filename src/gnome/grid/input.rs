@@ -77,6 +77,15 @@ impl Grid {
             self,
             move |gesture, n, x, y| grid.press(n, x, y, gesture.current_event_state())
         ));
+        click.connect_released(glib::clone!(
+            #[weak(rename_to = grid)]
+            self,
+            move |_, _, _, _| {
+                if let Some(link) = grid.imp().link.take().filter(|_| !grid.imp().dragged.get()) {
+                    grid.emit(Event::OpenLink(link));
+                }
+            }
+        ));
         self.add_controller(click);
 
         let drag = gtk::GestureDrag::new();
@@ -172,7 +181,9 @@ impl Grid {
                 }
                 // La primera tecla la escribe el propio editor, con su método de entrada.
                 grid.start_edit(Mode::Enter, true);
-                controller.forward(&grid.imp().editor);
+                if !matches!(key, gdk::Key::KP_Decimal | gdk::Key::KP_Separator) || !grid.editor_key(key, state, true) {
+                    controller.forward(&grid.imp().editor);
+                }
                 glib::Propagation::Stop
             }
         ));
@@ -236,6 +247,10 @@ impl Grid {
         })
     }
 
+    pub(super) fn link(&self, cell: CellRef) -> Option<stem::model::Hyperlink> {
+        self.read(|d| d.sheet().hyperlinks.get(&cell).cloned()).flatten()
+    }
+
     fn cursor_name(&self, x: f64, y: f64) -> &'static str {
         match self.spot(x, y) {
             Some(Spot::ColEdge(_)) => "col-resize",
@@ -248,6 +263,7 @@ impl Grid {
                 (a, b) if a == b => "nwse-resize",
                 _ => "nesw-resize",
             },
+            Some(Spot::Cell(c)) if self.link(c).is_some() => "pointer",
             Some(Spot::Cell(_)) => "cell",
             _ => "default",
         }
@@ -350,9 +366,9 @@ impl Grid {
                 Drag::None
             }
             Spot::Cell(cell) => {
-                let link = self.read(|d| d.sheet().hyperlinks.get(&cell).map(|l| l.target.clone())).flatten();
-                if let Some(link) = link.filter(|_| ctrl) {
-                    self.emit(Event::OpenLink(link));
+                // Como en Excel, un clic abre el enlace al soltar; arrastrando o con el teclado solo se selecciona.
+                imp.link.replace(self.link(cell).filter(|_| n == 1 && !shift).map(|l| l.target));
+                if ctrl && imp.link.borrow().is_some() {
                     return;
                 }
                 if n == 2 {
@@ -447,8 +463,11 @@ impl Grid {
                 *at = y;
                 scrolls = false;
             }
-            Drag::Fill { source, target } => *target = stretch(*source, cell),
-            Drag::Object { side, from, start, now, .. } => {
+            Drag::Fill { source, target } => {
+                *target = stretch(*source, cell);
+                drop(drag);
+            }
+            Drag::Object { object, side, from, start, now } => {
                 scrolls = false;
                 let (dx, dy) = ((x - from.0) as f32, (y - from.1) as f32);
                 let (mut x0, mut y0, mut x1, mut y1) = (start.x(), start.y(), start.x() + start.width(), start.y() + start.height());
@@ -466,6 +485,13 @@ impl Grid {
                     -1 => y0 = (y0 + dy).min(y1 - 12.0),
                     1 => y1 = (y1 + dy).max(y0 + 12.0),
                     _ => {}
+                }
+                // Una imagen no se deforma al tirar de una esquina, como en Excel; un gráfico sí cambia de forma.
+                if object.kind == stem::model::ObjKind::Image && side.0 != 0 && side.1 != 0 && start.width() > 0.0 && start.height() > 0.0 {
+                    let scale = ((x1 - x0) / start.width()).max((y1 - y0) / start.height());
+                    let (w, h) = (start.width() * scale, start.height() * scale);
+                    if side.0 < 0 { x0 = x1 - w } else { x1 = x0 + w }
+                    if side.1 < 0 { y0 = y1 - h } else { y1 = y0 + h }
                 }
                 *now = Rect::new(x0, y0, x1 - x0, y1 - y0);
             }
@@ -613,6 +639,25 @@ impl Grid {
         self.show_active();
     }
 
+    /// Tab, a la celda de al lado. Se recuerda en qué columna se empezó.
+    pub(super) fn tab(&self, back: bool) {
+        let at = |grid: &Grid| grid.read(|d| d.selection().active).unwrap_or_default();
+        let from = at(self);
+        let first = self.imp().tabbed.get().filter(|(end, _)| *end == from).map_or(from.col, |(_, first)| first);
+        self.advance(0, if back { -1 } else { 1 });
+        self.imp().tabbed.set(Some((at(self), first)));
+    }
+
+    /// Intro, a la fila siguiente; si se ha venido con Tab, a la columna donde se empezó, como en Excel.
+    pub(super) fn enter(&self, back: bool) {
+        if let Some((end, first)) = self.imp().tabbed.take().filter(|_| !back)
+            && self.read(|d| d.selection().is_single_cell() && d.selection().active == end).unwrap_or(false)
+        {
+            self.select(|s, _| *s = Selection::at(CellRef::new(end.row, first)));
+        }
+        self.advance(if back { -1 } else { 1 }, 0);
+    }
+
     pub fn select_cell(&self, c: CellRef) {
         self.select(|s, _| *s = Selection::at(c));
     }
@@ -699,13 +744,18 @@ impl Grid {
                     self.move_to(shift, |_, c| if alt { c.offset_clamped(0, by * n / 2) } else { c.offset_clamped(by * n, 0) });
                 }
             }
-            Key::Home | Key::KP_Home => self.move_to(shift, |_, c| if ctrl { CellRef::default() } else { CellRef::new(c.row, 0) }),
+            Key::Home | Key::KP_Home => self.move_to(shift, |sheet, c| {
+                // Con filas o columnas inmovilizadas, Ctrl+Inicio va a la primera celda que se desplaza,
+                // como en Excel: ir a A1, que siempre está a la vista, no movería la hoja.
+                let (rows, cols) = sheet.freeze.unwrap_or_default();
+                if ctrl { CellRef::new(rows, cols) } else { CellRef::new(c.row, 0) }
+            }),
             Key::End | Key::KP_End => self.move_to(shift, |sheet, c| {
                 let used = sheet.used_range().map_or(CellRef::default(), |r| r.end);
                 if ctrl { used } else { CellRef::new(c.row, used.col) }
             }),
-            Key::Tab | Key::KP_Tab | Key::ISO_Left_Tab if !ctrl => self.advance(0, if shift || key == Key::ISO_Left_Tab { -1 } else { 1 }),
-            Key::Return | Key::KP_Enter if !ctrl && !alt => self.advance(if shift { -1 } else { 1 }, 0),
+            Key::Tab | Key::KP_Tab | Key::ISO_Left_Tab if !ctrl => self.tab(shift || key == Key::ISO_Left_Tab),
+            Key::Return | Key::KP_Enter if !ctrl && !alt => self.enter(shift),
             // Escribiendo una fórmula, F4 cambia sus referencias.
             Key::F4 if !shift && !ctrl && !alt => {
                 let _ = WidgetExt::activate_action(self, "win.repeat", None);
@@ -763,7 +813,7 @@ impl Grid {
         match key.to_lower() {
             Key::c | Key::Insert => self.copy(false),
             Key::x => self.copy(true),
-            Key::v => self.paste(),
+            Key::v => self.paste(shift),
             Key::a => {
                 self.run("edit.selectAll", json!({}));
             }
@@ -812,7 +862,8 @@ impl Grid {
         }
     }
 
-    pub fn paste(&self) {
+    /// Pega. Con `plain`, solo los valores, con el formato de las celdas de destino.
+    pub fn paste(&self, plain: bool) {
         let grid = self.clone();
         glib::spawn_future_local(async move {
             let clipboard = grid.clipboard();
@@ -822,13 +873,25 @@ impl Grid {
                 if let Ok(Some(texture)) = clipboard.read_texture_future().await {
                     use base64::Engine;
                     let data = base64::engine::general_purpose::STANDARD.encode(texture.save_to_png_bytes());
-                    grid.run("insert.picture", json!({"base64": data, "mime": "image/png"}));
+                    if grid.run("insert.picture", json!({"base64": data, "mime": "image/png"}))
+                        && let Some(id) = grid.read(|d| d.sheet().images.last().map(|i| i.id)).flatten()
+                    {
+                        grid.show_object(ObjRef::new(stem::model::ObjKind::Image, id));
+                    }
                 }
                 return;
             }
             let text = clipboard.read_text_future().await.ok().flatten();
             let mut html = None;
-            if formats.contain_mime_type("text/html")
+            // Lo copiado en Stem se pega con sus valores enteros, no como se ven.
+            let own = |d: &Document| text.as_ref().zip(d.session.clipboard.as_ref()).is_some_and(|(t, c)| c.text.trim_end_matches(['\r', '\n']) == t.trim_end_matches(['\r', '\n']));
+            if plain && grid.read(own).unwrap_or(false) {
+                grid.run("edit.pasteSpecial", json!({"what": "values"}));
+                grid.set_copied(false);
+                return;
+            }
+            if !plain
+                && formats.contain_mime_type("text/html")
                 && let Ok((stream, _)) = clipboard.read_future(&["text/html"], glib::Priority::DEFAULT).await
             {
                 let out = gtk::gio::MemoryOutputStream::new_resizable();

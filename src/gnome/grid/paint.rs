@@ -826,6 +826,29 @@ fn edges(r: &Rect) -> Edges {
     [r.x(), r.y(), r.x() + r.width(), r.y() + r.height()].map(f64::from)
 }
 
+/// Lo que ocupa un texto en la hoja, en píxeles sin zoom: con esto ajusta el motor los anchos.
+pub fn text_width(text: &str, font: &Font, exact: bool) -> f32 {
+    thread_local!(static LAYOUT: pango::Layout = gtk::Label::new(None).create_pango_layout(None));
+    let approximate = || stem::engine::cmd::format::approx_text_width(text, font.size, font.bold);
+    if !gtk::is_initialized_main_thread() {
+        return approximate();
+    }
+    // Un texto larguísimo tarda mucho en componerse; con muchos distintos basta un ancho de sobra.
+    if !exact || text.len() > 400 {
+        return approximate() * 1.35;
+    }
+    LAYOUT.with(|layout| {
+        let mut description = pango::FontDescription::new();
+        description.set_family(&font.name);
+        description.set_absolute_size(font.size as f64 * 96.0 / 72.0 * pango::SCALE as f64);
+        description.set_weight(if font.bold { pango::Weight::Bold } else { pango::Weight::Normal });
+        description.set_style(if font.italic { pango::Style::Italic } else { pango::Style::Normal });
+        layout.set_font_description(Some(&description));
+        layout.set_text(text);
+        layout.pixel_size().0 as f32
+    })
+}
+
 /// `r` sin el hueco `hole`, en hasta cuatro piezas.
 fn around(r: &Rect, hole: Option<&Rect>) -> Vec<Rect> {
     let Some(hole) = hole else { return vec![*r] };

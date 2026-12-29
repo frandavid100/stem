@@ -9,7 +9,11 @@ use std::{
     collections::HashMap,
     rc::{Rc, Weak},
 };
-use stem::{document::Document, model::ObjKind, search, t};
+use stem::{
+    document::Document,
+    model::{ObjKind, ObjRef},
+    search, t,
+};
 
 pub struct Page {
     pub grid: Grid,
@@ -120,6 +124,12 @@ pub fn main_menu() -> gtk::MenuButton {
     section(&menu, [item(t!("Keyboard Shortcuts"), "win.shortcuts"), item(t!("About Stem"), "win.about")]);
     let popover = gtk::PopoverMenu::from_model(Some(&menu));
     popover.add_child(&recent::theme_selector(), "theme");
+    popover.connect_closed(|popover| {
+        let ui = WINDOWS.with_borrow(|w| w.iter().find(|ui| popover.root().is_some_and(|r| r == *ui.window.upcast_ref::<gtk::Root>())).cloned());
+        if let Some(ui) = ui {
+            ui.back_to_sheet();
+        }
+    });
     gtk::MenuButton::builder().icon_name("open-menu-symbolic").popover(&popover).primary(true).tooltip_text(t!("Main Menu")).build()
 }
 
@@ -337,11 +347,38 @@ impl Ui {
                 if let Some(page) = ui.page()
                     && ui.run("edit.goTo", json!({"reference": entry.text().as_str()})).is_some()
                 {
+                    page.grid.clear_object();
                     page.grid.show_active();
                     page.grid.grab_focus();
+                    // Ya sin el cursor en él, dice dónde se está y no lo que se tecleó.
+                    ui.update();
                 }
             }
         ));
+        // Cerrado un diálogo, se sigue en la hoja: el menú del que salió ya no existe para devolverle el teclado.
+        self.window.connect_visible_dialog_notify(glib::clone!(
+            #[weak(rename_to = ui)]
+            self,
+            move |window| {
+                if window.visible_dialog().is_none() {
+                    glib::idle_add_local_once(move || {
+                        if gtk::prelude::GtkWindowExt::focus(&ui.window).is_none_or(|f| !f.is::<gtk::Text>()) {
+                            ui.take_keyboard();
+                        }
+                    });
+                }
+            }
+        ));
+        // Al salir sin ir a ninguna parte, vuelve a decir dónde se está.
+        let focus = gtk::EventControllerFocus::new();
+        focus.connect_leave(glib::clone!(
+            #[weak(rename_to = ui)]
+            self,
+            move |_| {
+                glib::idle_add_local_once(move || ui.update());
+            }
+        ));
+        self.name_box.add_controller(focus);
         let keys = gtk::EventControllerKey::new();
         keys.set_propagation_phase(gtk::PropagationPhase::Capture);
         keys.connect_key_pressed(glib::clone!(
@@ -469,7 +506,7 @@ impl Ui {
                 move |_, _| {
                     let Some(page) = ui.page() else { return };
                     match name {
-                        "paste" => page.grid.paste(),
+                        "paste" => page.grid.paste(false),
                         _ => page.grid.copy(name == "cut"),
                     }
                 }
@@ -557,7 +594,18 @@ impl Ui {
         if page.grid.is_editing() && id != "sheet.activate" && !page.grid.commit(false) {
             return Err(t!("Finish editing the cell first"));
         }
+        let objects = |page: &Page| {
+            let doc = page.doc.borrow();
+            let sheet = doc.sheet();
+            let charts = sheet.charts.iter().map(|c| ObjRef::new(ObjKind::Chart, c.id));
+            charts.chain(sheet.images.iter().map(|i| ObjRef::new(ObjKind::Image, i.id))).collect::<Vec<_>>()
+        };
+        let before = id.starts_with("insert.").then(|| objects(&page));
         let result = page.doc.borrow_mut().run(id, params);
+        // Lo recién insertado queda seleccionado: si no, Supr borraría las celdas de debajo.
+        if let Some(new) = before.and_then(|before| objects(&page).into_iter().find(|o| !before.contains(o))) {
+            page.grid.show_object(new);
+        }
         self.refresh(&page);
         result
     }
@@ -620,6 +668,15 @@ impl Ui {
         }
     }
 
+    /// La siguiente tecla es para la hoja, o para la fórmula que se está escribiendo.
+    pub fn take_keyboard(&self) {
+        if let Some(page) = self.page()
+            && !page.grid.take_keyboard()
+        {
+            self.formula.grab_focus();
+        }
+    }
+
     /// Después de usar la barra o el menú del libro se sigue en la hoja: lo siguiente que se teclee es para ella.
     pub fn back_to_sheet(&self) {
         let (window, bar) = (self.window.clone(), self.bar.get().map(|b| b.toolbar.root.clone()));
@@ -629,7 +686,7 @@ impl Ui {
             let Some(focus) = gtk::prelude::GtkWindowExt::focus(&window) else { return };
             let button = focus.ancestor(gtk::MenuButton::static_type()).and_downcast::<gtk::MenuButton>();
             let open = button.as_ref().is_some_and(|b| b.is_active());
-            if (focus.is_ancestor(&bar) || button.is_some()) && !open && !focus.is::<gtk::Text>() && focus.ancestor(gtk::Popover::static_type()).is_none() {
+            if (focus.is_ancestor(&bar) || button.is_some()) && !open && !focus.is::<gtk::Text>() && focus.ancestor(gtk::Popover::static_type()).is_none_or(|p| !p.is_visible()) {
                 grid.grab_focus();
             }
         });
@@ -670,7 +727,8 @@ impl Ui {
         self.add(doc, copy, true);
     }
 
-    fn add(self: &Rc<Self>, doc: Document, copy: Option<stem::recovery::Copy>, touched: bool) {
+    fn add(self: &Rc<Self>, mut doc: Document, copy: Option<stem::recovery::Copy>, touched: bool) {
+        doc.session.text_width = Some(std::sync::Arc::new(super::grid::text_width));
         // Un libro nuevo sin tocar deja su sitio al que se abre.
         let spare = self.page().filter(|p| touched && p.is_untouched());
         let grid = Grid::default();
@@ -705,6 +763,7 @@ impl Ui {
     }
 
     fn follow(&self, target: String) {
+        let target = if target.starts_with("www.") { format!("https://{target}") } else { target };
         if target.contains("://") || target.starts_with("mailto:") {
             gtk::UriLauncher::new(&target).launch(Some(&self.window), gio::Cancellable::NONE, |_| {});
         } else if self.run("edit.goTo", json!({"reference": target.trim_start_matches('#')})).is_some()
@@ -819,7 +878,9 @@ impl Ui {
             return;
         }
         let parts = doc.losses();
-        if doc.path.is_none() || (parts.is_empty() && !doc.is_protected()) {
+        if let Some(no_formulas) = doc.data_only() {
+            self.losses.show(&files::import_reason(no_formulas), &[]);
+        } else if doc.path.is_none() || (parts.is_empty() && !doc.is_protected()) {
             self.losses.hide();
         } else {
             self.losses.show(&files::loss_reason(doc.is_protected(), &parts), &parts);

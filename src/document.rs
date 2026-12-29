@@ -1,11 +1,12 @@
 //! Un libro abierto: una sesión del motor, su archivo y lo que se perdería al guardarlo.
-use crate::{formula_text, i18n, local};
-use gridcraft_core::{CellRef, RangeRef, Region, region};
-use gridcraft_engine::{DocState, Selection, Session, Trust, compare::Compare, display, formula::FormulaLocale, io};
+use crate::{formula_text, i18n, inherit, local, paste};
+use gridcraft_core::{CellRef, RangeRef, Region, Value, parse, region};
+use gridcraft_engine::{DocState, EngineError, Selection, Session, Trust, compare::Compare, display, formula::FormulaLocale, io};
 use gridcraft_engine::cmd::data::{FilterChoice, filter_choices};
-use gridcraft_model::{AutoFilter, Sheet, Workbook};
+use gridcraft_model::{AutoFilter, Sheet, Visibility, Workbook};
 use serde_json::{Value as Json, json};
 use std::{
+    collections::BTreeMap,
     path::{Path, PathBuf},
     sync::Arc,
 };
@@ -195,11 +196,126 @@ impl Document {
     pub fn run(&mut self, id: &str, params: Json) -> Result<Json, String> {
         let again = REPEATABLE.contains(&id).then(|| params.clone());
         let before = self.wb().clone();
-        let done = self.session.execute(id, params).map_err(|e| explain(&e.to_string()))?;
+        let (sheet, steps) = (self.sheet_index(), self.state().undo.len());
+        let done = match id {
+            "formulas.autoSum" => self.auto_sum(params)?,
+            "edit.paste" if self.is_foreign(&params) => self.paste_text(params)?,
+            _ => self.session.execute(id, params).map_err(|e| explain(&e))?,
+        };
+        if id == "insert.recommendedCharts" {
+            self.name_new_chart();
+        }
+        if id == "sheet.hide" {
+            self.go_near(sheet);
+        }
         if let Some(params) = again.filter(|_| !Arc::ptr_eq(&before, self.wb())) {
             self.remember(id, params);
+        } else if self.state().undo.len() > steps && !REPEATABLE.contains(&id) {
+            self.forget_after_typing(matches!(id, "cell.set" | "range.fill"));
         }
         Ok(done)
+    }
+
+    /// El texto que se va a pegar no es lo último que se copió aquí.
+    fn is_foreign(&self, params: &Json) -> bool {
+        let trim = |t: &str| t.trim_end_matches(['\r', '\n']).to_string();
+        params["text"].as_str().is_some_and(|t| self.session.clipboard.as_ref().is_none_or(|c| trim(&c.text) != trim(t)))
+    }
+
+    /// Pega texto de otra aplicación como si se escribiera.
+    fn paste_text(&mut self, mut params: Json) -> Result<Json, String> {
+        let text = params["text"].as_str().unwrap_or_default().to_string();
+        let cells = paste::Cells::read(&text);
+        let (sheet, start) = (self.sheet_index(), self.selection().current().start);
+        let at = |r: usize, c: usize| start.offset(r as i64, c as i64);
+        params["text"] = cells
+            .rewrite(|r, c, field| formula_text::canonical(field, Self::locale(), self.region(), self.wb(), sheet, at(r, c)?).ok())
+            .into();
+        let group = self.session.group_begin("Paste").map_err(|e| explain(&e))?;
+        let done = match self.session.execute("edit.paste", params) {
+            Ok(done) => done,
+            Err(e) => {
+                let _ = self.session.group_rollback(group);
+                return Err(explain(&e));
+            }
+        };
+        // Como al escribir: el euro es un formato, y las fechas ensanchan su columna.
+        let mut formats: BTreeMap<String, Vec<RangeRef>> = BTreeMap::new();
+        for col in 0..cells.rows.iter().map(Vec::len).max().unwrap_or(0) {
+            for (r, row) in cells.rows.iter().enumerate() {
+                let (Some(field), Some(cell)) = (row.get(col), at(r, col)) else { continue };
+                if !matches!(self.sheet().value_ref(cell), Some(Value::Number(_))) {
+                    continue;
+                }
+                let is = self.number_format(sheet, cell);
+                let Some(code) = (if is == "General" { self.typed_currency(field).map(str::to_string) } else { Some(is) }) else { continue };
+                let ranges = formats.entry(code).or_default();
+                match ranges.last_mut().filter(|l| l.end.col == cell.col && l.end.row + 1 == cell.row) {
+                    Some(last) => last.end = cell,
+                    None => ranges.push(RangeRef::cell(cell)),
+                }
+            }
+        }
+        for (code, ranges) in formats {
+            let range = ranges.iter().map(RangeRef::a1).collect::<Vec<_>>().join(",");
+            let _ = self.session.execute("home.numberFormat", json!({"range": range, "code": code}));
+        }
+        self.session.group_end(group).map_err(|e| explain(&e))?;
+        Ok(done)
+    }
+
+    /// El formato de una cantidad escrita con la moneda de la región.
+    fn typed_currency(&self, text: &str) -> Option<&'static str> {
+        let region = self.region();
+        parse::parse_input_in(text, self.wb().date_system, region).format.filter(|f| [region.currency_format, region.currency_format_int].contains(f))
+    }
+
+    /// Los totales toman el formato de lo que suman, en el mismo paso.
+    fn auto_sum(&mut self, params: Json) -> Result<Json, String> {
+        let (sheet, selection) = (self.sheet_index(), self.selection().current());
+        // Pueden caer en la fila o la columna siguiente.
+        let around = RangeRef::new(selection.start, CellRef::new(selection.end.row + 1, selection.end.col + 1));
+        let had: Vec<CellRef> = self.sheet().cells.iter_range(around).filter(|(_, c)| c.formula.is_some()).map(|(c, _)| c).collect();
+        let group = self.session.group_begin("AutoSum").map_err(|e| explain(&e))?;
+        let done = match self.session.execute("formulas.autoSum", params) {
+            Ok(done) => done,
+            Err(e) => {
+                let _ = self.session.group_rollback(group);
+                return Err(explain(&e));
+            }
+        };
+        let new: Vec<CellRef> = self.sheet().cells.iter_range(around).filter(|(c, x)| x.formula.is_some() && !had.contains(c)).map(|(c, _)| c).collect();
+        for cell in new {
+            if let Some(code) = inherit::format(self.wb(), sheet, cell) {
+                let _ = self.session.execute("home.numberFormat", json!({"range": cell.a1(), "code": code}));
+            }
+        }
+        self.session.group_end(group).map_err(|e| explain(&e))?;
+        Ok(done)
+    }
+
+    /// Oculta la hoja que se veía, se pasa a la siguiente, o a la anterior si era la última; el motor
+    /// va a la primera del libro.
+    fn go_near(&mut self, sheet: usize) {
+        if self.sheet_index() == sheet {
+            return;
+        }
+        let shown = |i: &usize| self.wb().sheets.get(*i).is_some_and(|s| s.visibility == Visibility::Visible);
+        let near = (sheet + 1..self.wb().sheets.len()).find(shown).or_else(|| (0..sheet).rev().find(shown));
+        if let Some(near) = near {
+            let _ = self.session.execute("sheet.activate", json!({"sheet": near}));
+        }
+    }
+
+    /// El título que el motor pone a un gráfico nuevo, en el idioma de la aplicación.
+    fn name_new_chart(&mut self) {
+        let index = self.sheet_index();
+        let Some(state) = self.session.active_mut() else { return };
+        if let Some(chart) = Arc::make_mut(&mut state.wb).sheet_mut(index).and_then(|s| s.charts.last_mut())
+            && chart.title.as_deref() == Some("Chart Title")
+        {
+            chart.title = Some(i18n::tr("Chart Title"));
+        }
     }
 
     fn remember(&mut self, id: &str, params: Json) {
@@ -229,7 +345,7 @@ impl Document {
         for step in list {
             if let Err(e) = self.session.execute(&step.id, step.params) {
                 let _ = self.session.group_rollback(group);
-                return Err(explain(&e.to_string()));
+                return Err(explain(&e));
             }
         }
         self.session.group_end(group).map_err(|e| e.to_string())?;
@@ -251,6 +367,16 @@ impl Document {
         self.path.as_deref().is_some_and(|p| !saves_as_opened(p))
     }
 
+    /// El motor solo lee los datos de este formato. Dice si, además, sin las fórmulas.
+    pub fn data_only(&self) -> Option<bool> {
+        let extension = self.path.as_deref()?.extension()?.to_str()?.to_lowercase();
+        match extension.as_str() {
+            "ods" => Some(true),
+            "xlsb" => Some(false),
+            _ => None,
+        }
+    }
+
     /// Al guardar, el archivo se quedaría sin su contraseña.
     pub fn is_protected(&self) -> bool {
         self.protected
@@ -267,13 +393,41 @@ impl Document {
     pub fn enter(&mut self, sheet: usize, cell: CellRef, text: &str, fill: bool, kept: bool) -> Result<(), String> {
         let input = formula_text::canonical(text, Self::locale(), self.region(), self.wb(), sheet, cell)
             .map_err(|_| crate::t!("There is a problem with this formula"))?;
-        if fill {
-            self.run("range.fill", json!({"input": input}))?;
+        let currency = self.typed_currency(text);
+        let was = self.number_format(sheet, cell);
+        let name = self.wb().sheet(sheet).map(|s| s.name.clone()).unwrap_or_default();
+        let target = if fill { self.selection().ranges.iter().map(RangeRef::a1).collect::<Vec<_>>().join(",") } else { cell.a1() };
+        let group = self.session.group_begin(if fill { "Fill Range With Input" } else { "Enter Cell" }).map_err(|e| explain(&e))?;
+        let done = if fill {
+            self.run("range.fill", json!({"input": input}))
         } else {
-            let name = self.wb().sheet(sheet).map(|s| s.name.clone()).unwrap_or_default();
-            self.run("cell.set", json!({"cell": cell.a1(), "sheet": name, "input": input, "inPlace": kept}))?;
+            self.run("cell.set", json!({"cell": cell.a1(), "sheet": name, "input": input, "inPlace": kept}))
+        };
+        if let Err(e) = done {
+            let _ = self.session.group_rollback(group);
+            return Err(e);
         }
+        // Al escribir «10 €» el motor solo entiende el número. Y poner a la celda el formato que ya
+        // tiene ensancha su columna, si nadie la ha medido a mano, para que no se vea «####».
+        let is = self.number_format(sheet, cell);
+        let format = currency.map(str::to_string).or_else(|| inherit::format(self.wb(), sheet, cell)).filter(|_| was == "General" && is == "General").or_else(|| (is != "General" && (!fill || is != was)).then_some(is));
+        let number = self.wb().sheet(sheet).is_some_and(|s| matches!(s.value_ref(cell), Some(Value::Number(_))));
+        if let Some(code) = format.filter(|_| number) {
+            let _ = self.session.execute("home.numberFormat", json!({"range": target, "sheet": name, "code": code}));
+        }
+        self.session.group_end(group).map_err(|e| explain(&e))?;
+        self.forget_after_typing(true);
         Ok(())
+    }
+
+    fn number_format(&self, sheet: usize, cell: CellRef) -> String {
+        self.wb().sheet(sheet).map(|s| self.wb().styles.get(s.style_id(cell)).num_fmt.as_str().to_string()).unwrap_or_default()
+    }
+
+    /// F4 repite lo último que se hizo. Después de pegar o de insertar un gráfico, repetir algo de
+    /// antes sorprendería; después de escribir solo se siguen repitiendo los formatos.
+    fn forget_after_typing(&mut self, typed: bool) {
+        self.recent.retain(|r| typed && r.id.starts_with("home.") && !r.id.contains("delete") && !r.id.contains("insert"));
     }
 
     /// Rellena arrastrando. Las series de días y meses del motor están en inglés: se le dan las otras.
@@ -397,7 +551,13 @@ fn read(name: &str, bytes: &[u8], password: Option<&str>) -> Result<Workbook, Op
 }
 
 /// Un error del motor en el idioma de la interfaz.
-fn explain(error: &str) -> String {
+fn explain(error: &EngineError) -> String {
+    let error = match error {
+        // Sin la orden y su nombre en inglés, que no dicen nada a quien usa la aplicación.
+        EngineError::Disabled(_, why) => why,
+        EngineError::BadParams { msg, .. } => msg,
+        e => &e.to_string(),
+    };
     let table = error.strip_prefix("The sheet has a table named ").and_then(|e| e.strip_suffix(", and the open workbook uses that name."));
     match table {
         Some(name) => crate::t!("This sheet has a table named “{name}”, and there is already another one in the workbook.", name = name),

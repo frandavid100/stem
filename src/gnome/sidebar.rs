@@ -121,6 +121,7 @@ impl Sidebar {
                 let after = ui.page().map(|p| p.doc.borrow().sheet_index() + 1);
                 let name = ui.page().map(|p| free_name(&p.doc.borrow()));
                 ui.run("home.insertSheet", json!({"before": after, "name": name}));
+                ui.take_keyboard();
             }
         ));
         self.list.connect_row_selected(glib::clone!(
@@ -243,6 +244,8 @@ impl Sidebar {
             return;
         }
         self.updating.set(true);
+        let view = self.list.ancestor(gtk::ScrolledWindow::static_type()).and_downcast::<gtk::ScrolledWindow>();
+        let place = view.map(|v| v.vadjustment().value()).unwrap_or_default();
         if before.0 != entries || self.list.first_child().is_none() {
             self.list.remove_all();
             self.pictures.borrow_mut().clear();
@@ -252,6 +255,29 @@ impl Sidebar {
         }
         self.list.select_row(self.list.row_at_index(active as i32).as_ref());
         self.updating.set(false);
+        // Al rehacer la lista se pierde el sitio en el que estaba.
+        self.reveal((before.1 != active || before.0.len() != entries.len()).then_some(active), place);
+    }
+
+    /// Deja la lista donde estaba y trae a la vista la miniatura de la hoja activa, si ha cambiado.
+    fn reveal(&self, index: Option<usize>, place: f64) {
+        let frames = Cell::new(0);
+        // Las miniaturas nuevas todavía no tienen su sitio.
+        self.list.add_tick_callback(move |list, _| {
+            if frames.replace(frames.get() + 1) == 0 {
+                return glib::ControlFlow::Continue;
+            }
+            if let Some(view) = list.ancestor(gtk::ScrolledWindow::static_type()).and_downcast::<gtk::ScrolledWindow>() {
+                let a = view.vadjustment();
+                let (now, row) = (a.value(), index.and_then(|i| list.row_at_index(i as i32)));
+                a.set_value(place);
+                if let Some(at) = row.and_then(|row| row.compute_bounds(&view)) {
+                    let top = now + at.y() as f64;
+                    a.clamp_page(top, top + at.height() as f64);
+                }
+            }
+            glib::ControlFlow::Break
+        });
     }
 
     /// Inicio, mientras no se haga nada en el libro.
@@ -378,12 +404,46 @@ impl Sidebar {
                 }
             }
         ));
+        double.connect_released(glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            move |_, n, _, _| {
+                // Elegida una hoja, lo que se teclea va a ella.
+                if let Some(ui) = this.ui.upgrade().filter(|_| n == 1) {
+                    // La lista se queda con el teclado después de esto.
+                    glib::idle_add_local_once(move || ui.take_keyboard());
+                }
+            }
+        ));
         row.add_controller(double);
 
         let drag = gtk::DragSource::builder().actions(gdk::DragAction::MOVE).build();
         drag.connect_prepare(move |_, _, _| Some(gdk::ContentProvider::for_value(&(index as u32).to_value())));
+        // Se arrastra la miniatura, y la hoja sobre la que caería queda señalada.
+        drag.connect_drag_begin(glib::clone!(
+            #[weak]
+            picture,
+            move |source, _| source.set_icon(Some(&gtk::WidgetPaintable::new(Some(&picture))), THUMBNAIL.0 / 2, THUMBNAIL.1 / 2)
+        ));
         row.add_controller(drag);
         let drop = gtk::DropTarget::new(u32::static_type(), gdk::DragAction::MOVE);
+        drop.connect_enter(glib::clone!(
+            #[weak]
+            row,
+            #[upgrade_or]
+            gdk::DragAction::empty(),
+            move |_, _, _| {
+                if let Some(list) = row.parent().and_downcast::<gtk::ListBox>() {
+                    list.drag_highlight_row(&row);
+                }
+                gdk::DragAction::MOVE
+            }
+        ));
+        drop.connect_leave(glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            move |_| this.list.drag_unhighlight_row()
+        ));
         drop.connect_drop(glib::clone!(
             #[weak(rename_to = this)]
             self,
@@ -393,6 +453,8 @@ impl Sidebar {
                 let Ok(from) = value.get::<u32>() else { return false };
                 if let Some(ui) = this.ui.upgrade() {
                     ui.run("sheet.move", json!({"sheet": from, "to": index}));
+                    // El arrastre termina de devolver el teclado a la miniatura después.
+                    glib::idle_add_local_once(move || ui.take_keyboard());
                 }
                 true
             }
@@ -445,6 +507,18 @@ impl Sidebar {
         actions.add_action_entries([rename]);
         popover.insert_action_group("sheet", Some(&actions));
         super::ui::popup(&popover, row, x, y);
+        let ui = self.ui.clone();
+        popover.connect_closed(move |_| {
+            let ui = ui.clone();
+            glib::timeout_add_local_once(std::time::Duration::from_millis(50), move || {
+                // «Renombrar…» abre su propio menú, que se queda el teclado.
+                if let Some(ui) = ui.upgrade()
+                    && gtk::prelude::GtkWindowExt::focus(&ui.window).is_none_or(|f| !f.is::<gtk::Text>())
+                {
+                    ui.take_keyboard();
+                }
+            });
+        });
     }
 
     fn rename(self: &Rc<Self>, row: &gtk::ListBoxRow, index: usize) {
@@ -459,6 +533,7 @@ impl Sidebar {
                 popover.popdown();
                 if let Some(ui) = this.ui.upgrade() {
                     ui.run("sheet.rename", json!({"sheet": index, "name": entry.text().as_str()}));
+                    ui.take_keyboard();
                 }
             }
         ));
