@@ -1,0 +1,99 @@
+//! La interfaz de Stem, en GTK 4 y libadwaita.
+mod bar;
+mod check;
+mod dialogs;
+mod files;
+mod grid;
+mod palette;
+mod sidebar;
+mod ui;
+
+use adw::prelude::*;
+use gtk::{gdk, gio, glib};
+use ui::Ui;
+
+pub const APP_ID: &str = "io.github.frandavid100.stem";
+pub const VERSION: &str = env!("CARGO_PKG_VERSION");
+
+const CSS: &str = "
+sheet-grid { color: @accent_color; }
+.cell-editor text { padding: 0; }
+textview.cell-editor { padding: 1px 3px; }
+.formula-bar { padding: 0 6px 6px 6px; }
+.formula-bar textview, .formula-bar textview text { background: transparent; }
+.formula-field { background: alpha(currentColor, 0.08); border-radius: 9px; padding: 7px 10px; }
+.formula-field:focus-within { outline: 2px solid alpha(@accent_color, 0.5); outline-offset: -2px; }
+.tool-bar { padding: 6px; }
+.tool-bar separator { margin: 6px 3px; }
+.swatch { padding: 2px; min-width: 24px; min-height: 24px; border-radius: 6px; }
+.completion row { padding: 5px 6px; }
+.sheet-list row { min-height: 36px; }
+.stats { font-feature-settings: \"tnum\"; font-weight: normal; }
+";
+
+pub fn run() -> glib::ExitCode {
+    let app = adw::Application::builder().application_id(APP_ID).flags(gio::ApplicationFlags::HANDLES_OPEN).build();
+    app.connect_startup(|app| {
+        glib::set_application_name("Stem");
+        gtk::Window::set_default_icon_name(APP_ID);
+        if let Some(display) = gdk::Display::default() {
+            let css = gtk::CssProvider::new();
+            css.load_from_string(CSS);
+            gtk::style_context_add_provider_for_display(&display, &css, gtk::STYLE_PROVIDER_PRIORITY_APPLICATION);
+            add_icons(&gtk::IconTheme::for_display(&display));
+        }
+        for (action, keys) in [
+            ("win.new", &["<Control>n"][..]),
+            ("win.open", &["<Control>o"]),
+            ("win.save", &["<Control>s"]),
+            ("win.save-as", &["<Control><Shift>s"]),
+            ("win.print", &["<Control>p"]),
+            ("win.close-tab", &["<Control>w"]),
+            ("win.find", &["<Control>f"]),
+            ("win.sidebar", &["F9"]),
+            ("win.zoom-in", &["<Control>plus", "<Control>equal", "<Control>KP_Add"]),
+            ("win.zoom-out", &["<Control>minus", "<Control>KP_Subtract"]),
+            ("win.zoom-reset", &["<Control>0", "<Control>KP_0"]),
+            ("win.link", &["<Control>k"]),
+            ("win.shortcuts", &["<Control>question"]),
+            ("app.quit", &["<Control>q"]),
+        ] {
+            app.set_accels_for_action(action, keys);
+        }
+        let quit = gio::ActionEntry::builder("quit")
+            .activate(|app: &adw::Application, _, _| {
+                for window in app.windows() {
+                    window.close();
+                }
+            })
+            .build();
+        app.add_action_entries([quit]);
+    });
+    app.connect_activate(|app| {
+        let ui = Ui::open_window(app);
+        ui.new_document();
+        if let Ok(list) = std::env::var("STEM_CHECK") {
+            glib::idle_add_local_once(move || check::run(&ui, &list));
+        }
+    });
+    app.connect_open(|app, files, _| {
+        let ui = Ui::current(app).unwrap_or_else(|| Ui::open_window(app));
+        for file in files {
+            files::open(&ui, file.clone());
+        }
+    });
+    app.run()
+}
+
+/// Los iconos propios están junto al programa instalado, o en `data` si se ejecuta sin instalar.
+fn add_icons(theme: &gtk::IconTheme) {
+    let Ok(exe) = std::env::current_exe() else { return };
+    for dir in exe.ancestors().skip(1).take(4) {
+        for icons in [dir.join("share/icons"), dir.join("data/icons")] {
+            if icons.join("hicolor/scalable/actions/stem-fill-symbolic.svg").exists() {
+                theme.add_search_path(icons);
+                return;
+            }
+        }
+    }
+}

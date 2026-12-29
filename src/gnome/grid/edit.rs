@@ -112,8 +112,16 @@ impl Grid {
         imp.completion.popover.replace(Some(popover));
     }
 
-    /// Hace que un texto (el de la celda o el de la barra) confirme, cancele y señale celdas.
-    pub fn watch_editor(&self, view: &gtk::TextView) {
+    pub fn buffer_is_formula(&self) -> bool {
+        self.text().starts_with('=')
+    }
+
+    /// Una tecla en la barra de fórmulas. `true` si no debe llegar al texto.
+    pub fn bar_key(&self, key: gdk::Key, state: gdk::ModifierType) -> bool {
+        self.editor_key(key, state, false)
+    }
+
+    fn watch_editor(&self, view: &gtk::TextView) {
         let keys = gtk::EventControllerKey::new();
         keys.set_propagation_phase(gtk::PropagationPhase::Capture);
         keys.connect_key_pressed(glib::clone!(
@@ -186,6 +194,7 @@ impl Grid {
         self.color_references();
         self.queue_allocate();
         self.queue_draw();
+        self.emit(Event::Changed);
     }
 
     fn style_editor(&self, cell: CellRef) {
@@ -447,7 +456,7 @@ impl Grid {
         let to = self.read(|d| {
             let n = d.wb().sheets.len() as i32;
             let mut to = d.sheet_index() as i32 + by;
-            while to > 0 && to < n - 1 && d.wb().sheets[to as usize].visibility != stem::model::SheetVisibility::Visible {
+            while to > 0 && to < n - 1 && d.wb().sheets[to as usize].visibility != stem::model::sheet::Visibility::Visible {
                 to += by.signum();
             }
             to.clamp(0, n - 1)

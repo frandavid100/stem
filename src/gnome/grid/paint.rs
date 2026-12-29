@@ -333,7 +333,7 @@ impl Grid {
         if v.is_empty() && !(sh.show_formulas && sh.cell(c.cell).is_some_and(|x| x.formula.is_some())) {
             return;
         }
-        let right = x0 + w - sh.filter_button_space(c.cell) as f64 * z;
+        let right = x0 + w - 1.0 - sh.filter_button_space(c.cell) as f64 * z;
         let room = right - left - 2.0 * PAD * z;
         let digit = self.layout(Self::text_key("0".into(), st, z)).pixel_size().0.max(1) as f64;
         let shown = look::shown(pane.wb, sh, c.cell, &v, st, room, digit);

@@ -1,1 +1,925 @@
+msgid ""
+msgstr ""
+"Language: es\n"
+"Content-Type: text/plain; charset=UTF-8\n"
 
+msgid "(Blank)"
+msgstr "(Vacías)"
+
+msgid "About Stem"
+msgstr "Acerca de Stem"
+
+msgid "Accept"
+msgstr "Aceptar"
+
+msgid "Accounting"
+msgstr "Contabilidad"
+
+msgid "Add Chart"
+msgstr "Añadir gráfico"
+
+msgid "Add Image"
+msgstr "Añadir imagen"
+
+msgid "Add Image…"
+msgstr "Añadir imagen…"
+
+msgid "Add Link…"
+msgstr "Añadir enlace…"
+
+msgid "Add Note…"
+msgstr "Añadir nota…"
+
+msgid "Add Table"
+msgstr "Añadir tabla"
+
+msgid "Align Bottom"
+msgstr "Alinear abajo"
+
+msgid "Align Left"
+msgstr "Alinear a la izquierda"
+
+msgid "Align Right"
+msgstr "Alinear a la derecha"
+
+msgid "Align Top"
+msgstr "Alinear arriba"
+
+msgid "Alignment"
+msgstr "Alineación"
+
+msgid "All Borders"
+msgstr "Todos los bordes"
+
+msgid "Apply"
+msgstr "Aplicar"
+
+msgid "Area"
+msgstr "Área"
+
+msgid "Ascending"
+msgstr "Ascendente"
+
+msgid "Automatic"
+msgstr "Automático"
+
+msgid "Average"
+msgstr "Promedio"
+
+msgid "Banded Columns"
+msgstr "Columnas alternas"
+
+msgid "Banded Rows"
+msgstr "Filas alternas"
+
+msgid "Bar"
+msgstr "Barras"
+
+msgid "Blue"
+msgstr "Azul"
+
+msgid "Bold"
+msgstr "Negrita"
+
+msgid "Borders"
+msgstr "Bordes"
+
+msgid "Bottom"
+msgstr "Abajo"
+
+msgid "Cancel"
+msgstr "Cancelar"
+
+msgid "Cell Contents"
+msgstr "Contenido de la celda"
+
+msgid "Cells"
+msgstr "Celdas"
+
+msgid "Cells, Moving Down"
+msgstr "Celdas, desplazando hacia abajo"
+
+msgid "Cells, Moving Left"
+msgstr "Celdas, desplazando a la izquierda"
+
+msgid "Cells, Moving Right"
+msgstr "Celdas, desplazando a la derecha"
+
+msgid "Cells, Moving Up"
+msgstr "Celdas, desplazando hacia arriba"
+
+msgid "Center"
+msgstr "Centrar"
+
+msgid "Center Vertically"
+msgstr "Centrar en vertical"
+
+msgid "Chart"
+msgstr "Gráfico"
+
+msgid "Chart Title"
+msgstr "Título del gráfico"
+
+msgid "Clear"
+msgstr "Borrar"
+
+msgid "Clear Filter"
+msgstr "Quitar filtro"
+
+msgid "Close"
+msgstr "Cerrar"
+
+msgid "Color"
+msgstr "Color"
+
+msgid "Column"
+msgstr "Columnas"
+
+msgid "Column Widths"
+msgstr "Anchos de columna"
+
+msgid "Columns"
+msgstr "Columnas"
+
+msgid "Columns Before"
+msgstr "Columnas a la izquierda"
+
+msgid "Contents"
+msgstr "Contenido"
+
+msgid "Convert to Normal Cells"
+msgstr "Convertir en celdas normales"
+
+msgid "Copy"
+msgstr "Copiar"
+
+msgid "Count"
+msgstr "Recuento"
+
+msgid "Count Numbers"
+msgstr "Contar números"
+
+msgid "Currency"
+msgstr "Moneda"
+
+msgid "Custom"
+msgstr "Personalizado"
+
+msgid "Cut"
+msgstr "Cortar"
+
+msgid "Data Labels"
+msgstr "Etiquetas de datos"
+
+msgid "Decrease Indent"
+msgstr "Reducir sangría"
+
+msgid "Delete"
+msgstr "Eliminar"
+
+msgid "Delete Cells"
+msgstr "Eliminar celdas"
+
+msgid "Delete Chart"
+msgstr "Eliminar gráfico"
+
+msgid "Delete Columns"
+msgstr "Eliminar columnas"
+
+msgid "Delete Image"
+msgstr "Eliminar imagen"
+
+msgid "Delete Note"
+msgstr "Eliminar nota"
+
+msgid "Delete Rows"
+msgstr "Eliminar filas"
+
+msgid "Descending"
+msgstr "Descendente"
+
+msgid "Discard"
+msgstr "Descartar"
+
+msgid "Double at Bottom"
+msgstr "Doble abajo"
+
+msgid "Doughnut"
+msgstr "Anillo"
+
+msgid "Duplicate"
+msgstr "Duplicar"
+
+msgid "Edit Link…"
+msgstr "Editar enlace…"
+
+msgid "Edit Note…"
+msgstr "Editar nota…"
+
+msgid "Edit the Cell"
+msgstr "Editar la celda"
+
+msgid "Elements"
+msgstr "Elementos"
+
+msgid "Everything"
+msgstr "Todo"
+
+msgid "Excel Workbook (.xlsx)"
+msgstr "Libro de Excel (.xlsx)"
+
+msgid "Export as PDF"
+msgstr "Exportar a PDF"
+
+msgid "Export as PDF…"
+msgstr "Exportar a PDF…"
+
+msgid "Extend"
+msgstr "Ampliar"
+
+msgid "Fewer Decimals"
+msgstr "Menos decimales"
+
+msgid "Fill Color"
+msgstr "Color de relleno"
+
+msgid "Fill Down"
+msgstr "Rellenar hacia abajo"
+
+msgid "Fill Right"
+msgstr "Rellenar hacia la derecha"
+
+msgid "Fill the Selection"
+msgstr "Rellenar la selección"
+
+msgid "Filter"
+msgstr "Filtro"
+
+msgid "Find"
+msgstr "Buscar"
+
+msgid "Find in Workbook"
+msgstr "Buscar en el libro"
+
+msgid "First Column"
+msgstr "Primera columna"
+
+msgid "Fit Height to Contents"
+msgstr "Ajustar altura al contenido"
+
+msgid "Fit Width to Contents"
+msgstr "Ajustar ancho al contenido"
+
+msgid "Fixed"
+msgstr "Fija"
+
+msgid "Fixed Reference in a Formula"
+msgstr "Referencia fija en una fórmula"
+
+msgid "Font Size"
+msgstr "Tamaño de letra"
+
+msgid "Format"
+msgstr "Formato"
+
+msgid "Format Only"
+msgstr "Solo el formato"
+
+msgid "Formulas Only"
+msgstr "Solo las fórmulas"
+
+msgid "Fraction"
+msgstr "Fracción"
+
+msgid "Freeze Rows and Columns Before the Cell"
+msgstr "Inmovilizar hasta la celda"
+
+msgid "Functions"
+msgstr "Funciones"
+
+msgid "General"
+msgstr "General"
+
+msgid "Go To"
+msgstr "Ir a"
+
+msgid "Green"
+msgstr "Verde"
+
+msgid "Grid Lines"
+msgstr "Líneas de cuadrícula"
+
+msgid "Grouped shapes"
+msgstr "Formas agrupadas"
+
+msgid "Header Row"
+msgstr "Fila de encabezado"
+
+msgid "Hidden sheet"
+msgstr "Hoja oculta"
+
+msgid "Hide"
+msgstr "Ocultar"
+
+msgid "Hide Columns"
+msgstr "Ocultar columnas"
+
+msgid "Hide Rows"
+msgstr "Ocultar filas"
+
+msgid "History"
+msgstr "Historial"
+
+msgid "Image"
+msgstr "Imagen"
+
+msgid "Images"
+msgstr "Imágenes"
+
+msgid "Increase Indent"
+msgstr "Aumentar sangría"
+
+msgid "Insert Cells"
+msgstr "Insertar celdas"
+
+msgid "Insert Columns"
+msgstr "Insertar columnas"
+
+msgid "Insert Rows"
+msgstr "Insertar filas"
+
+msgid "Inside"
+msgstr "Interiores"
+
+msgid "Italic"
+msgstr "Cursiva"
+
+msgid "Keyboard Shortcuts"
+msgstr "Atajos de teclado"
+
+msgid "Last Column"
+msgstr "Última columna"
+
+msgid "Left"
+msgstr "Izquierda"
+
+msgid "Legend"
+msgstr "Leyenda"
+
+msgid "Line"
+msgstr "Líneas"
+
+msgid "Link in {cell}"
+msgstr "Enlace en {cell}"
+
+msgid "Long Date"
+msgstr "Fecha larga"
+
+msgid "Main Menu"
+msgstr "Menú principal"
+
+msgid "Maximum"
+msgstr "Máximo"
+
+msgid "Merge Cells"
+msgstr "Combinar celdas"
+
+msgid "Minimum"
+msgstr "Mínimo"
+
+msgid "More Decimals"
+msgstr "Más decimales"
+
+msgid "Move and Resize with Cells"
+msgstr "Mover y cambiar de tamaño con las celdas"
+
+msgid "Move with Cells"
+msgstr "Mover con las celdas"
+
+msgid "New Line in the Cell"
+msgstr "Línea nueva en la celda"
+
+msgid "New Sheet"
+msgstr "Hoja nueva"
+
+msgid "New Window"
+msgstr "Ventana nueva"
+
+msgid "New Workbook"
+msgstr "Libro nuevo"
+
+msgid "No Borders"
+msgstr "Sin bordes"
+
+msgid "No Fill"
+msgstr "Sin relleno"
+
+msgid "No Results"
+msgstr "Sin resultados"
+
+msgid "No Style"
+msgstr "Sin estilo"
+
+msgid "None"
+msgstr "Ninguno"
+
+msgid "Note in {cell}"
+msgstr "Nota en {cell}"
+
+msgid "Number"
+msgstr "Número"
+
+msgid "Number Format"
+msgstr "Formato de número"
+
+msgid "Object"
+msgstr "Objeto"
+
+msgid "Only files on this computer can be opened"
+msgstr "Solo se pueden abrir archivos de este equipo"
+
+msgid "Only files on this computer can be saved"
+msgstr "Solo se puede guardar en este equipo"
+
+msgid "Open"
+msgstr "Abrir"
+
+msgid "Open…"
+msgstr "Abrir…"
+
+msgid "Orange"
+msgstr "Naranja"
+
+msgid "Other Color…"
+msgstr "Otro color…"
+
+msgid "Outline"
+msgstr "Contorno"
+
+msgid "PDF exported"
+msgstr "PDF exportado"
+
+msgid "Password Required"
+msgstr "Hace falta una contraseña"
+
+msgid "Paste"
+msgstr "Pegar"
+
+msgid "Paste Special"
+msgstr "Pegado especial"
+
+msgid "Percentage"
+msgstr "Porcentaje"
+
+msgid "Pie"
+msgstr "Circular"
+
+msgid "Position"
+msgstr "Posición"
+
+msgid "Previous or Next Sheet"
+msgstr "Hoja anterior o siguiente"
+
+msgid "Print"
+msgstr "Imprimir"
+
+msgid "Print…"
+msgstr "Imprimir…"
+
+msgid "Purple"
+msgstr "Morado"
+
+msgid "Red"
+msgstr "Rojo"
+
+msgid "Redo"
+msgstr "Rehacer"
+
+msgid "Remove Link"
+msgstr "Quitar enlace"
+
+msgid "Rename…"
+msgstr "Renombrar…"
+
+msgid "Replace All"
+msgstr "Sustituir todo"
+
+msgid "Replace with"
+msgstr "Sustituir por"
+
+msgid "Reset Zoom"
+msgstr "Restablecer zoom"
+
+msgid "Right"
+msgstr "Derecha"
+
+msgid "Rows"
+msgstr "Filas"
+
+msgid "Rows Above"
+msgstr "Filas encima"
+
+msgid "Rows and Columns"
+msgstr "Filas y columnas"
+
+msgid "Rows as Columns"
+msgstr "Filas como columnas"
+
+msgid "Save"
+msgstr "Guardar"
+
+msgid "Save Anyway"
+msgstr "Guardar de todos modos"
+
+msgid "Save As"
+msgstr "Guardar como"
+
+msgid "Save As…"
+msgstr "Guardar como…"
+
+msgid "Save Changes?"
+msgstr "¿Guardar los cambios?"
+
+msgid "Save a Copy…"
+msgstr "Guardar una copia…"
+
+msgid "Scatter"
+msgstr "Dispersión"
+
+msgid "Scientific"
+msgstr "Científico"
+
+msgid "Select All"
+msgstr "Seleccionar todo"
+
+msgid "Selection"
+msgstr "Selección"
+
+msgid "Selection Summary"
+msgstr "Resumen de la selección"
+
+msgid "Sheet1"
+msgstr "Hoja1"
+
+msgid "Sheets"
+msgstr "Hojas"
+
+msgid "Sheet{n}"
+msgstr "Hoja{n}"
+
+msgid "Short Date"
+msgstr "Fecha corta"
+
+msgid "Show"
+msgstr "Mostrar"
+
+msgid "Show Hidden Columns"
+msgstr "Mostrar columnas ocultas"
+
+msgid "Show Hidden Rows"
+msgstr "Mostrar filas ocultas"
+
+msgid "Show or Hide Sheets"
+msgstr "Mostrar u ocultar las hojas"
+
+msgid "Slicers"
+msgstr "Segmentaciones de datos"
+
+msgid "Some Content Would Be Lost"
+msgstr "Se perdería parte del contenido"
+
+msgid "Some pivot tables"
+msgstr "Algunas tablas dinámicas"
+
+msgid "Sort"
+msgstr "Ordenar"
+
+msgid "Sort Ascending"
+msgstr "Orden ascendente"
+
+msgid "Sort Descending"
+msgstr "Orden descendente"
+
+msgid "Spreadsheet engine"
+msgstr "Motor de hojas de cálculo"
+
+msgid "Spreadsheets"
+msgstr "Hojas de cálculo"
+
+msgid "Spreadsheets for GNOME, compatible with Excel"
+msgstr "Hojas de cálculo para GNOME, compatibles con Excel"
+
+msgid "Stem cannot save everything in this workbook"
+msgstr "Stem no puede guardar todo lo que hay en este libro"
+
+msgid "Stem cannot save these things yet. Save a copy to keep the original file as it is."
+msgstr "Stem todavía no sabe guardar estas cosas. Guarda una copia para conservar el archivo original como está."
+
+msgid "Stem found something in it that it does not understand."
+msgstr "Stem ha encontrado algo que no entiende."
+
+msgid "Strikethrough"
+msgstr "Tachado"
+
+msgid "Style"
+msgstr "Estilo"
+
+msgid "Sum"
+msgstr "Suma"
+
+msgid "Swap Rows and Columns"
+msgstr "Intercambiar filas y columnas"
+
+msgid "Table"
+msgstr "Tabla"
+
+msgid "Text"
+msgstr "Texto"
+
+msgid "Text Color"
+msgstr "Color del texto"
+
+msgid "Text with Commas (.csv)"
+msgstr "Texto separado por comas (.csv)"
+
+msgid "Text with Tabs (.tsv)"
+msgstr "Texto separado por tabuladores (.tsv)"
+
+msgid "Text with several formats in one cell"
+msgstr "Texto con varios formatos en una celda"
+
+msgid "The File Could Not Be Opened"
+msgstr "No se ha podido abrir el archivo"
+
+msgid "The Workbook Could Not Be Saved"
+msgstr "No se ha podido guardar el libro"
+
+msgid "The file name is not valid"
+msgstr "El nombre del archivo no es válido"
+
+msgid "The original file format"
+msgstr "El formato del archivo original"
+
+msgid "The password is not correct. Try again."
+msgstr "La contraseña no es correcta. Prueba otra vez."
+
+msgid "There is a problem with this formula"
+msgstr "Hay un problema con esta fórmula"
+
+msgid "Thick Outline"
+msgstr "Contorno grueso"
+
+msgid "Time"
+msgstr "Hora"
+
+msgid "Title…"
+msgstr "Título…"
+
+msgid "To the Edge of the Data"
+msgstr "Hasta el borde de los datos"
+
+msgid "Top"
+msgstr "Arriba"
+
+msgid "Total Row"
+msgstr "Fila de totales"
+
+msgid "Type"
+msgstr "Tipo"
+
+msgid "Underline"
+msgstr "Subrayado"
+
+msgid "Undo"
+msgstr "Deshacer"
+
+msgid "Untitled Workbook"
+msgstr "Libro sin título"
+
+msgid "Untitled Workbook {n}"
+msgstr "Libro sin título {n}"
+
+msgid "Values Only"
+msgstr "Solo los valores"
+
+msgid "Web address or cell"
+msgstr "Dirección web o celda"
+
+msgid "Whole Column"
+msgstr "Columna entera"
+
+msgid "Whole Row"
+msgstr "Fila entera"
+
+msgid "Workbook"
+msgstr "Libro"
+
+msgid "Workbook Menu"
+msgstr "Menú del libro"
+
+msgid "Workbook saved"
+msgstr "Libro guardado"
+
+msgid "Wrap Text"
+msgstr "Ajustar texto"
+
+msgid "Yellow"
+msgstr "Amarillo"
+
+msgid "Zoom"
+msgstr "Zoom"
+
+msgid "Zoom In"
+msgstr "Ampliar"
+
+msgid "Zoom Out"
+msgstr "Reducir"
+
+msgid "{name} (copy)"
+msgstr "{name} (copia)"
+
+msgid "{n} replacements"
+msgstr "{n} sustituciones"
+
+msgid "“{name}” has changes that are not saved. If you do not save them, they will be lost."
+msgstr "«{name}» tiene cambios sin guardar. Si no los guardas, se perderán."
+
+msgid "“{name}” is protected."
+msgstr "«{name}» está protegido."
+
+msgid "Activate Sheet"
+msgstr "Cambiar de hoja"
+
+msgid "AutoFill"
+msgstr "Rellenar"
+
+msgid "AutoFit Column Width"
+msgstr "Ajustar ancho de columna"
+
+msgid "AutoFit Row Height"
+msgstr "Ajustar altura de fila"
+
+msgid "AutoSum"
+msgstr "Función automática"
+
+msgid "Bottom Align"
+msgstr "Alinear abajo"
+
+msgid "Change Chart Type…"
+msgstr "Cambiar tipo de gráfico"
+
+msgid "Chart Properties"
+msgstr "Opciones del gráfico"
+
+msgid "Clear All"
+msgstr "Borrar todo"
+
+msgid "Clear Contents"
+msgstr "Borrar contenido"
+
+msgid "Clear Formats"
+msgstr "Borrar formato"
+
+msgid "Clear Hyperlinks"
+msgstr "Quitar enlace"
+
+msgid "Column Width…"
+msgstr "Ancho de columna"
+
+msgid "Convert to Range"
+msgstr "Convertir en celdas normales"
+
+msgid "Decrease Decimal"
+msgstr "Menos decimales"
+
+msgid "Delete Cells…"
+msgstr "Eliminar celdas"
+
+msgid "Delete Comment"
+msgstr "Eliminar nota"
+
+msgid "Delete Object"
+msgstr "Eliminar objeto"
+
+msgid "Delete Sheet"
+msgstr "Eliminar hoja"
+
+msgid "Delete Sheet Columns"
+msgstr "Eliminar columnas"
+
+msgid "Delete Sheet Rows"
+msgstr "Eliminar filas"
+
+msgid "Enter Cell"
+msgstr "Escribir"
+
+msgid "Fill Range With Input"
+msgstr "Rellenar la selección"
+
+msgid "Filter Column"
+msgstr "Filtrar columna"
+
+msgid "Font"
+msgstr "Tipo de letra"
+
+msgid "Font Color"
+msgstr "Color del texto"
+
+msgid "Freeze Panes"
+msgstr "Inmovilizar"
+
+msgid "Unfreeze Panes"
+msgstr "Dejar de inmovilizar"
+
+msgid "Gridlines"
+msgstr "Cuadrícula"
+
+msgid "Hide Sheet"
+msgstr "Ocultar hoja"
+
+msgid "Increase Decimal"
+msgstr "Más decimales"
+
+msgid "Insert Cells…"
+msgstr "Insertar celdas"
+
+msgid "Insert Sheet"
+msgstr "Añadir hoja"
+
+msgid "Insert Sheet Columns"
+msgstr "Insertar columnas"
+
+msgid "Insert Sheet Rows"
+msgstr "Insertar filas"
+
+msgid "Link"
+msgstr "Enlace"
+
+msgid "Merge & Center"
+msgstr "Combinar celdas"
+
+msgid "Unmerge Cells"
+msgstr "Separar celdas"
+
+msgid "Middle Align"
+msgstr "Centrar en vertical"
+
+msgid "Move Object"
+msgstr "Mover objeto"
+
+msgid "Move or Copy Sheet…"
+msgstr "Mover hoja"
+
+msgid "New Note"
+msgstr "Nota"
+
+msgid "Object Properties"
+msgstr "Posición del objeto"
+
+msgid "Paste Special…"
+msgstr "Pegado especial"
+
+msgid "Picture"
+msgstr "Añadir imagen"
+
+msgid "Recommended Charts"
+msgstr "Añadir gráfico"
+
+msgid "Rename Sheet"
+msgstr "Renombrar hoja"
+
+msgid "Replace…"
+msgstr "Sustituir"
+
+msgid "Row Height…"
+msgstr "Altura de fila"
+
+msgid "Sort A to Z"
+msgstr "Orden ascendente"
+
+msgid "Sort Z to A"
+msgstr "Orden descendente"
+
+msgid "Switch Row/Column"
+msgstr "Intercambiar filas y columnas"
+
+msgid "Tab Color"
+msgstr "Color de la hoja"
+
+msgid "Table Styles"
+msgstr "Estilo de tabla"
+
+msgid "Top Align"
+msgstr "Alinear arriba"
+
+msgid "Unhide Columns"
+msgstr "Mostrar columnas"
+
+msgid "Unhide Rows"
+msgstr "Mostrar filas"
+
+msgid "Unhide Sheet…"
+msgstr "Mostrar hoja"
+
+msgid "Remove the other filter in this sheet first"
+msgstr "Quita antes el otro filtro de esta hoja"

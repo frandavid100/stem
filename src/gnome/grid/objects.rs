@@ -106,7 +106,8 @@ impl Grid {
             let cached = self.imp().charts.borrow().get(&key).cloned();
             let node = cached.or_else(|| {
                 let data = gridcraft_chart::resolve(wb, si, chart);
-                let prims = gridcraft_chart::render(chart, &data, chart.anchor.width, chart.anchor.height, &PangoMeasure(self));
+                let mut prims = gridcraft_chart::render(chart, &data, chart.anchor.width, chart.anchor.height, &PangoMeasure(self));
+                localize(&mut prims, &data, wb.region);
                 let inner = gtk::Snapshot::new();
                 self.paint_prims(&inner, p, &prims, g.z as f32);
                 let node = inner.to_node()?;
@@ -345,6 +346,22 @@ impl Grid {
                     s.restore();
                 }
             }
+        }
+    }
+}
+
+/// El motor de gráficos escribe los números de los ejes a la inglesa: aquí toman los separadores
+/// de la región. Los nombres de categorías y series no se tocan.
+fn localize(prims: &mut [Prim], data: &gridcraft_chart::ChartData, region: &stem::core::Region) {
+    let (decimal, group) = (region.decimal, region.group);
+    if decimal == '.' {
+        return;
+    }
+    let names: Vec<&String> = data.categories.iter().chain(data.series.iter().map(|s| &s.name)).collect();
+    for prim in prims {
+        let Prim::Text { text, .. } = prim else { continue };
+        if text.contains(|c: char| c.is_ascii_digit()) && !text.contains(char::is_alphabetic) && !text.contains(['/', ':']) && !names.contains(&&*text) {
+            *text = text.chars().map(|c| match c { '.' => decimal, ',' => group, c => c }).collect();
         }
     }
 }

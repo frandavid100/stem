@@ -2,7 +2,8 @@
 use crate::{formula_text, i18n, risks::{self, Risk}};
 use gridcraft_core::{CellRef, RangeRef, Region, region};
 use gridcraft_engine::{DocState, Selection, Session, Trust, display, formula::FormulaLocale, io};
-use gridcraft_model::{Sheet, Workbook};
+use gridcraft_engine::cmd::data::{FilterChoice, filter_choices};
+use gridcraft_model::{AutoFilter, Sheet, Workbook};
 use serde_json::{Value as Json, json};
 use std::{
     path::{Path, PathBuf},
@@ -133,6 +134,50 @@ impl Document {
             self.run("cell.set", json!({"cell": cell.a1(), "sheet": name, "input": input}))?;
         }
         Ok(())
+    }
+
+    /// El motor solo filtra con el filtro de la hoja, que es uno. Una tabla guarda el suyo aparte:
+    /// antes de usarlo hay que ponerlo como filtro de la hoja. Devuelve cuál, si hace falta.
+    fn table_filter(&self, cell: CellRef) -> Result<Option<AutoFilter>, String> {
+        let sheet = self.sheet();
+        if sheet.autofilter.as_ref().is_some_and(|f| f.range.contains(cell)) {
+            return Ok(None);
+        }
+        let Some(table) = sheet.table_at(cell) else { return Ok(None) };
+        if sheet.autofilter.as_ref().is_some_and(|f| !sheet.tables.iter().any(|t| t.range.start.row == f.range.start.row && t.range.intersects(&f.range))) {
+            return Err(crate::t!("Remove the other filter in this sheet first"));
+        }
+        let mut range = table.range;
+        if table.totals_row && range.end.row > range.start.row {
+            range.end.row -= 1;
+        }
+        Ok(Some(AutoFilter { range, criteria: table.filter.clone() }))
+    }
+
+    /// Los valores entre los que se puede filtrar una columna.
+    pub fn filter_choices(&self, cell: CellRef) -> Result<Vec<FilterChoice>, String> {
+        let index = self.sheet_index();
+        let Some(filter) = self.table_filter(cell)? else { return Ok(filter_choices(self.wb(), index, cell.col)) };
+        let mut wb = (**self.wb()).clone();
+        if let Some(sheet) = wb.sheet_mut(index) {
+            sheet.autofilter = Some(filter);
+        }
+        Ok(filter_choices(&wb, index, cell.col))
+    }
+
+    pub fn filter(&mut self, cell: CellRef, params: Json) -> Result<Json, String> {
+        let index = self.sheet_index();
+        if let Some(filter) = self.table_filter(cell)?
+            && let Some(state) = self.session.active_mut()
+            && let Some(sheet) = Arc::make_mut(&mut state.wb).sheet_mut(index)
+        {
+            if let Some(old) = sheet.autofilter.replace(filter)
+                && let Some(table) = sheet.tables.iter_mut().find(|t| t.range.start.row == old.range.start.row && t.range.intersects(&old.range))
+            {
+                table.filter = old.criteria;
+            }
+        }
+        self.run("data.filterBy", params)
     }
 
     /// Escribe el libro. `path` pasa a ser su archivo solo si se ha escrito entero.

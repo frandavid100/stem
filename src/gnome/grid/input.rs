@@ -573,6 +573,10 @@ impl Grid {
         self.show_active();
     }
 
+    pub fn select_cell(&self, c: CellRef) {
+        self.select(|s, _| *s = Selection::at(c));
+    }
+
     pub fn show_active(&self) {
         if let Some(c) = self.read(|d| d.selection().active) {
             self.scroll_to(c);

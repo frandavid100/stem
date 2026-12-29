@@ -127,8 +127,8 @@ pub fn completions(prefix: &str, locale: FormulaLocale) -> Vec<(String, &'static
         .map(|f| (local_name(f.name, locale).to_string(), f.signature))
         .filter(|(name, _)| name.starts_with(&prefix))
         .collect();
-    out.sort_by(|a, b| (a.0.len(), &a.0).cmp(&(b.0.len(), &b.0)));
-    out.truncate(6);
+    out.sort();
+    out.truncate(8);
     out
 }
 
