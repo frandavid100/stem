@@ -23,7 +23,7 @@ sheet-grid { color: @accent_color; }
 textview.cell-editor { padding: 1px 3px; }
 .formula-bar { padding: 0 6px 6px 6px; }
 .formula-bar textview, .formula-bar textview text { background: transparent; }
-.formula-field { background: alpha(currentColor, 0.08); border-radius: 9px; padding: 7px 10px; }
+.formula-field { background: alpha(currentColor, 0.08); border-radius: 9px; }
 .formula-field:focus-within { outline: 2px solid alpha(@accent_color, 0.5); outline-offset: -2px; }
 .tool-bar { padding: 6px; }
 .tool-bar separator { margin: 6px 3px; }

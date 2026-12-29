@@ -2,7 +2,7 @@
 //! celda y la barra de fórmulas.
 use super::paint::REFERENCE_COLORS;
 use super::*;
-use stem::{core::addr::quote_sheet, formula_text};
+use stem::{core::addr::quote_sheet, engine::formula, formula_text};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Mode {
@@ -346,13 +346,15 @@ impl Grid {
         let (shift, ctrl, alt) =
             (state.contains(gdk::ModifierType::SHIFT_MASK), state.contains(gdk::ModifierType::CONTROL_MASK), state.contains(gdk::ModifierType::ALT_MASK));
         let choosing = imp.completion.open();
+        let enter = matches!(key, Key::Return | Key::KP_Enter);
         match key {
             Key::Escape if choosing => imp.completion.close(),
             Key::Escape => {
                 if self.is_editing() { self.cancel() } else { self.grab_focus(); }
             }
             Key::Tab | Key::KP_Tab | Key::ISO_Left_Tab if ctrl => return false,
-            Key::Tab | Key::KP_Tab if choosing => self.accept_completion(),
+            // Intro también elige, como en LibreOffice: a medio nombre no hay nada que guardar.
+            Key::Tab | Key::KP_Tab | Key::Return | Key::KP_Enter if choosing && !alt && !ctrl && !(enter && self.word_is_whole()) => self.accept_completion(),
             Key::Return | Key::KP_Enter if alt => {
                 imp.buffer.delete_selection(true, true);
                 imp.buffer.insert_at_cursor("\n");
@@ -448,6 +450,21 @@ impl Grid {
         self.color_references();
         self.queue_allocate();
         self.queue_draw();
+    }
+
+    /// La celda donde se empezó a señalar.
+    pub(super) fn pointed(&self) -> Option<CellRef> {
+        self.imp().edit.borrow().as_ref()?.point.as_ref().map(|p| p.anchor)
+    }
+
+    /// Deja lo señalado y pone un separador, para señalar además otra cosa.
+    pub(super) fn point_another(&self) {
+        let imp = self.imp();
+        if imp.edit.borrow_mut().as_mut().and_then(|e| e.point.take()).is_some() {
+            imp.loading.set(true);
+            imp.buffer.insert_at_cursor(if Document::locale() == formula::FormulaLocale::Es { ";" } else { "," });
+            imp.loading.set(false);
+        }
     }
 
     fn point_by(&self, dr: i64, dc: i64, extend: bool, jump: bool) {
@@ -556,6 +573,13 @@ impl Grid {
         let point = view.compute_point(self, &gtk::graphene::Point::new(x as f32, y as f32));
         let point = point.unwrap_or_else(|| gtk::graphene::Point::new(0.0, 0.0));
         gdk::Rectangle::new(point.x() as i32, point.y() as i32, 1, 1)
+    }
+
+    /// Lo que se está escribiendo ya significa algo sin completarlo: una celda, un nombre o una tabla.
+    fn word_is_whole(&self) -> bool {
+        let start = self.imp().completion.start.get() as usize;
+        let word: String = self.text().chars().take(self.imp().buffer.cursor_position() as usize).skip(start).collect();
+        RangeRef::parse(&word).is_some() || self.read(|d| d.wb().name(&word, d.sheet_index()).is_some() || d.wb().table(&word).is_some()).unwrap_or(false)
     }
 
     fn accept_completion(&self) {

@@ -173,7 +173,7 @@ impl Ui {
         header.pack_end(&losses.root);
 
         let name_box = gtk::Entry::builder().width_chars(8).max_width_chars(10).tooltip_text(t!("Go To")).valign(gtk::Align::Start).build();
-        let formula = gtk::TextView::builder().wrap_mode(gtk::WrapMode::WordChar).accepts_tab(false).hexpand(true).build();
+        let formula = gtk::TextView::builder().wrap_mode(gtk::WrapMode::WordChar).accepts_tab(false).hexpand(true).left_margin(10).right_margin(10).top_margin(7).bottom_margin(7).build();
         formula.update_property(&[gtk::accessible::Property::Label(&t!("Cell Contents"))]);
         let field = gtk::ScrolledWindow::builder()
             .child(&formula)
@@ -184,6 +184,9 @@ impl Ui {
             .hexpand(true)
             .build();
         field.add_css_class("formula-field");
+        for text in [formula.upcast_ref::<gtk::Widget>(), name_box.upcast_ref()] {
+            keep_from_header(text);
+        }
         let formula_bar = gtk::Box::new(gtk::Orientation::Horizontal, 6);
         formula_bar.add_css_class("formula-bar");
         formula_bar.append(&name_box);
@@ -939,4 +942,13 @@ fn document_menu(history: &gio::Menu) -> (gtk::MenuButton, Zoom) {
     let zoom = Zoom::new("win.zoom-out", "win.zoom-in", &[], |percent| format!("win.zoom({percent}.0)"));
     zoom.attach(&popover);
     (gtk::MenuButton::builder().icon_name("view-more-symbolic").popover(&popover).tooltip_text(t!("Workbook Menu")).build(), zoom)
+}
+
+/// Lo que se hace con el ratón en este texto no llega a la cabecera, que movería o maximizaría la
+/// ventana al arrastrar o pulsar dos veces.
+fn keep_from_header(text: &gtk::Widget) {
+    // Un clic se desentiende en cuanto el ratón se mueve; un arrastre, no.
+    let drag = gtk::GestureDrag::new();
+    drag.connect_drag_begin(|drag, _, _| drop(drag.set_state(gtk::EventSequenceState::Claimed)));
+    text.add_controller(drag);
 }

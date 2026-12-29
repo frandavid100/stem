@@ -18,7 +18,8 @@ pub(super) enum Drag {
     ResizeCol { col: u32, grab: f64, at: f64 },
     ResizeRow { row: u32, grab: f64, at: f64 },
     Fill { source: RangeRef, target: RangeRef },
-    Point(CellRef),
+    /// Señala un rango para una fórmula, desde la celda, columna o fila donde se empezó.
+    Point(RangeRef),
     Object { object: ObjRef, side: (i8, i8), from: (f64, f64), start: Rect, now: Rect },
 }
 
@@ -282,15 +283,21 @@ impl Grid {
         let Some(spot) = self.spot(x, y) else { return };
         if self.is_editing() {
             if self.can_point() {
-                match spot {
-                    Spot::Cell(c) | Spot::Filter(c, _) => {
-                        self.point_to(self.merged(c), c, c);
-                        imp.drag.replace(Drag::Point(c));
-                        return;
+                let range = match spot {
+                    Spot::Cell(c) | Spot::Filter(c, _) => Some(self.merged(c)),
+                    Spot::Col(c) => Some(full_cols(c, c)),
+                    Spot::Row(r) => Some(full_rows(r, r)),
+                    _ => None,
+                };
+                if let Some(range) = range {
+                    // Con Mayús se amplía lo señalado, y con Ctrl se añade otro rango.
+                    let from = if shift { self.pointed().map_or(range, RangeRef::cell) } else { range };
+                    if ctrl {
+                        self.point_another();
                     }
-                    Spot::Col(c) => return self.point_to(full_cols(c, c), CellRef::new(0, c), CellRef::new(0, c)),
-                    Spot::Row(r) => return self.point_to(full_rows(r, r), CellRef::new(r, 0), CellRef::new(r, 0)),
-                    _ => {}
+                    self.point_along(from, range.start);
+                    imp.drag.replace(Drag::Point(from));
+                    return;
                 }
             }
             if !self.commit(false) {
@@ -427,10 +434,10 @@ impl Grid {
                 drop(drag);
                 self.select(|s, _| if let Some(last) = s.ranges.last_mut() { *last = range });
             }
-            Drag::Point(anchor) => {
-                let anchor = *anchor;
+            Drag::Point(from) => {
+                let from = *from;
                 drop(drag);
-                self.point_to(RangeRef::new(anchor, cell), anchor, cell);
+                self.point_along(from, cell);
             }
             Drag::ResizeCol { at, .. } => {
                 *at = x;
@@ -469,6 +476,20 @@ impl Grid {
         }
     }
 
+    /// Señala de `from` a `to`; si se empezó en una cabecera, columnas o filas enteras.
+    fn point_along(&self, from: RangeRef, to: CellRef) {
+        let range = if from.is_full_cols() {
+            full_cols(from.start.col, to.col)
+        } else if from.is_full_rows() {
+            full_rows(from.start.row, to.row)
+        } else if from.contains(to) {
+            from
+        } else {
+            RangeRef::new(from.start, to)
+        };
+        self.point_to(range, from.start, to);
+    }
+
     /// Al arrastrar hasta fuera de la hoja, sigue desplazándola.
     fn autoscroll(&self) {
         let imp = self.imp();
@@ -502,7 +523,15 @@ impl Grid {
         let Some(g) = self.geometry() else { return (0.0, 0.0) };
         let (x, y) = self.imp().pointer.get();
         let over = |v: f64, from: f64, to: f64| (if v < from { v - from } else if v > to { v - to } else { 0.0 } * 0.6).clamp(-60.0, 60.0);
-        (over(x, g.head.0, g.size.0 - 2.0), over(y, g.head.1, g.size.1 - 2.0))
+        let (dx, dy) = (over(x, g.head.0, g.size.0 - 2.0), over(y, g.head.1, g.size.1 - 2.0));
+        // Por las cabeceras, la hoja solo se desplaza a lo largo de ellas.
+        match &*self.imp().drag.borrow() {
+            Drag::Cols(_) => (dx, 0.0),
+            Drag::Rows(_) => (0.0, dy),
+            Drag::Point(r) if r.is_full_cols() => (dx, 0.0),
+            Drag::Point(r) if r.is_full_rows() => (0.0, dy),
+            _ => (dx, dy),
+        }
     }
 
     fn drop_drag(&self) {
