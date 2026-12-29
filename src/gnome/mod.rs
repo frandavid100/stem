@@ -29,6 +29,12 @@ fn control(state: gdk::ModifierType) -> bool {
     state.contains(gdk::ModifierType::CONTROL_MASK) || MAC && state.contains(gdk::ModifierType::META_MASK)
 }
 
+/// En Windows, AltGr llega como Control y Alt a la vez: `€` y `@` son letras, no atajos.
+fn without_altgr(state: gdk::ModifierType) -> gdk::ModifierType {
+    let both = gdk::ModifierType::CONTROL_MASK | gdk::ModifierType::ALT_MASK;
+    if cfg!(windows) && state.contains(both) { state - both } else { state }
+}
+
 const CSS: &str = "
 sheet-grid { color: @accent_color; }
 .cell-editor text { padding: 0; }

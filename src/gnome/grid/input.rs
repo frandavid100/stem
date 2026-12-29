@@ -175,6 +175,7 @@ impl Grid {
                 if grid.is_editing() {
                     return glib::Propagation::Proceed;
                 }
+                let state = crate::gnome::without_altgr(state);
                 if grid.key(key, state) {
                     return glib::Propagation::Stop;
                 }

@@ -124,6 +124,13 @@ pub fn package(ui: &Rc<Ui>, folder: &Path) {
         texture.save_to_png(folder.join("ventana.png")).ok()
     };
     shot().expect("la ventana se pinta");
+    // Para saber qué ha llegado de cada tecla que se prueba.
+    let keys = gtk::EventControllerKey::builder().propagation_phase(gtk::PropagationPhase::Capture).build();
+    keys.connect_key_pressed(|_, key, code, state| {
+        println!("tecla {:?} {code} {state:?}", key.name());
+        glib::Propagation::Proceed
+    });
+    ui.window.add_controller(keys);
     println!("PAQUETE_BIEN");
     // Quien lo prueba puede querer mirar la ventana y teclear en ella.
     if std::env::var_os("STEM_CHECK_STAY").is_none() {

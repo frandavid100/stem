@@ -81,6 +81,7 @@ Start-Sleep 1
 [System.Windows.Forms.SendKeys]::SendWait('{ENTER}')
 Start-Sleep 1
 Save-Screen 'typed'
+Get-Content "$logs/system.out.log" -Encoding utf8 | Where-Object { $_ -like 'tecla*' }
 $book = (Get-ChildItem "$logs/system/*.xlsx").FullName
 $before = (Get-FileHash $book).Hash
 [System.Windows.Forms.SendKeys]::SendWait('^s')
