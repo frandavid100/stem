@@ -506,7 +506,7 @@ impl Sidebar {
             .build();
         actions.add_action_entries([rename]);
         popover.insert_action_group("sheet", Some(&actions));
-        super::ui::popup(&popover, row, x, y);
+        self.popup(&popover, row, x, y);
         let ui = self.ui.clone();
         popover.connect_closed(move |_| {
             let ui = ui.clone();
@@ -519,6 +519,14 @@ impl Sidebar {
                 }
             });
         });
+    }
+
+    /// Abre un menú junto a una miniatura. No cuelga de ella, porque lo que se elija puede rehacer la
+    /// lista: GTK se cierra si una fila desaparece con su menú dentro.
+    fn popup(&self, popover: &impl IsA<gtk::Popover>, row: &gtk::ListBoxRow, x: f64, y: f64) {
+        let Some(home) = self.list.ancestor(gtk::Box::static_type()) else { return };
+        let Some(at) = row.compute_point(&home, &gtk::graphene::Point::new(x as f32, y as f32)) else { return };
+        super::ui::popup(popover, &home, at.x() as f64, at.y() as f64);
     }
 
     fn rename(self: &Rc<Self>, row: &gtk::ListBoxRow, index: usize) {
@@ -537,7 +545,7 @@ impl Sidebar {
                 }
             }
         ));
-        super::ui::popup(&popover, row, row.width() as f64 / 2.0, row.height() as f64);
+        self.popup(&popover, row, row.width() as f64 / 2.0, row.height() as f64);
         entry.grab_focus();
     }
 }
