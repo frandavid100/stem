@@ -20,7 +20,58 @@ pub struct Document {
     /// Segmentaciones que ya faltan en el archivo guardado.
     lost: Vec<String>,
     title: String,
+    recent: Vec<Repeat>,
 }
+
+/// Una orden de formato o de estructura, con lo que se eligió.
+#[derive(Clone)]
+struct Repeat {
+    id: String,
+    params: Json,
+    label: String,
+}
+
+const MOST_REPEATS: usize = 20;
+
+/// Lo que tiene sentido hacer otra vez en otras celdas. Lo escrito, no.
+const REPEATABLE: [&str; 36] = [
+    "home.bold",
+    "home.italic",
+    "home.underline",
+    "home.strikethrough",
+    "home.fontName",
+    "home.fontSize",
+    "home.fontColor",
+    "home.fillColor",
+    "home.borders",
+    "home.numberFormat",
+    "home.increaseDecimal",
+    "home.decreaseDecimal",
+    "home.alignLeft",
+    "home.alignCenter",
+    "home.alignRight",
+    "home.alignTop",
+    "home.alignMiddle",
+    "home.alignBottom",
+    "home.increaseIndent",
+    "home.decreaseIndent",
+    "home.wrapText",
+    "home.mergeCenter",
+    "home.unmergeCells",
+    "home.insertRows",
+    "home.insertColumns",
+    "home.insertCells",
+    "home.deleteRows",
+    "home.deleteColumns",
+    "home.deleteCells",
+    "home.hideRows",
+    "home.hideColumns",
+    "home.autofitRowHeight",
+    "home.autofitColumnWidth",
+    "edit.clearFormats",
+    "edit.clearContents",
+    "edit.clearAll",
+];
 
 #[derive(Debug)]
 pub enum OpenError {
@@ -45,7 +96,7 @@ impl Document {
             d.undo.clear();
             d.saved = d.wb.clone();
         }
-        Document { session, path: None, origin: None, protected: false, lost: Vec::new(), title }
+        Document { session, path: None, origin: None, protected: false, lost: Vec::new(), title, recent: Vec::new() }
     }
 
     pub fn open(path: &Path, password: Option<&str>) -> Result<Document, OpenError> {
@@ -96,7 +147,7 @@ impl Document {
         let mut state = DocState::from_saved(wb, Some(name), title.clone(), Trust::FromFile);
         state.calc = calc;
         session.add_document(state);
-        Ok(Document { session, path: Some(path.to_path_buf()), origin: None, protected: password.is_some(), lost: Vec::new(), title })
+        Ok(Document { session, path: Some(path.to_path_buf()), origin: None, protected: password.is_some(), lost: Vec::new(), title, recent: Vec::new() })
     }
 
     /// Otra versión de un libro, para comparar. Se queda como está en su archivo, sin calcular.
@@ -142,7 +193,47 @@ impl Document {
     }
 
     pub fn run(&mut self, id: &str, params: Json) -> Result<Json, String> {
-        self.session.execute(id, params).map_err(|e| explain(&e.to_string()))
+        let again = REPEATABLE.contains(&id).then(|| params.clone());
+        let before = self.wb().clone();
+        let done = self.session.execute(id, params).map_err(|e| explain(&e.to_string()))?;
+        if let Some(params) = again.filter(|_| !Arc::ptr_eq(&before, self.wb())) {
+            self.remember(id, params);
+        }
+        Ok(done)
+    }
+
+    fn remember(&mut self, id: &str, params: Json) {
+        let label = self.state().undo.last().map(|step| i18n::tr(&step.label)).unwrap_or_default();
+        // Al elegir un tamaño o un color se prueban varios: solo cuenta el último.
+        let tried = id != "home.borders" && params.as_object().is_some_and(|p| !p.is_empty());
+        if tried && self.recent.last().is_some_and(|r| r.id == id) {
+            self.recent.pop();
+        }
+        if self.recent.len() == MOST_REPEATS {
+            self.recent.remove(0);
+        }
+        self.recent.push(Repeat { id: id.to_string(), params, label });
+    }
+
+    /// Lo que se puede repetir en otras celdas, lo último primero.
+    pub fn repeatable(&self) -> Vec<String> {
+        self.recent.iter().rev().map(|r| r.label.clone()).collect()
+    }
+
+    /// Repite lo último, o las últimas `count` órdenes en su orden, como un solo paso.
+    pub fn repeat(&mut self, count: usize) -> Result<(), String> {
+        let list = self.recent[self.recent.len().saturating_sub(count)..].to_vec();
+        let Some(last) = list.last() else { return Ok(()) };
+        let label = if list.len() == 1 { last.label.clone() } else { crate::t!("Repeat") };
+        let group = self.session.group_begin(&label).map_err(|e| e.to_string())?;
+        for step in list {
+            if let Err(e) = self.session.execute(&step.id, step.params) {
+                let _ = self.session.group_rollback(group);
+                return Err(explain(&e.to_string()));
+            }
+        }
+        self.session.group_end(group).map_err(|e| e.to_string())?;
+        Ok(())
     }
 
     pub fn select(&mut self, ranges: &[RangeRef], active: CellRef) {
@@ -152,21 +243,7 @@ impl Document {
 
     /// Lo que se edita de una celda, en el idioma y la región de quien escribe.
     pub fn edit_text(&self, cell: CellRef) -> String {
-        let (wb, sheet) = (self.wb(), self.sheet());
-        if display::formula_hidden(wb, sheet, cell) {
-            return String::new();
-        }
-        if sheet.cell(cell).is_some_and(|c| c.formula.is_none())
-            && let Some(text) = local::value(&sheet.value(cell))
-        {
-            return text.to_string();
-        }
-        let text = display::edit_text(wb, sheet, cell);
-        // Más de lo que admite Excel en una celda solo lo tiene un archivo dañado o malicioso.
-        if text.len() > 4 * 32767 {
-            return text.chars().take(32767).collect();
-        }
-        formula_text::display(&text, Self::locale(), wb, self.sheet_index())
+        edit_text(self.wb(), self.sheet_index(), cell)
     }
 
     /// El archivo es de un formato que solo se importa: hay que guardar en otro.
@@ -280,6 +357,24 @@ impl Document {
         }
         Ok(())
     }
+}
+
+pub(crate) fn edit_text(wb: &Workbook, index: usize, cell: CellRef) -> String {
+    let Some(sheet) = wb.sheet(index) else { return String::new() };
+    if display::formula_hidden(wb, sheet, cell) {
+        return String::new();
+    }
+    if sheet.cell(cell).is_some_and(|c| c.formula.is_none())
+        && let Some(text) = local::value(&sheet.value(cell))
+    {
+        return text.to_string();
+    }
+    let text = display::edit_text(wb, sheet, cell);
+    // Más de lo que admite Excel en una celda solo lo tiene un archivo dañado o malicioso.
+    if text.len() > 4 * 32767 {
+        return text.chars().take(32767).collect();
+    }
+    formula_text::display(&text, Document::locale(), wb, index)
 }
 
 fn read(name: &str, bytes: &[u8], password: Option<&str>) -> Result<Workbook, OpenError> {

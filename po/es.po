@@ -405,9 +405,6 @@ msgstr "Sin bordes"
 msgid "No Fill"
 msgstr "Sin relleno"
 
-msgid "No Results"
-msgstr "Sin resultados"
-
 msgid "No Style"
 msgstr "Sin estilo"
 
@@ -490,10 +487,7 @@ msgid "Rename…"
 msgstr "Renombrar…"
 
 msgid "Replace All"
-msgstr "Sustituir todo"
-
-msgid "Replace with"
-msgstr "Sustituir por"
+msgstr "Reemplazar todo"
 
 msgid "Right"
 msgstr "Derecha"
@@ -682,7 +676,7 @@ msgid "{name} (copy)"
 msgstr "{name} (copia)"
 
 msgid "{n} replacements"
-msgstr "{n} sustituciones"
+msgstr "{n} reemplazos"
 
 msgid "“{name}” is protected."
 msgstr "«{name}» está protegido."
@@ -829,7 +823,7 @@ msgid "Rename Sheet"
 msgstr "Renombrar hoja"
 
 msgid "Replace…"
-msgstr "Sustituir"
+msgstr "Reemplazar"
 
 msgid "Row Height…"
 msgstr "Altura de fila"
@@ -1215,9 +1209,6 @@ msgstr "No hay diferencias"
 msgid "Each cell is compared with the one in the same place. If you have inserted rows or columns, there will be more differences."
 msgstr "Compara cada celda con la que está en su mismo sitio. Si has insertado filas o columnas, saldrán más diferencias."
 
-msgid "Formats, comments, charts and column sizes are not compared"
-msgstr "El formato, los comentarios, los gráficos y los tamaños no se comparan"
-
 msgid "It looks the same, but its value is different"
 msgstr "Se ve igual, pero su valor es distinto"
 
@@ -1236,12 +1227,6 @@ msgstr "La hoja estaba en la otra versión"
 msgid "The sheet was not in the other version"
 msgstr "La hoja no estaba en la otra versión"
 
-msgid "There Are More Differences"
-msgstr "Hay más diferencias"
-
-msgid "They will appear here as you review the others."
-msgstr "Aparecerán aquí a medida que revises las demás."
-
 msgid "This sheet has a table named “{name}”, and there is already another one in the workbook."
 msgstr "Esta hoja tiene una tabla llamada «{name}», y en el libro ya hay otra con ese nombre."
 
@@ -1256,3 +1241,57 @@ msgstr "Aceptar"
 
 msgid "“{text}”"
 msgstr "«{text}»"
+
+msgid "Entire Cells"
+msgstr "Celdas completas"
+
+msgid "Entire Workbook"
+msgstr "Todo el libro"
+
+msgid "This Sheet"
+msgstr "Esta hoja"
+
+msgid "Finish editing the cell first"
+msgstr "Termina antes de escribir en la celda"
+
+msgid "Keep All"
+msgstr "Conservar todo"
+
+msgid "Restore All"
+msgstr "Recuperar todo"
+
+msgid "Not compared: {parts}."
+msgstr "No se comparan: {parts}."
+
+msgid "Repeat"
+msgstr "Repetir"
+
+msgid "Repeat Last Action"
+msgstr "Repetir la última acción"
+
+msgid "Replace"
+msgstr "Reemplazar"
+
+msgid "There are more differences: they will appear here as you review these."
+msgstr "Hay más diferencias: aparecerán aquí a medida que revises estas."
+
+msgid "charts"
+msgstr "gráficos"
+
+msgid "comments"
+msgstr "comentarios"
+
+msgid "formats"
+msgstr "formatos"
+
+msgid "names"
+msgstr "nombres"
+
+msgid "pivot tables"
+msgstr "tablas dinámicas"
+
+msgid "row and column sizes"
+msgstr "tamaños de filas y columnas"
+
+msgid "{n} replacements. {left} cells were not changed: {reason}"
+msgstr "{n} reemplazos. {left} celdas siguen igual: {reason}"

@@ -673,6 +673,10 @@ impl Grid {
             }),
             Key::Tab | Key::KP_Tab | Key::ISO_Left_Tab if !ctrl => self.advance(0, if shift || key == Key::ISO_Left_Tab { -1 } else { 1 }),
             Key::Return | Key::KP_Enter if !ctrl && !alt => self.advance(if shift { -1 } else { 1 }, 0),
+            // Escribiendo una fórmula, F4 cambia sus referencias.
+            Key::F4 if !shift && !ctrl && !alt => {
+                let _ = WidgetExt::activate_action(self, "win.repeat", None);
+            }
             Key::F2 if !shift => self.start_edit(Mode::Edit, false),
             Key::Delete | Key::KP_Delete if !ctrl => {
                 self.run("edit.clearContents", json!({}));

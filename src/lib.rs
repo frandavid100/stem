@@ -6,6 +6,7 @@ pub mod i18n;
 pub mod local;
 pub mod look;
 pub mod recovery;
+pub mod search;
 
 pub use gridcraft_core as core;
 pub use gridcraft_engine as engine;

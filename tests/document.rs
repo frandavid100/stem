@@ -1,4 +1,4 @@
-use stem::{core::CellRef, document::Document};
+use stem::{core::CellRef, document::Document, search};
 
 fn cell(a1: &str) -> CellRef {
     CellRef::parse(a1).unwrap()
@@ -112,4 +112,50 @@ fn another_version_is_compared_and_restored() {
     assert_eq!(left["left"], 0);
     assert_eq!(doc.edit_text(CellRef::parse("B4").unwrap()), "120");
     std::fs::remove_dir_all(&dir).unwrap();
+}
+
+/// El motor busca en lo que se ve y sustituye en lo guardado: podía cambiar lo que no enseñaba.
+#[test]
+fn only_what_is_listed_is_replaced() {
+    let at = |a: &str| CellRef::parse(a).unwrap();
+    let mut doc = Document::blank("a".into());
+    for (cell, text) in [("A1", "1290"), ("A2", "=A1+1"), ("A3", "Piso 1"), ("A4", "46001"), ("A5", "Resto")] {
+        doc.enter(0, at(cell), text, false, false).unwrap();
+    }
+    doc.select(&[stem::core::RangeRef::parse("A4").unwrap()], at("A4"));
+    doc.run("home.numberFormat", serde_json::json!({"code": "yyyy"})).unwrap();
+    let query = search::Query { text: "1".into(), replacing: true, ..Default::default() };
+    let found = search::find(doc.wb(), &query);
+    let before: Vec<String> = (1..=5).map(|r| doc.edit_text(at(&format!("A{r}")))).collect();
+    let listed: Vec<u32> = found.iter().map(|f| f.cell.row).collect();
+    let steps = doc.state().undo.len();
+    let done = search::replace(&mut doc, &query, &found, "2");
+    assert_eq!(done.changed + done.left, found.len());
+    assert_eq!(doc.state().undo.len(), steps + 1, "es un solo paso");
+    for row in 0..5u32 {
+        let now = doc.edit_text(at(&format!("A{}", row + 1)));
+        assert_eq!(now != before[row as usize], listed.contains(&row), "A{}: {} -> {now}", row + 1, before[row as usize]);
+    }
+    assert_eq!(doc.edit_text(at("A1")), "2290");
+    assert_eq!(doc.edit_text(at("A2")), "=A2+2");
+    assert!(listed.contains(&2) && !listed.contains(&4));
+}
+
+#[test]
+fn the_last_formats_are_repeated_in_one_step() {
+    let at = |a: &str| CellRef::parse(a).unwrap();
+    let go = |doc: &mut Document, a: &str| doc.select(&[stem::core::RangeRef::parse(a).unwrap()], at(a));
+    let mut doc = Document::blank("a".into());
+    go(&mut doc, "A1");
+    doc.run("home.bold", serde_json::json!({"on": true})).unwrap();
+    doc.run("home.fontSize", serde_json::json!({"size": 14})).unwrap();
+    doc.run("home.fontSize", serde_json::json!({"size": 16})).unwrap();
+    assert_eq!(doc.repeatable().len(), 2);
+    go(&mut doc, "B2");
+    let steps = doc.state().undo.len();
+    doc.repeat(2).unwrap();
+    let font = doc.wb().styles.get(doc.sheet().style_id(at("B2"))).font.clone();
+    assert!(font.bold && font.size == 16.0);
+    assert_eq!(doc.state().undo.len(), steps + 1);
+    assert_eq!(doc.repeatable().len(), 2);
 }

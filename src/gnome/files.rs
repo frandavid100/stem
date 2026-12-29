@@ -99,6 +99,7 @@ pub fn compare(ui: &Rc<Ui>) {
             ui.busy.stop();
             match result {
                 Ok(Ok(version)) => {
+                    page.problems.borrow_mut().clear();
                     page.doc.borrow_mut().compare_with(file_name(&path), version);
                     ui.fill_sidebar();
                 }
@@ -164,6 +165,15 @@ pub fn save_as(ui: &Rc<Ui>) {
     }
 }
 
+/// Qué se perdería al guardar encima, o nada.
+pub fn loss_reason(protected: bool, slicers: &[String]) -> String {
+    let reasons = [
+        protected.then(|| t!("Stem cannot save with a password: the file would be left without it.")),
+        (!slicers.is_empty()).then(|| t!("These slicers filter a pivot table or a table that has changed or is gone.")),
+    ];
+    reasons.into_iter().flatten().collect::<Vec<_>>().join(" ")
+}
+
 /// Guarda en su sitio; si se fuera a perder algo del original, lo pregunta antes.
 async fn save_page(ui: &Rc<Ui>, page: &Rc<Page>) -> bool {
     if !page.grid.commit(false) {
@@ -174,11 +184,7 @@ async fn save_page(ui: &Rc<Ui>, page: &Rc<Page>) -> bool {
         (doc.path.clone().filter(|_| !doc.import_only()), doc.losses(), doc.is_protected())
     };
     let Some(path) = path else { return save_copy(ui, page).await };
-    let reasons = [
-        protected.then(|| t!("Stem cannot save with a password: the file would be left without it.")),
-        (!losses.is_empty()).then(|| t!("These slicers filter a pivot table or a table that has changed or is gone.")),
-    ];
-    let reason = reasons.into_iter().flatten().collect::<Vec<_>>().join(" ");
+    let reason = loss_reason(protected, &losses);
     if !reason.is_empty() {
         match dialogs::ask_losses(&ui.window, &reason, &losses, true).await {
             Losses::Copy => return save_copy(ui, page).await,

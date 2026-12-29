@@ -258,7 +258,9 @@ pub fn shortcuts(ui: &Rc<Ui>) {
             vec![
                 (t!("Undo"), "<Control>z"),
                 (t!("Redo"), "<Control>y"),
+                (t!("Repeat Last Action"), "F4"),
                 (t!("Find in Workbook"), "<Control>f"),
+                (t!("Replace"), "<Control>h"),
                 (t!("Previous or Next Sheet"), "<Control>Page_Up <Control>Page_Down"),
             ],
         ),

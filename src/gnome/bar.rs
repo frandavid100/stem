@@ -309,7 +309,7 @@ impl Bar {
                 Group::new(
                     &t!("Text"),
                     vec![
-                        Tool::new("format", "", &t!("Number Format"), &format_button).placed(Placement::Always),
+                        Tool::new("format", "stem-number-format-symbolic", &t!("Number Format"), &format_button).placed(Placement::Always),
                         always("bold", "format-text-bold-symbolic", t!("Bold"), &bold),
                         always("italic", "format-text-italic-symbolic", t!("Italic"), &italic),
                         always("underline", "format-text-underline-symbolic", t!("Underline"), &underline),
@@ -330,6 +330,8 @@ impl Bar {
             ],
             Some(Tool::new("summary", "", &t!("Selection Summary"), &stats)),
         );
+
+        toolbar.set_customizable(&super::recent::setting("toolbar"), |now| super::recent::set("toolbar", now));
 
         let bar = Rc::new(Bar {
             toolbar,
@@ -612,7 +614,7 @@ fn elements(ui: &Rc<Ui>) -> Vec<Tool> {
         Tool::menu("table", icons::TABLE, &table_menu(ui)).of("table"),
         Tool::new("table-style", "stem-table-style-symbolic", &t!("Table Style"), &style).only_of("table"),
         Tool::toggle("table-total", "stem-table-total-symbolic", &t!("Total Row"), "win.table-total").only_of("table"),
-        Tool::menu("chart", "stem-chart-symbolic", &chart_menu()).of("chart"),
+        Tool::menu("chart", icons::CHART, &chart_menu()).of("chart"),
         menu("chart-type", "stem-chart-type-symbolic", t!("Chart Type"), types).only_of("chart"),
         menu("chart-elements", "stem-chart-elements-symbolic", t!("Chart Elements"), parts).only_of("chart"),
         engine("chart-swap", "stem-swap-symbolic", t!("Swap Rows and Columns"), "win.run-chart", "chart.switchRowColumn").only_of("chart"),

@@ -22,7 +22,7 @@ serde_json = "1"
 base64 = "0.23"
 gtk = { package = "gtk4", version = "0.10", features = ["v4_14"] }
 # Piezas de interfaz comunes con Leaf y Petal, en una versión fija.
-posy-ui = { git = "https://github.com/frandavid100/posy-ui", rev = "18573a6ee9fa3baebefb7cbfc9bb3413e32be70a" }
+posy-ui = { git = "https://github.com/frandavid100/posy-ui", rev = "368f15df3c31350bb49bc9f4de3d77a520eeb614" }
 adw = { package = "libadwaita", version = "0.8", features = ["v1_5"] }
 
 [profile.release]

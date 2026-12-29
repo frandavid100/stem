@@ -5,13 +5,13 @@ use super::{
 };
 use adw::prelude::*;
 use gtk::{gdk, gio, glib};
-use posy_ui::View;
+use posy_ui::{Search, View, search::{Act, Hit}};
 use serde_json::json;
 use std::{
     cell::{Cell, RefCell},
     rc::{Rc, Weak},
 };
-use stem::{model::sheet::Visibility, t};
+use stem::{model::sheet::Visibility, search::{self, Found}, t};
 
 /// Lo que se ve de una hoja en la lista.
 #[derive(PartialEq, Clone)]
@@ -27,14 +27,15 @@ pub struct Sidebar {
     pub panel: posy_ui::Sidebar,
     ui: Weak<Ui>,
     list: gtk::ListBox,
-    results: gtk::ListBox,
-    stack: gtk::Stack,
-    search: gtk::SearchEntry,
-    replace: gtk::Entry,
-    replace_all: gtk::Button,
+    search: Search,
     pub search_button: gtk::ToggleButton,
     shown: RefCell<(Vec<Entry>, usize)>,
-    found: RefCell<Vec<(usize, String)>>,
+    /// La búsqueda que se ve, con lo encontrado.
+    found: RefCell<(search::Query, Vec<Found>)>,
+    /// Las búsquedas pedidas: solo vale la respuesta de la última.
+    asked: Cell<usize>,
+    /// Ya están los botones para todas las diferencias.
+    all: Cell<bool>,
     updating: Cell<bool>,
     pictures: RefCell<Vec<gtk::Picture>>,
     /// El libro que enseñan las miniaturas; cambia con cada edición.
@@ -52,31 +53,12 @@ impl Sidebar {
         panel.header.pack_start(&search_button);
         panel.header.pack_end(&main_menu());
 
-        let search = gtk::SearchEntry::builder().placeholder_text(t!("Find")).hexpand(true).build();
-        let replace = gtk::Entry::builder().placeholder_text(t!("Replace with")).hexpand(true).build();
-        let replace_all = gtk::Button::builder().label(t!("Replace All")).sensitive(false).build();
-        let fields = gtk::Box::new(gtk::Orientation::Vertical, 6);
-        fields.append(&search);
-        fields.append(&replace);
-        fields.append(&replace_all);
-        fields.set_margin_start(12);
-        fields.set_margin_end(12);
-        fields.set_margin_bottom(6);
+        let scopes = [t!("Entire Workbook"), t!("This Sheet")];
+        let search = Search::new(&t!("Find in Workbook"), &t!("Entire Cells"), &scopes.each_ref().map(String::as_str));
+        panel.set_search(&search.root);
         let list = gtk::ListBox::new();
         list.add_css_class("navigation-sidebar");
         list.add_css_class("sheet-list");
-        let results = gtk::ListBox::new();
-        results.add_css_class("navigation-sidebar");
-        let empty = adw::StatusPage::builder().icon_name("edit-find-symbolic").title(t!("No Results")).build();
-        empty.add_css_class("compact");
-        let stack = gtk::Stack::builder().vexpand(true).build();
-        stack.add_named(&gtk::Box::new(gtk::Orientation::Vertical, 0), Some("nothing"));
-        stack.add_named(&gtk::ScrolledWindow::builder().child(&results).hscrollbar_policy(gtk::PolicyType::Never).build(), Some("results"));
-        stack.add_named(&empty, Some("empty"));
-        let finder = gtk::Box::new(gtk::Orientation::Vertical, 0);
-        finder.append(&fields);
-        finder.append(&stack);
-        panel.set_search(&finder);
         panel.set_pages(&list);
         let add = gtk::Button::builder().child(&adw::ButtonContent::builder().icon_name("list-add-symbolic").label(t!("New Sheet")).build()).build();
         panel.set_add(&add);
@@ -89,14 +71,12 @@ impl Sidebar {
             panel,
             ui,
             list,
-            results,
-            stack,
             search,
-            replace,
-            replace_all,
             search_button,
             shown: Default::default(),
             found: Default::default(),
+            asked: Default::default(),
+            all: Default::default(),
             updating: Cell::new(false),
             pictures: Default::default(),
             drawn: Default::default(),
@@ -164,97 +144,80 @@ impl Sidebar {
                 }
             }
         ));
-        let search = glib::clone!(
-            #[weak(rename_to = this)]
-            self,
-            move || this.find()
-        );
-        self.search.connect_search_changed(move |_| search());
-        self.search.connect_stop_search(glib::clone!(
-            #[weak(rename_to = this)]
-            self,
-            move |_| this.search_button.set_active(false)
-        ));
+        let weak = Rc::downgrade(self);
+        self.search.connect_find(move |query| {
+            if let Some(this) = weak.upgrade() {
+                this.find(query);
+            }
+        });
+        let weak = Rc::downgrade(self);
+        self.search.connect_act(move |act| {
+            if let Some(this) = weak.upgrade() {
+                this.act(act);
+            }
+        });
         self.search_button.connect_toggled(glib::clone!(
             #[weak(rename_to = this)]
             self,
             move |b| {
                 this.panel.set_searching(b.is_active());
                 if b.is_active() {
-                    this.search.grab_focus();
-                } else {
-                    this.search.set_text("");
-                    if let Some(page) = this.ui.upgrade().and_then(|ui| ui.page()) {
-                        page.grid.grab_focus();
-                    }
+                    this.search.start(false);
+                } else if let Some(page) = this.ui.upgrade().and_then(|ui| ui.page()) {
+                    page.grid.grab_focus();
                 }
-                this.find();
-            }
-        ));
-        self.results.connect_row_activated(glib::clone!(
-            #[weak(rename_to = this)]
-            self,
-            move |_, row| {
-                let target = this.found.borrow().get(row.index() as usize).cloned();
-                if let (Some((sheet, cell)), Some(ui)) = (target, this.ui.upgrade()) {
-                    ui.run("sheet.activate", json!({"sheet": sheet}));
-                    ui.run("selection.set", json!({"range": cell}));
-                    if let Some(page) = ui.page() {
-                        page.grid.show_active();
-                    }
-                }
-            }
-        ));
-        self.replace_all.connect_clicked(glib::clone!(
-            #[weak(rename_to = this)]
-            self,
-            move |_| {
-                let Some(ui) = this.ui.upgrade() else { return };
-                let params = json!({"what": this.search.text().as_str(), "with": this.replace.text().as_str(), "all": true, "within": "workbook"});
-                if let Some(done) = ui.run("edit.replace", params) {
-                    ui.toast(&t!("{n} replacements", n = done["replaced"].as_u64().unwrap_or(0)));
-                }
-                this.find();
             }
         ));
     }
 
-    fn find(&self) {
-        let what = self.search.text();
-        let searching = self.search_button.is_active() && !what.is_empty();
-        self.replace_all.set_sensitive(false);
-        if !searching {
-            self.stack.set_visible_child_name("nothing");
-            return;
-        }
-        self.results.remove_all();
-        self.found.borrow_mut().clear();
+    /// Para Ctrl+F y Ctrl+H.
+    pub fn start_search(&self, replace: bool) {
+        self.panel.show(View::Search);
+        self.search.start(replace);
+    }
+
+    /// Busca aparte, para que se pueda seguir escribiendo en un libro grande.
+    fn find(self: &Rc<Self>, query: posy_ui::search::Query) {
         let Some(page) = self.ui.upgrade().and_then(|ui| ui.page()) else { return };
-        let found = page.doc.borrow_mut().run("edit.find", json!({"what": what.as_str(), "all": true, "within": "workbook", "lookIn": "values"}));
-        let list = found.ok().and_then(|f| f["results"].as_array().cloned()).unwrap_or_default();
-        let doc = page.doc.borrow();
-        for hit in list.iter().take(500) {
-            let (name, cell) = (hit["sheet"].as_str().unwrap_or_default(), hit["cell"].as_str().unwrap_or_default());
-            let Some(index) = doc.wb().sheets.iter().position(|s| s.name == name) else { continue };
-            let shown = stem::core::CellRef::parse(cell).map(|c| {
-                let sheet = &doc.wb().sheets[index];
-                stem::local::value(&sheet.value(c)).map_or_else(|| stem::engine::display::cell_text(doc.wb(), sheet, c), str::to_string)
-            });
-            let shown = shown.unwrap_or_default().replace('\n', " ");
-            let text = gtk::Label::builder().label(shown).xalign(0.0).ellipsize(gtk::pango::EllipsizeMode::End).build();
-            let place = gtk::Label::builder().label(format!("{name}, {cell}")).xalign(0.0).ellipsize(gtk::pango::EllipsizeMode::End).build();
-            place.add_css_class("caption");
-            place.add_css_class("dim-label");
-            let row = gtk::Box::new(gtk::Orientation::Vertical, 2);
-            row.set_margin_top(6);
-            row.set_margin_bottom(6);
-            row.append(&text);
-            row.append(&place);
-            self.results.append(&row);
-            self.found.borrow_mut().push((index, cell.to_string()));
+        let (wb, sheet) = {
+            let doc = page.doc.borrow();
+            (doc.wb().clone(), doc.sheet_index())
+        };
+        let query = search::Query { text: query.text, match_case: query.match_case, whole: query.whole, sheet: (query.scope == 1).then_some(sheet), replacing: query.replacing };
+        let turn = self.asked.get() + 1;
+        self.asked.set(turn);
+        let weak = Rc::downgrade(self);
+        glib::spawn_future_local(async move {
+            let what = query.clone();
+            let names: Vec<String> = wb.sheets.iter().map(|s| s.name.clone()).collect();
+            let Ok(found) = gio::spawn_blocking(move || search::find(&wb, &what)).await else { return };
+            let Some(this) = weak.upgrade().filter(|this| this.asked.get() == turn) else { return };
+            let hit = |f: &Found| Hit { text: f.text.clone(), range: f.range.clone(), place: f.cell.a1(), group: names[f.sheet].clone(), ..Default::default() };
+            let hits = found.iter().map(hit).collect();
+            this.found.replace((query, found));
+            this.search.set(hits);
+        });
+    }
+
+    fn act(&self, act: Act) {
+        let Some(ui) = self.ui.upgrade() else { return };
+        let (query, found) = self.found.borrow().clone();
+        let (list, with) = match act {
+            Act::Close => return self.search_button.set_active(false),
+            Act::Go(index) => {
+                if let Some(f) = found.get(index) {
+                    review::go(&ui, f.sheet, Some(f.cell));
+                }
+                return;
+            }
+            Act::Replace(index, with) => (found.get(index).cloned().into_iter().collect(), with),
+            Act::ReplaceAll(with) => (found, with),
+        };
+        // La lista puede ser de antes de activar «Reemplazar»: no se cambia nada con ella.
+        if query.replacing {
+            ui.replace(&query, &list, &with);
         }
-        self.replace_all.set_sensitive(!list.is_empty());
-        self.stack.set_visible_child_name(if list.is_empty() { "empty" } else { "results" });
+        self.search.refresh();
     }
 
     pub fn update(self: &Rc<Self>, doc: &stem::document::Document) {
@@ -273,6 +236,7 @@ impl Sidebar {
         let drawn = (std::sync::Arc::as_ptr(doc.wb()) as usize, state.undo.len() + state.redo.len(), adw::StyleManager::default().is_dark());
         if self.drawn.replace(drawn) != drawn || self.shown.borrow().0 != entries {
             self.draw_soon();
+            self.search.refresh();
         }
         let before = self.shown.replace((entries.clone(), active));
         if before == (entries.clone(), active) && self.list.first_child().is_some() {
@@ -309,7 +273,7 @@ impl Sidebar {
             View::Review => {
                 drop(doc);
                 let Ok(mut doc) = page.doc.try_borrow_mut() else { return };
-                let differences = review::differences(&mut doc);
+                let differences = review::differences(&mut doc, &page.problems.borrow());
                 self.set_comparison(differences.as_ref());
                 let mut list = review::findings(&doc);
                 list.extend(differences.into_iter().flat_map(|d| d.list));
@@ -322,7 +286,12 @@ impl Sidebar {
     /// Al empezar a comparar se ven solo las diferencias.
     fn set_comparison(&self, with: Option<&review::Differences>) {
         let panel = &self.panel.review;
-        panel.set_comparison_note(with.filter(|d| d.by_position).map(|_| t!("Each cell is compared with the one in the same place. If you have inserted rows or columns, there will be more differences.")).as_deref());
+        panel.set_comparison_note(with.map(|d| d.note.as_str()).filter(|n| !n.is_empty()));
+        let all = with.is_some_and(|d| !d.list.is_empty());
+        if self.all.replace(all) != all {
+            let names = [("accept", t!("Restore All")), ("reject", t!("Keep All"))];
+            panel.set_all(&names.each_ref().map(|(key, name)| (*key, name.as_str()))[..if all { 2 } else { 0 }]);
+        }
         let name = with.map(|d| d.name.clone());
         if self.comparing.replace(name.clone()) != name {
             panel.set_kinds(review::kinds(name.is_some()));

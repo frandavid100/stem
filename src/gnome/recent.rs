@@ -77,23 +77,33 @@ fn settings() -> PathBuf {
     glib::user_config_dir().join("stem").join("settings.ini")
 }
 
-fn theme() -> usize {
+/// Una preferencia guardada, o un texto vacío.
+pub fn setting(key: &str) -> String {
     let file = glib::KeyFile::new();
     let _ = file.load_from_file(settings(), glib::KeyFileFlags::NONE);
-    file.string("window", "theme").ok().and_then(|t| THEMES.iter().position(|n| *n == t.as_str())).unwrap_or(0)
+    file.string("window", key).map(Into::into).unwrap_or_default()
+}
+
+fn theme() -> usize {
+    let name = setting("theme");
+    THEMES.iter().position(|n| *n == name).unwrap_or(0)
 }
 
 const THEMES: [&str; 3] = ["follow", "light", "dark"];
 
 fn set_theme(theme: usize) {
+    set("theme", THEMES[theme]);
+    apply_theme();
+}
+
+pub fn set(key: &str, value: &str) {
     let (path, file) = (settings(), glib::KeyFile::new());
     let _ = file.load_from_file(&path, glib::KeyFileFlags::KEEP_COMMENTS);
-    file.set_string("window", "theme", THEMES[theme]);
+    file.set_string("window", key, value);
     let _ = path.parent().map(std::fs::create_dir_all);
     if let Err(e) = file.save_to_file(&path) {
         eprintln!("stem: {e}");
     }
-    apply_theme();
 }
 
 pub fn apply_theme() {

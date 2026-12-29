@@ -59,6 +59,7 @@ pub fn run() -> glib::ExitCode {
             ("win.print", &["<Control>p"]),
             ("win.close-tab", &["<Control>w"]),
             ("win.find", &["<Control>f"]),
+            ("win.replace", &["<Control>h"]),
             ("win.sidebar", &["F9"]),
             ("win.zoom-in", &["<Control>plus", "<Control>equal", "<Control>KP_Add"]),
             ("win.zoom-out", &["<Control>minus", "<Control>KP_Subtract"]),
@@ -101,7 +102,7 @@ fn add_icons(theme: &gtk::IconTheme) {
     let Ok(exe) = std::env::current_exe() else { return };
     for dir in exe.ancestors().skip(1).take(4) {
         for icons in [dir.join("share/icons"), dir.join("data/icons")] {
-            if icons.join("hicolor/scalable/actions/stem-chart-symbolic.svg").exists() {
+            if icons.join("hicolor/scalable/actions/stem-borders-symbolic.svg").exists() {
                 theme.add_search_path(icons);
                 return;
             }

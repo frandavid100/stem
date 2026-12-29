@@ -7,7 +7,7 @@ use posy_ui::{
     review::{Act, Finding, Kind, Reply},
 };
 use serde_json::{Value as Json, json};
-use std::rc::Rc;
+use std::{collections::HashMap, rc::Rc};
 use stem::{
     core::{CellError, CellRef, Value},
     document::Document,
@@ -21,7 +21,6 @@ const LIMIT: usize = 200;
 const SHORT: usize = 120;
 /// El tipo que solo está mientras se compara.
 pub const DIFFERENCES: usize = 2;
-const CHART: &str = "stem-chart-symbolic";
 
 pub fn outline_kinds() -> [String; 3] {
     [t!("Tables"), t!("Charts"), t!("Names")]
@@ -37,7 +36,7 @@ pub fn outline(doc: &Document) -> Vec<Item> {
         sheet.tables.iter().for_each(|t| add(format!("cell:{}", t.range.start.a1()), t.name.clone(), icons::TABLE, 0));
         for chart in &sheet.charts {
             let title = chart.title.as_ref().map(|t| t.replace('\n', " ")).filter(|t| !t.trim().is_empty());
-            add(format!("chart:{}", chart.id), title.unwrap_or_else(|| t!("Chart")), CHART, 1);
+            add(format!("chart:{}", chart.id), title.unwrap_or_else(|| t!("Chart")), icons::CHART, 1);
         }
         let quoted = format!("'{}'!", sheet.name.replace('\'', "''"));
         let plain = format!("{}!", sheet.name);
@@ -78,7 +77,7 @@ pub fn follow(ui: &Rc<Ui>, id: &str) {
     }
 }
 
-fn go(ui: &Rc<Ui>, sheet: usize, cell: Option<CellRef>) {
+pub fn go(ui: &Rc<Ui>, sheet: usize, cell: Option<CellRef>) {
     let hidden = ui.page().is_some_and(|p| p.doc.borrow().wb().sheet(sheet).is_some_and(|s| s.visibility != stem::model::sheet::Visibility::Visible));
     if hidden {
         ui.run("sheet.unhide", json!({"sheet": sheet}));
@@ -98,7 +97,7 @@ pub fn kinds(comparing: bool) -> Vec<Kind> {
         Kind { name: t!("Errors"), icon: "dialog-warning-symbolic", none: (t!("No Cells with Errors"), String::new()) },
     ];
     if comparing {
-        kinds.push(Kind { name: t!("Differences"), icon: "view-dual-symbolic", none: (t!("No Differences"), t!("Formats, comments, charts and column sizes are not compared")) });
+        kinds.push(Kind { name: t!("Differences"), icon: "view-dual-symbolic", none: (t!("No Differences"), String::new()) });
     }
     kinds
 }
@@ -134,20 +133,51 @@ pub fn findings(doc: &Document) -> Vec<Finding> {
 
 pub struct Differences {
     pub name: String,
-    pub by_position: bool,
+    /// Cómo se ha comparado y qué falta en la lista.
+    pub note: String,
     pub list: Vec<Finding>,
 }
 
 /// En qué se distingue el libro de la versión con la que se compara, si se compara con alguna.
-pub fn differences(doc: &mut Document) -> Option<Differences> {
+/// `problems` dice por qué no se han podido recuperar algunas.
+pub fn differences(doc: &mut Document, problems: &HashMap<String, String>) -> Option<Differences> {
     doc.state().compare.as_ref()?;
     let found = doc.run("review.revisions", json!({})).ok()?;
     let changes = found["changes"].as_array()?;
-    let mut list: Vec<_> = changes.iter().take(LIMIT).map(|change| difference(doc, change)).collect();
+    let list: Vec<_> = changes
+        .iter()
+        .take(LIMIT)
+        .map(|change| {
+            let mut finding = difference(doc, change);
+            finding.problem = problems.get(&finding.id).cloned().unwrap_or_default();
+            finding
+        })
+        .collect();
+    let mut note = Vec::new();
     if changes.len() > LIMIT || found["truncated"] == true {
-        list.push(Finding { id: "more-differences".into(), kind: DIFFERENCES, title: t!("There Are More Differences"), text: t!("They will appear here as you review the others."), ..Default::default() });
+        note.push(t!("There are more differences: they will appear here as you review these."));
     }
-    Some(Differences { name: found["name"].as_str()?.to_string(), by_position: found["byPosition"] == true, list })
+    if found["byPosition"] == true {
+        note.push(t!("Each cell is compared with the one in the same place. If you have inserted rows or columns, there will be more differences."));
+    }
+    let left_out: Vec<String> = found["notCompared"].as_array().into_iter().flatten().filter_map(|part| left_out(part.as_str()?)).collect();
+    if !left_out.is_empty() {
+        note.push(t!("Not compared: {parts}.", parts = left_out.join(", ")));
+    }
+    Some(Differences { name: found["name"].as_str()?.to_string(), note: note.join("\n"), list })
+}
+
+/// Lo que el motor no compara, con su nombre.
+fn left_out(part: &str) -> Option<String> {
+    Some(match part {
+        "formats" => t!("formats"),
+        "comments" => t!("comments"),
+        "charts" => t!("charts"),
+        "pivotTables" => t!("pivot tables"),
+        "sizes" => t!("row and column sizes"),
+        "names" => t!("names"),
+        _ => return None,
+    })
 }
 
 /// Una diferencia, para volver a encontrarla aunque la lista haya cambiado.
@@ -212,10 +242,39 @@ fn act_on_difference(ui: &Rc<Ui>, id: &str, what: &str) {
         go(ui, change["sheet"].as_u64().unwrap_or_default() as usize, cell);
     }
     match what {
-        "accept" => drop(ui.run("review.accept", json!({"index": index}))),
+        // Si no se puede, la tarjeta dice por qué.
+        "accept" => match ui.try_run("review.accept", json!({"index": index})) {
+            Ok(_) => drop(page.problems.borrow_mut().remove(id)),
+            Err(e) => drop(page.problems.borrow_mut().insert(id.to_string(), e)),
+        },
         "reject" => drop(ui.run("review.reject", json!({"index": index}))),
         _ => return,
     }
+    ui.fill_sidebar();
+}
+
+/// Recupera todo lo que se pueda en un solo paso, y apunta por qué se queda lo demás.
+fn restore_all(ui: &Rc<Ui>) {
+    let Some(page) = ui.page().filter(|p| p.grid.commit(false)) else { return };
+    let mut problems = HashMap::new();
+    let result = (|| {
+        let mut doc = page.doc.borrow_mut();
+        let group = doc.session.group_begin("Accept").map_err(|e| e.to_string())?;
+        let done = doc.run("review.accept", json!({"all": true}));
+        let list = doc.run("review.revisions", json!({})).unwrap_or_default();
+        for (index, change) in list["changes"].as_array().into_iter().flatten().enumerate().take(LIMIT) {
+            // Sola tampoco se puede: así se sabe el motivo.
+            if let Err(e) = doc.run("review.accept", json!({"index": index})) {
+                problems.insert(difference_id(change), e);
+            } else {
+                break;
+            }
+        }
+        doc.session.group_end(group).map_err(|e| e.to_string())?;
+        done
+    })();
+    page.problems.replace(problems);
+    ui.finish(&page, result);
     ui.fill_sidebar();
 }
 
@@ -294,6 +353,11 @@ pub fn act(ui: &Rc<Ui>, act: Act) {
                 "delete" => drop(ui.run("review.deleteComment", json!({"cell": cell}))),
                 _ => drop(ui.run("review.resolveComment", json!({"cell": cell, "resolved": what == "resolve"}))),
             }
+        }
+        Act::All("accept") => restore_all(ui),
+        Act::All(_) => {
+            ui.run("review.reject", json!({"all": true}));
+            ui.fill_sidebar();
         }
         Act::Compare => super::files::compare(ui),
         Act::EndComparison => {

@@ -2,13 +2,14 @@
 use super::{bar::Bar, dialogs, files, grid::{Event, Grid}, recent, sidebar::Sidebar, start::{self, Backup}};
 use adw::prelude::*;
 use gtk::{gdk, gio, glib};
-use posy_ui::{History, Room, Zoom, icons};
+use posy_ui::{History, LossesButton, Room, Zoom, icons};
 use serde_json::{Value as Json, json};
 use std::{
     cell::{Cell, OnceCell, RefCell},
+    collections::HashMap,
     rc::{Rc, Weak},
 };
-use stem::{document::Document, model::ObjKind, t};
+use stem::{document::Document, model::ObjKind, search, t};
 
 pub struct Page {
     pub grid: Grid,
@@ -17,6 +18,8 @@ pub struct Page {
     pub backup: Backup,
     /// Ya se ha hecho algo en él, aunque después se haya deshecho.
     touched: Cell<bool>,
+    /// Por qué no se han podido recuperar algunas diferencias con otra versión.
+    pub problems: RefCell<HashMap<String, String>>,
 }
 
 impl Page {
@@ -38,6 +41,10 @@ pub struct Ui {
     split: adw::OverlaySplitView,
     title: adw::WindowTitle,
     modified: gtk::Image,
+    history: Rc<History>,
+    losses: LossesButton,
+    /// El libro y el estado con los que se miró si se pierde algo al guardar.
+    weighed: Cell<(usize, bool)>,
     name_box: gtk::Entry,
     formula: gtk::TextView,
     zoom: Zoom,
@@ -162,6 +169,8 @@ impl Ui {
         header.pack_end(&main_menu);
         let busy = gtk::Spinner::new();
         header.pack_end(&busy);
+        let losses = LossesButton::new("win.save-as");
+        header.pack_end(&losses.root);
 
         let name_box = gtk::Entry::builder().width_chars(8).max_width_chars(10).tooltip_text(t!("Go To")).valign(gtk::Align::Start).build();
         let formula = gtk::TextView::builder().wrap_mode(gtk::WrapMode::WordChar).accepts_tab(false).hexpand(true).build();
@@ -216,7 +225,9 @@ impl Ui {
             split,
             title,
             modified,
-
+            history: history.clone(),
+            losses,
+            weighed: Default::default(),
             name_box,
             formula,
             zoom,
@@ -225,6 +236,12 @@ impl Ui {
             bar: OnceCell::new(),
         });
         own.replace(Rc::downgrade(&ui));
+        let weak = own.borrow().clone();
+        history.set_repeat("win.repeat", move || own.borrow().upgrade().and_then(|ui| Some(ui.page()?.doc.borrow().repeatable())).unwrap_or_default(), move |count| {
+            if let Some(ui) = weak.upgrade() {
+                ui.repeat(count);
+            }
+        });
         if let Some(menu) = document_menu.popover() {
             let ui = Rc::downgrade(&ui);
             menu.connect_closed(move |_| {
@@ -364,7 +381,7 @@ impl Ui {
     }
 
     fn add_actions(self: &Rc<Self>) {
-        let plain: [(&str, fn(&Rc<Ui>)); 26] = [
+        let plain: [(&str, fn(&Rc<Ui>)); 28] = [
             ("new", |ui| ui.new_document()),
             ("recoverable", |ui| {
                 ui.new_document();
@@ -388,12 +405,9 @@ impl Ui {
             }),
             ("fullscreen", |ui| ui.window.set_fullscreened(!ui.window.is_fullscreen())),
             ("clear-recent", |_| recent::clear()),
-            ("find", |ui| {
-                ui.split.set_show_sidebar(true);
-                if let Some(sidebar) = ui.sidebar.get() {
-                    sidebar.search_button.set_active(true);
-                }
-            }),
+            ("find", |ui| ui.search(false)),
+            ("replace", |ui| ui.search(true)),
+            ("repeat", |ui| ui.repeat(1)),
             ("sidebar", |ui| ui.split.set_show_sidebar(!ui.split.shows_sidebar())),
             ("zoom-in", |ui| ui.zoom_by(10.0)),
             ("zoom-out", |ui| ui.zoom_by(-10.0)),
@@ -531,12 +545,44 @@ impl Ui {
 
     /// Ejecuta un comando en el libro visible; antes guarda lo que se esté escribiendo.
     pub fn run(&self, id: &str, params: Json) -> Option<Json> {
-        let page = self.page()?;
+        self.try_run(id, params).map_err(|e| self.toast(&e)).ok()
+    }
+
+    /// Lo mismo, para quien enseña el error en otro sitio.
+    pub fn try_run(&self, id: &str, params: Json) -> Result<Json, String> {
+        let Some(page) = self.page() else { return Err(String::new()) };
         if page.grid.is_editing() && id != "sheet.activate" && !page.grid.commit(false) {
-            return None;
+            return Err(t!("Finish editing the cell first"));
         }
         let result = page.doc.borrow_mut().run(id, params);
-        self.finish(&page, result)
+        self.refresh(&page);
+        result
+    }
+
+    fn search(&self, replace: bool) {
+        self.split.set_show_sidebar(true);
+        if let Some(sidebar) = self.sidebar.get() {
+            sidebar.start_search(replace);
+        }
+    }
+
+    fn repeat(&self, count: usize) {
+        if let Some(page) = self.page().filter(|p| p.grid.commit(false)) {
+            let result = page.doc.borrow_mut().repeat(count);
+            self.finish(&page, result.map(|()| Json::Null));
+        }
+    }
+
+    pub fn replace(&self, query: &search::Query, found: &[search::Found], with: &str) {
+        let Some(page) = self.page().filter(|p| p.grid.commit(false)) else { return };
+        let done = search::replace(&mut page.doc.borrow_mut(), query, found, with);
+        self.refresh(&page);
+        match done.reason {
+            Some(reason) if found.len() == 1 => self.toast(&reason),
+            Some(reason) => self.toast(&t!("{n} replacements. {left} cells were not changed: {reason}", n = done.changed, left = done.left, reason = reason)),
+            None if found.len() != 1 => self.toast(&t!("{n} replacements", n = done.changed)),
+            None => {}
+        }
     }
 
     /// Los pasos que se pueden deshacer o rehacer, el más reciente primero.
@@ -554,10 +600,14 @@ impl Ui {
         }
     }
 
-    fn finish(&self, page: &Page, result: Result<Json, String>) -> Option<Json> {
+    fn refresh(&self, page: &Page) {
         page.grid.refresh();
         self.update();
         self.back_to_sheet();
+    }
+
+    pub fn finish(&self, page: &Page, result: Result<Json, String>) -> Option<Json> {
+        self.refresh(page);
         match result {
             Ok(value) => Some(value),
             Err(e) => {
@@ -629,7 +679,7 @@ impl Ui {
             self,
             move |event| ui.event(event)
         ));
-        let page = Rc::new(Page { grid: grid.clone(), doc: doc.clone(), tab: tab.clone(), backup: Backup::new(copy), touched: Cell::new(touched) });
+        let page = Rc::new(Page { grid: grid.clone(), doc: doc.clone(), tab: tab.clone(), backup: Backup::new(copy), touched: Cell::new(touched), problems: RefCell::default() });
         self.pages.borrow_mut().push(page);
         grid.set_document(doc);
         self.tabs.set_selected_page(&tab);
@@ -721,6 +771,10 @@ impl Ui {
         let state = doc.state();
         self.enable("undo", !state.undo.is_empty() || page.grid.is_editing());
         self.enable("redo", !state.redo.is_empty());
+        let repeat = object.is_none() && !doc.repeatable().is_empty();
+        self.enable("repeat", repeat);
+        self.history.show_repeat(repeat && state.redo.is_empty());
+        self.weigh(&doc);
 
         let table = sheet.table_at(selection.active).filter(|_| object.is_none());
         self.enable("run-table", table.is_some());
@@ -753,6 +807,20 @@ impl Ui {
         self.check("freeze", Some(sheet.freeze.is_some()));
         self.check("gridlines", Some(sheet.show_gridlines));
         self.check("filter", object.is_none().then_some(sheet.autofilter.is_some()));
+    }
+
+    /// Avisa en la cabecera de las partes del archivo que faltarían al guardar encima.
+    fn weigh(&self, doc: &Document) {
+        let now = (std::sync::Arc::as_ptr(doc.wb()) as usize, doc.is_protected());
+        if self.weighed.replace(now) == now {
+            return;
+        }
+        let parts = doc.losses();
+        if doc.path.is_none() || (parts.is_empty() && !doc.is_protected()) {
+            self.losses.hide();
+        } else {
+            self.losses.show(&files::loss_reason(doc.is_protected(), &parts), &parts);
+        }
     }
 
     fn context_menu(self: &Rc<Self>, x: f64, y: f64) {
