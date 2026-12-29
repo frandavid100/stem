@@ -153,7 +153,6 @@ mod imp {
         pub adjustment_signals: RefCell<Vec<(gtk::Adjustment, glib::SignalHandlerId)>>,
         pub lines: RefCell<Option<Rc<Lines>>>,
         pub cf: RefCell<CfCache>,
-        pub thumbnail_cf: RefCell<CfCache>,
         pub layouts: RefCell<HashMap<paint::TextKey, pango::Layout>>,
         pub textures: RefCell<HashMap<usize, Option<gdk::Texture>>>,
         pub charts: RefCell<HashMap<objects::ChartKey, gsk::RenderNode>>,
@@ -193,7 +192,6 @@ mod imp {
                 adjustment_signals: Default::default(),
                 lines: Default::default(),
                 cf: RefCell::new(CfCache::new()),
-                thumbnail_cf: RefCell::new(CfCache::new()),
                 layouts: Default::default(),
                 textures: Default::default(),
                 charts: Default::default(),
@@ -483,6 +481,8 @@ impl Grid {
         let lines = Rc::new(Lines::new(wb, si, sheet));
         *cache = Some(lines.clone());
         self.imp().charts.borrow_mut().clear();
+        // Las escalas de color y las bandas de una tabla dependen de todas sus celdas.
+        self.imp().cf.take();
         lines
     }
 

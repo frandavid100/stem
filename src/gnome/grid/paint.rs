@@ -307,16 +307,16 @@ impl Grid {
         let p = self.palette();
         s.append_color(&p.paper, &rect(0.0, 0.0, width, height));
         let imp = self.imp();
-        // La hoja pequeña no enseña la selección y tiene su propia caché de formato condicional.
+        // La hoja pequeña no enseña la selección y calcula aparte su formato condicional.
         let object = imp.object.take();
-        let cf = imp.cf.replace(imp.thumbnail_cf.take());
+        let cf = imp.cf.take();
         for (area, rows, cols) in g.panes() {
             s.push_clip(&area);
             self.paint_pane(&Pane { s: &s, g: &g, p: &p, wb, si: index, sh, rows, cols });
             self.paint_objects(&s, &g, &p, wb, index, sh, &area);
             s.pop();
         }
-        imp.thumbnail_cf.replace(imp.cf.replace(cf));
+        imp.cf.replace(cf);
         imp.object.set(object);
         s.to_paintable(Some(&gtk::graphene::Size::new(width as f32, height as f32)))
     }
