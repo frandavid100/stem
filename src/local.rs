@@ -33,6 +33,18 @@ pub fn value(v: &Value) -> Option<&'static str> {
     }
 }
 
+/// Lo mismo, a partir de lo que enseña el motor.
+pub fn shown(text: &str) -> &str {
+    if !i18n::is_spanish() {
+        return text;
+    }
+    match text {
+        "TRUE" => "VERDADERO",
+        "FALSE" => "FALSO",
+        _ => CellError::ALL.iter().find(|e| e.as_str() == text).map_or(text, |e| error(*e)),
+    }
+}
+
 /// El valor que se ha tecleado en español, en la forma del motor.
 pub fn typed(text: &str) -> Option<&'static str> {
     let upper = text.trim().to_uppercase();

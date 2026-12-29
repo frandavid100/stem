@@ -1,7 +1,7 @@
 //! Un libro abierto: una sesión del motor, su archivo y lo que se perdería al guardarlo.
 use crate::{formula_text, i18n, local};
 use gridcraft_core::{CellRef, RangeRef, Region, region};
-use gridcraft_engine::{DocState, Selection, Session, Trust, display, formula::FormulaLocale, io};
+use gridcraft_engine::{DocState, Selection, Session, Trust, compare::Compare, display, formula::FormulaLocale, io};
 use gridcraft_engine::cmd::data::{FilterChoice, filter_choices};
 use gridcraft_model::{AutoFilter, Sheet, Workbook};
 use serde_json::{Value as Json, json};
@@ -85,21 +85,7 @@ impl Document {
 
     pub fn from_bytes(path: &Path, bytes: &[u8], password: Option<&str>) -> Result<Document, OpenError> {
         let name = path.to_string_lossy().into_owned();
-        let (mut wb, _) = io::open_bytes_with_password(&name, bytes, password).map_err(|e| {
-            let text = e.to_string();
-            if text.contains(io::PASSWORD_REQUIRED) {
-                OpenError::NeedsPassword
-            } else if text.contains(io::WRONG_PASSWORD) {
-                OpenError::WrongPassword
-            } else {
-                eprintln!("{text}");
-                OpenError::Other(if text.contains("limit of") || text.contains("larger than") {
-                    crate::t!("It is too large.")
-                } else {
-                    crate::t!("It is damaged or is not a spreadsheet.")
-                })
-            }
-        })?;
+        let mut wb = read(&name, bytes, password)?;
         let mut session = new_session();
         // La región se pone antes de calcular: cambiarla después recalcularía todo y convertiría
         // en #REF! los resultados que vienen de otros libros.
@@ -111,6 +97,20 @@ impl Document {
         state.calc = calc;
         session.add_document(state);
         Ok(Document { session, path: Some(path.to_path_buf()), origin: None, protected: password.is_some(), lost: Vec::new(), title })
+    }
+
+    /// Otra versión de un libro, para comparar. Se queda como está en su archivo, sin calcular.
+    pub fn read_version(path: &Path, password: Option<&str>) -> Result<Workbook, OpenError> {
+        let bytes = std::fs::read(path).map_err(|e| OpenError::Other(disk_error(&e)))?;
+        read(&path.to_string_lossy(), &bytes, password)
+    }
+
+    pub fn compare_with(&mut self, name: String, mut version: Workbook) {
+        // Las dos se enseñan con la misma región.
+        version.region = self.region();
+        if let Some(state) = self.session.active_mut() {
+            state.compare = Some(Compare::new(name, version));
+        }
     }
 
     pub fn state(&self) -> &DocState {
@@ -142,7 +142,7 @@ impl Document {
     }
 
     pub fn run(&mut self, id: &str, params: Json) -> Result<Json, String> {
-        self.session.execute(id, params).map_err(|e| i18n::tr(&e.to_string()))
+        self.session.execute(id, params).map_err(|e| explain(&e.to_string()))
     }
 
     pub fn select(&mut self, ranges: &[RangeRef], active: CellRef) {
@@ -279,6 +279,34 @@ impl Document {
             d.title = title;
         }
         Ok(())
+    }
+}
+
+fn read(name: &str, bytes: &[u8], password: Option<&str>) -> Result<Workbook, OpenError> {
+    let (wb, _) = io::open_bytes_with_password(name, bytes, password).map_err(|e| {
+        let text = e.to_string();
+        if text.contains(io::PASSWORD_REQUIRED) {
+            OpenError::NeedsPassword
+        } else if text.contains(io::WRONG_PASSWORD) {
+            OpenError::WrongPassword
+        } else {
+            eprintln!("{text}");
+            OpenError::Other(if text.contains("limit of") || text.contains("larger than") {
+                crate::t!("It is too large.")
+            } else {
+                crate::t!("It is damaged or is not a spreadsheet.")
+            })
+        }
+    })?;
+    Ok(wb)
+}
+
+/// Un error del motor en el idioma de la interfaz.
+fn explain(error: &str) -> String {
+    let table = error.strip_prefix("The sheet has a table named ").and_then(|e| e.strip_suffix(", and the open workbook uses that name."));
+    match table {
+        Some(name) => crate::t!("This sheet has a table named “{name}”, and there is already another one in the workbook.", name = name),
+        None => i18n::tr(error),
     }
 }
 

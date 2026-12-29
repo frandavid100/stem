@@ -94,3 +94,22 @@ fn correcting_a_text_keeps_the_format_of_its_parts() {
     back.enter(0, cell("A1"), "Hola, mundos", false, false).unwrap();
     assert!(parts(&back).is_empty());
 }
+
+#[test]
+fn another_version_is_compared_and_restored() {
+    let dir = std::env::temp_dir().join(format!("stem-compare-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("antes.xlsx");
+    let mut doc = Document::blank("a".into());
+    doc.enter(0, CellRef::parse("B4").unwrap(), "120", false, false).unwrap();
+    doc.save(&path).unwrap();
+    doc.enter(0, CellRef::parse("B4").unwrap(), "135", false, false).unwrap();
+    let version = Document::read_version(&path, None).unwrap();
+    doc.compare_with("antes.xlsx".into(), version);
+    let found = doc.run("review.revisions", serde_json::json!({})).unwrap();
+    assert_eq!(found["changes"][0]["range"], "B4");
+    let left = doc.run("review.accept", serde_json::json!({"index": 0})).unwrap();
+    assert_eq!(left["left"], 0);
+    assert_eq!(doc.edit_text(CellRef::parse("B4").unwrap()), "120");
+    std::fs::remove_dir_all(&dir).unwrap();
+}

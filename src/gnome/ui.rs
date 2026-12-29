@@ -598,6 +598,12 @@ impl Ui {
         (1..).map(|n| if n == 1 { t!("Untitled Workbook") } else { t!("Untitled Workbook {n}", n = n) }).find(|t| !used.contains(t)).unwrap_or_default()
     }
 
+    pub fn fill_sidebar(&self) {
+        if let Some(sidebar) = self.sidebar.get() {
+            sidebar.fill();
+        }
+    }
+
     pub fn show_sidebar(&self) {
         self.split.set_show_sidebar(true);
     }

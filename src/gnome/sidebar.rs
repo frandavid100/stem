@@ -41,6 +41,8 @@ pub struct Sidebar {
     drawn: Cell<(usize, usize, bool)>,
     waiting: RefCell<Option<glib::SourceId>>,
     starting: Cell<bool>,
+    /// El nombre de la versión con la que se compara.
+    comparing: RefCell<Option<String>>,
 }
 
 impl Sidebar {
@@ -80,7 +82,8 @@ impl Sidebar {
         panel.set_add(&add);
         let kinds = review::outline_kinds();
         panel.outline.set_kinds(&kinds.each_ref().map(String::as_str));
-        panel.review.set_kinds(review::kinds());
+        panel.review.set_kinds(review::kinds(false));
+        panel.review.set_can_compare(true);
 
         let this = Rc::new(Sidebar {
             panel,
@@ -99,6 +102,7 @@ impl Sidebar {
             drawn: Default::default(),
             waiting: Default::default(),
             starting: Default::default(),
+            comparing: Default::default(),
         });
         this.connect(&add);
         this
@@ -294,7 +298,7 @@ impl Sidebar {
     }
 
     /// Estructura y Revisión recorren todo el libro: solo se llenan cuando se ven.
-    fn fill(&self) {
+    pub fn fill(&self) {
         let Some(page) = self.ui.upgrade().and_then(|ui| ui.page()) else { return };
         let Ok(doc) = page.doc.try_borrow() else { return };
         match self.panel.view() {
@@ -302,8 +306,28 @@ impl Sidebar {
                 self.panel.outline.set(review::outline(&doc));
                 self.mark(&doc);
             }
-            View::Review => self.panel.review.set(review::findings(&doc)),
+            View::Review => {
+                drop(doc);
+                let Ok(mut doc) = page.doc.try_borrow_mut() else { return };
+                let differences = review::differences(&mut doc);
+                self.set_comparison(differences.as_ref());
+                let mut list = review::findings(&doc);
+                list.extend(differences.into_iter().flat_map(|d| d.list));
+                self.panel.review.set(list);
+            }
             _ => {}
+        }
+    }
+
+    /// Al empezar a comparar se ven solo las diferencias.
+    fn set_comparison(&self, with: Option<&review::Differences>) {
+        let panel = &self.panel.review;
+        panel.set_comparison_note(with.filter(|d| d.by_position).map(|_| t!("Each cell is compared with the one in the same place. If you have inserted rows or columns, there will be more differences.")).as_deref());
+        let name = with.map(|d| d.name.clone());
+        if self.comparing.replace(name.clone()) != name {
+            panel.set_kinds(review::kinds(name.is_some()));
+            panel.set_comparison(name.as_deref());
+            panel.set_filter(name.map(|_| review::DIFFERENCES));
         }
     }
 

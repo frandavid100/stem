@@ -24,11 +24,14 @@ fn filters(list: &[(String, &[&str])]) -> gio::ListStore {
     store
 }
 
+fn spreadsheets() -> [(String, &'static [&'static str]); 1] {
+    [(t!("Spreadsheets"), &["xlsx", "xlsm", "xltx", "xltm", "xls", "xlsb", "ods", "csv", "tsv"])]
+}
+
 pub fn choose(ui: &Rc<Ui>) {
     let ui = ui.clone();
     glib::spawn_future_local(async move {
-        let all = [(t!("Spreadsheets"), &["xlsx", "xlsm", "xltx", "xltm", "xls", "xlsb", "ods", "csv", "tsv"][..])];
-        let dialog = gtk::FileDialog::builder().title(t!("Open")).filters(&filters(&all)).build();
+        let dialog = gtk::FileDialog::builder().title(t!("Open")).filters(&filters(&spreadsheets())).build();
         if let Ok(files) = dialog.open_multiple_future(Some(&ui.window)).await {
             for file in (0..files.n_items()).filter_map(|i| files.item(i).and_downcast::<gio::File>()) {
                 open(&ui, file);
@@ -72,6 +75,43 @@ pub fn open(ui: &Rc<Ui>, file: gio::File) {
         }
         if ui.pages.borrow().is_empty() {
             ui.new_document();
+        }
+    });
+}
+
+/// Pide otra versión del libro, y la compara con lo que hay abierto.
+pub fn compare(ui: &Rc<Ui>) {
+    let Some(page) = ui.page() else { return };
+    let ui = ui.clone();
+    glib::spawn_future_local(async move {
+        let dialog = gtk::FileDialog::builder().title(t!("Compare with Another Version")).accept_label(t!("Compare")).filters(&filters(&spreadsheets())).build();
+        let folder = page.doc.borrow().path.as_deref().and_then(Path::parent).map(gio::File::for_path);
+        dialog.set_initial_folder(folder.as_ref());
+        let Ok(file) = dialog.open_future(Some(&ui.window)).await else { return };
+        let Some(path) = file.path() else {
+            return ui.toast(&t!("Only files on this computer can be opened"));
+        };
+        let mut password: Option<String> = None;
+        loop {
+            ui.busy.start();
+            let (from, with) = (path.clone(), password.clone());
+            let result = gio::spawn_blocking(move || Document::read_version(&from, with.as_deref())).await;
+            ui.busy.stop();
+            match result {
+                Ok(Ok(version)) => {
+                    page.doc.borrow_mut().compare_with(file_name(&path), version);
+                    ui.fill_sidebar();
+                }
+                Ok(Err(e @ (OpenError::NeedsPassword | OpenError::WrongPassword))) => {
+                    password = ask_password(&ui, &path, matches!(e, OpenError::WrongPassword)).await;
+                    if password.is_some() {
+                        continue;
+                    }
+                }
+                Ok(Err(OpenError::Other(e))) => dialogs::open_failed(&ui.window, &file_name(&path), &e).await,
+                Err(_) => dialogs::open_failed(&ui.window, &file_name(&path), &t!("Stem found something in it that it does not understand.")).await,
+            }
+            return;
         }
     });
 }

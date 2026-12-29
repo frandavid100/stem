@@ -10,7 +10,7 @@ msgid "About Stem"
 msgstr "Acerca de Stem"
 
 msgid "Accept"
-msgstr "Aceptar"
+msgstr "Recuperar de otra versión"
 
 msgid "Accounting"
 msgstr "Contabilidad"
@@ -1181,3 +1181,78 @@ msgstr "Interfaz"
 
 msgid "Show or Hide Side Panel"
 msgstr "Mostrar u ocultar el panel lateral"
+
+msgid "Added"
+msgstr "Añadido"
+
+msgid "Changed"
+msgstr "Cambiado"
+
+msgid "Removed"
+msgstr "Quitado"
+
+msgid "Remove"
+msgstr "Quitar"
+
+msgid "Restore"
+msgstr "Recuperar"
+
+msgid "Keep"
+msgstr "Conservar"
+
+msgid "Compare"
+msgstr "Comparar"
+
+msgid "Compare with Another Version"
+msgstr "Comparar con otra versión"
+
+msgid "Differences"
+msgstr "Diferencias"
+
+msgid "No Differences"
+msgstr "No hay diferencias"
+
+msgid "Each cell is compared with the one in the same place. If you have inserted rows or columns, there will be more differences."
+msgstr "Compara cada celda con la que está en su mismo sitio. Si has insertado filas o columnas, saldrán más diferencias."
+
+msgid "Formats, comments, charts and column sizes are not compared"
+msgstr "El formato, los comentarios, los gráficos y los tamaños no se comparan"
+
+msgid "It looks the same, but its value is different"
+msgstr "Se ve igual, pero su valor es distinto"
+
+msgid "It was empty and now it is {now}"
+msgstr "Estaba vacía y ahora es {now}"
+
+msgid "It was {before} and now it is empty"
+msgstr "Era {before} y ahora está vacía"
+
+msgid "It was {before} and now it is {now}"
+msgstr "Era {before} y ahora es {now}"
+
+msgid "The sheet was in the other version"
+msgstr "La hoja estaba en la otra versión"
+
+msgid "The sheet was not in the other version"
+msgstr "La hoja no estaba en la otra versión"
+
+msgid "There Are More Differences"
+msgstr "Hay más diferencias"
+
+msgid "They will appear here as you review the others."
+msgstr "Aparecerán aquí a medida que revises las demás."
+
+msgid "This sheet has a table named “{name}”, and there is already another one in the workbook."
+msgstr "Esta hoja tiene una tabla llamada «{name}», y en el libro ya hay otra con ese nombre."
+
+msgid "This formula reads another workbook, through a link the open workbook doesn't have."
+msgstr "Esta fórmula lee otro libro con el que el tuyo ya no está vinculado."
+
+msgid "No free object ids are left for the sheet's objects."
+msgstr "El libro no admite más objetos."
+
+msgid "OK"
+msgstr "Aceptar"
+
+msgid "“{text}”"
+msgstr "«{text}»"

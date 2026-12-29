@@ -145,7 +145,7 @@ pub fn filter(ui: &Rc<Ui>, cell: CellRef, at: gdk::Rectangle) {
 fn ask(ui: &Rc<Ui>, title: String, child: &impl IsA<gtk::Widget>, focus: &impl IsA<gtk::Widget>, done: impl FnOnce(&Rc<Ui>) + 'static) {
     let dialog = adw::AlertDialog::new(Some(&title), None);
     dialog.set_extra_child(Some(child));
-    dialog.add_responses(&[("cancel", &t!("Cancel")), ("save", &t!("Accept"))]);
+    dialog.add_responses(&[("cancel", &t!("Cancel")), ("save", &t!("OK"))]);
     dialog.set_response_appearance("save", adw::ResponseAppearance::Suggested);
     dialog.set_default_response(Some("save"));
     dialog.set_close_response("cancel");
