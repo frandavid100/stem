@@ -14,7 +14,7 @@ use stem::{
     core::Value,
     document::Document,
     engine::display,
-    model::{HAlign, ObjKind, ObjRef, Underline, VAlign},
+    model::{HAlign, ObjKind, ObjRef, PatternType, Underline, VAlign},
     t,
 };
 
@@ -368,7 +368,7 @@ impl Bar {
     /// Los colores del tema se guardan por su índice, para que cambien con él.
     fn palette(ui: &Rc<Ui>, none: String, id: &'static str) -> Palette {
         let weak = Rc::downgrade(ui);
-        Palette::new(&none, move |color| {
+        Palette::new(none.as_str(), move |color| {
             let color = match color {
                 Color::None => json!("auto"),
                 Color::Theme(index) => json!({"theme": index}),
@@ -515,6 +515,19 @@ impl Bar {
             gtk::gdk::RGBA::new(r, g, b, 1.0)
         });
         self.palettes.iter().for_each(|p| p.set_theme(&theme));
+        // El color de la celda, para marcarlo. Un tono claro u oscuro de un color del tema no está en la paleta.
+        let filled = style.fill.pattern == PatternType::Solid;
+        for (palette, color) in self.palettes.iter().zip([style.font.color, if filled { style.fill.fg } else { stem::model::Color::Auto }]) {
+            palette.set_current(match color {
+                stem::model::Color::Auto => Some(Color::None),
+                stem::model::Color::Theme(index, 0) if index < 10 => Some(Color::Theme(index as _)),
+                stem::model::Color::Theme(..) => None,
+                stem::model::Color::Rgb(_) => {
+                    let [r, g, b] = color.resolve(&wb.theme).unwrap_or([0; 3]).map(|v| v as f32 / 255.0);
+                    Some(Color::Fixed(gtk::gdk::RGBA::new(r, g, b, 1.0)))
+                }
+            });
+        }
         let h = match style.align.h {
             HAlign::Left => Some(0),
             HAlign::Center => Some(1),
