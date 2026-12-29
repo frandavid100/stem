@@ -99,6 +99,8 @@ Start-Sleep 5
 Save-Screen 'print'
 if (!(Get-ChildItem "$env:TEMP/stem-print" -Recurse -Filter '*.pdf')) { throw 'Print did not prepare the PDF' }
 if ($p.HasExited) { throw 'Stem closed by itself' }
+# El navegador que ha abierto el PDF taparía la prueba siguiente.
+if ($env:CI) { Get-Process msedge -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue }
 $p.CloseMainWindow() | Out-Null
 if (!$p.WaitForExit(20000)) { Save-Screen 'not-closed'; $p.Kill(); throw 'Stem did not close its window' }
 Get-Content "$logs/system.err.log"
