@@ -42,7 +42,7 @@ pub fn run(ui: &Rc<Ui>, list: &str) {
         }
         let start = Instant::now();
         let index = page.doc.borrow().sheet_index();
-        let result = page.doc.borrow_mut().enter(index, CellRef::new(0, 0), "=1+1", false);
+        let result = page.doc.borrow_mut().enter(index, CellRef::new(0, 0), "=1+1", false, false);
         if let Err(e) = result {
             println!("  NO ESCRIBE {e}");
         }

@@ -17,6 +17,8 @@ pub(super) struct Edit {
     pub cell: CellRef,
     pub mode: Mode,
     original: String,
+    /// Se corrige lo que había, en vez de escribir otra cosa encima.
+    kept: bool,
     point: Option<Point>,
 }
 
@@ -194,7 +196,7 @@ impl Grid {
         if !clear && original.chars().nth(MAX_PREVIEW).is_some() {
             self.replace_text(&original);
         }
-        imp.edit.replace(Some(Edit { sheet, cell, mode, original, point: None }));
+        imp.edit.replace(Some(Edit { sheet, cell, mode, original, kept: !clear, point: None }));
         if clear {
             self.replace_text("");
         }
@@ -298,11 +300,11 @@ impl Grid {
     /// Guarda lo escrito. `false` si la fórmula no se entiende: entonces se sigue escribiendo.
     pub fn commit(&self, fill: bool) -> bool {
         let imp = self.imp();
-        let Some((sheet, cell, same)) = imp.edit.borrow().as_ref().map(|e| (e.sheet, e.cell, e.original == self.text())) else { return true };
+        let Some((sheet, cell, same, kept)) = imp.edit.borrow().as_ref().map(|e| (e.sheet, e.cell, e.original == self.text(), e.kept)) else { return true };
         let Some(doc) = self.doc() else { return true };
         self.return_to(sheet);
         if !same || fill {
-            let result = doc.borrow_mut().enter(sheet, cell, &self.text(), fill);
+            let result = doc.borrow_mut().enter(sheet, cell, &self.text(), fill, kept);
             if let Err(e) = result {
                 self.refresh();
                 self.emit(Event::Error(e));

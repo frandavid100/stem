@@ -1,7 +1,7 @@
 # Stem
 
 Hojas de cálculo para GNOME, compatibles con Excel. Hermana de [Leaf](https://github.com/frandavid100/leaf).
-La interfaz es GTK 4 y libadwaita; el motor es [GridCraft](https://github.com/storytold/gridcraft), fijado a una revisión en `Cargo.toml`.
+La interfaz es GTK 4 y libadwaita; el motor es [GridCraft](https://github.com/storytold/gridcraft), en una [copia propia](https://github.com/frandavid100/gridcraft/tree/stem) con correcciones, fijada a una revisión en `Cargo.toml`.
 
 **Está en pruebas.** Stem avisa antes de guardar un libro del que perdería algo: texto con varios
 formatos en una celda, formas agrupadas, segmentaciones y algunas tablas dinámicas.

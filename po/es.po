@@ -309,9 +309,6 @@ msgstr "Verde"
 msgid "Grid Lines"
 msgstr "Líneas de cuadrícula"
 
-msgid "Grouped shapes"
-msgstr "Formas agrupadas"
-
 msgid "Header Row"
 msgstr "Fila de encabezado"
 
@@ -579,14 +576,8 @@ msgstr "Mostrar filas ocultas"
 msgid "Show or Hide Sheets"
 msgstr "Mostrar u ocultar las hojas"
 
-msgid "Slicers"
-msgstr "Segmentaciones de datos"
-
 msgid "Some Content Would Be Lost"
 msgstr "Se perdería parte del contenido"
-
-msgid "Some pivot tables"
-msgstr "Algunas tablas dinámicas"
 
 msgid "Sort"
 msgstr "Ordenar"
@@ -605,12 +596,6 @@ msgstr "Hojas de cálculo"
 
 msgid "Spreadsheets for GNOME, compatible with Excel"
 msgstr "Hojas de cálculo para GNOME, compatibles con Excel"
-
-msgid "Stem cannot save everything in this workbook"
-msgstr "Stem no puede guardar todo lo que hay en este libro"
-
-msgid "Stem cannot save these things yet. Save a copy to keep the original file as it is."
-msgstr "Stem todavía no sabe guardar estas cosas. Guarda una copia para conservar el archivo original como está."
 
 msgid "Stem found something in it that it does not understand."
 msgstr "Stem ha encontrado algo que no entiende."
@@ -642,9 +627,6 @@ msgstr "Texto separado por comas (.csv)"
 msgid "Text with Tabs (.tsv)"
 msgstr "Texto separado por tabuladores (.tsv)"
 
-msgid "Text with several formats in one cell"
-msgstr "Texto con varios formatos en una celda"
-
 msgid "The File Could Not Be Opened"
 msgstr "No se ha podido abrir el archivo"
 
@@ -653,9 +635,6 @@ msgstr "No se ha podido guardar el libro"
 
 msgid "The file name is not valid"
 msgstr "El nombre del archivo no es válido"
-
-msgid "The original file format"
-msgstr "El formato del archivo original"
 
 msgid "The password is not correct. Try again."
 msgstr "La contraseña no es correcta. Prueba otra vez."
@@ -980,3 +959,6 @@ msgstr "Cerrar libro"
 
 msgid "Quit"
 msgstr "Salir"
+
+msgid "These slicers filter a pivot table or a table that has changed or is gone. Save a copy to keep the original file as it is."
+msgstr "Estas segmentaciones filtran una tabla dinámica o una tabla que ha cambiado o ya no está. Guarda una copia para conservar el archivo original como está."

@@ -9,7 +9,6 @@ use std::{
 };
 use stem::{
     document::{Document, OpenError},
-    risks::Risk,
     t,
 };
 
@@ -56,12 +55,8 @@ pub fn open(ui: &Rc<Ui>, file: gio::File) {
             ui.busy.stop();
             match result {
                 Ok(Ok(doc)) => {
-                    let losses = !doc.risks.is_empty();
                     ui.add_page(doc);
                     super::recent::remember(&path);
-                    if losses {
-                        ui.toast(&t!("Stem cannot save everything in this workbook"));
-                    }
                 }
                 Ok(Err(e @ (OpenError::NeedsPassword | OpenError::WrongPassword))) => {
                     password = ask_password(&ui, &path, matches!(e, OpenError::WrongPassword)).await;
@@ -118,16 +113,13 @@ async fn save_page(ui: &Rc<Ui>, page: &Rc<Page>) -> bool {
     if !page.grid.commit(false) {
         return false;
     }
-    let (path, risks) = {
+    let (path, losses) = {
         let doc = page.doc.borrow();
-        (doc.path.clone(), doc.risks.clone())
+        (doc.path.clone().filter(|_| !doc.import_only()), doc.losses())
     };
     let Some(path) = path else { return save_copy(ui, page).await };
-    if risks.contains(&Risk::ImportOnly) {
-        return save_copy(ui, page).await;
-    }
-    if !risks.is_empty() {
-        match ask_losses(ui, &risks).await.as_str() {
+    if !losses.is_empty() {
+        match ask_losses(ui, &losses).await.as_str() {
             "copy" => return save_copy(ui, page).await,
             "overwrite" => {}
             _ => return false,
@@ -136,13 +128,13 @@ async fn save_page(ui: &Rc<Ui>, page: &Rc<Page>) -> bool {
     write(ui, page, &path)
 }
 
-async fn ask_losses(ui: &Ui, risks: &[Risk]) -> glib::GString {
+async fn ask_losses(ui: &Ui, losses: &[String]) -> glib::GString {
     let dialog = adw::AlertDialog::new(
         Some(&t!("Some Content Would Be Lost")),
-        Some(&t!("Stem cannot save these things yet. Save a copy to keep the original file as it is.")),
+        Some(&t!("These slicers filter a pivot table or a table that has changed or is gone. Save a copy to keep the original file as it is.")),
     );
     let list = gtk::ListBox::builder().selection_mode(gtk::SelectionMode::None).css_classes(["boxed-list"]).build();
-    risks.iter().for_each(|r| list.append(&adw::ActionRow::builder().title(r.describe()).build()));
+    losses.iter().for_each(|name| list.append(&adw::ActionRow::builder().title(name).use_markup(false).build()));
     dialog.set_extra_child(Some(&list));
     dialog.add_responses(&[("cancel", &t!("Cancel")), ("overwrite", &t!("Save Anyway")), ("copy", &t!("Save a Copy…"))]);
     dialog.set_response_appearance("overwrite", adw::ResponseAppearance::Destructive);
@@ -153,14 +145,14 @@ async fn ask_losses(ui: &Ui, risks: &[Risk]) -> glib::GString {
 }
 
 async fn save_copy(ui: &Rc<Ui>, page: &Rc<Page>) -> bool {
-    let (path, risks) = {
+    let (path, losses, import_only) = {
         let doc = page.doc.borrow();
-        (doc.path.clone().unwrap_or_else(|| PathBuf::from(doc.title())), doc.risks.clone())
+        (doc.path.clone().unwrap_or_else(|| PathBuf::from(doc.title())), !doc.losses().is_empty(), doc.import_only())
     };
     let keep = path.extension().and_then(|e| e.to_str()).filter(|e| ["xlsx", "xlsm", "csv", "tsv"].contains(&e.to_lowercase().as_str()));
     let stem = path.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
     // La copia que protege al original no propone su mismo nombre.
-    let stem = if risks.is_empty() || risks.contains(&Risk::ImportOnly) { stem } else { t!("{name} (copy)", name = stem) };
+    let stem = if !losses || import_only { stem } else { t!("{name} (copy)", name = stem) };
     let name = format!("{stem}.{}", keep.unwrap_or("xlsx"));
     let kinds = [(t!("Excel Workbook (.xlsx)"), &["xlsx", "xlsm"][..]), (t!("Text with Commas (.csv)"), &["csv"]), (t!("Text with Tabs (.tsv)"), &["tsv"])];
     let list = filters(&kinds);

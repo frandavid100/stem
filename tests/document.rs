@@ -1,4 +1,4 @@
-use stem::{core::CellRef, document::Document, risks::Risk};
+use stem::{core::CellRef, document::Document};
 
 fn cell(a1: &str) -> CellRef {
     CellRef::parse(a1).unwrap()
@@ -9,15 +9,15 @@ fn what_is_written_survives_saving_and_opening() {
     let path = std::env::temp_dir().join(format!("stem-prueba-{}.xlsx", std::process::id()));
     let mut doc = Document::blank("Prueba".into());
     assert!(!doc.is_dirty());
-    doc.enter(0, cell("A1"), "12", false).unwrap();
-    doc.enter(0, cell("A2"), "=A1*2", false).unwrap();
-    doc.enter(0, cell("A3"), "camión", false).unwrap();
+    doc.enter(0, cell("A1"), "12", false, false).unwrap();
+    doc.enter(0, cell("A2"), "=A1*2", false, false).unwrap();
+    doc.enter(0, cell("A3"), "camión", false, false).unwrap();
     assert!(doc.is_dirty());
     doc.save(&path).unwrap();
     assert!(!doc.is_dirty());
     let back = Document::open(&path, None).unwrap();
     std::fs::remove_file(&path).unwrap();
-    assert!(!back.is_dirty() && back.risks.is_empty());
+    assert!(!back.is_dirty() && back.losses().is_empty());
     assert_eq!(back.sheet().value(cell("A2")).as_f64(), Some(24.0));
     assert_eq!(back.edit_text(cell("A2")), "=A1*2");
     assert_eq!(back.edit_text(cell("A3")), "camión");
@@ -27,7 +27,7 @@ fn what_is_written_survives_saving_and_opening() {
 fn a_table_can_be_filtered_and_cleared() {
     let mut doc = Document::blank("Prueba".into());
     for (c, text) in [("A1", "Fruta"), ("B1", "Kilos"), ("A2", "Pera"), ("B2", "3"), ("A3", "Uva"), ("B3", "5")] {
-        doc.enter(0, cell(c), text, false).unwrap();
+        doc.enter(0, cell(c), text, false, false).unwrap();
     }
     doc.run("insert.table", serde_json::json!({"range": "A1:B3"})).unwrap();
     let choices = doc.filter_choices(cell("A1")).unwrap();
@@ -45,13 +45,13 @@ fn old_formats_ask_for_another_file() {
     let doc = Document::from_bytes("notas.ods".as_ref(), b"", None);
     assert!(doc.is_err());
     let doc = Document::from_bytes("notas.csv".as_ref(), b"a;b\n1;2\n", None).unwrap();
-    assert!(!doc.risks.contains(&Risk::ImportOnly));
+    assert!(!doc.import_only());
 }
 
 #[test]
 fn a_workbook_becomes_a_pdf() {
     let mut doc = Document::blank("Prueba".into());
-    doc.enter(0, cell("A1"), "Hola", false).unwrap();
+    doc.enter(0, cell("A1"), "Hola", false, false).unwrap();
     let path = std::env::temp_dir().join(format!("stem-prueba-{}.pdf", std::process::id()));
     doc.run("file.exportPdf", serde_json::json!({"path": path.to_string_lossy(), "sheets": "all"})).unwrap();
     let bytes = std::fs::read(&path).unwrap();
@@ -59,4 +59,38 @@ fn a_workbook_becomes_a_pdf() {
     assert!(bytes.starts_with(b"%PDF"));
     // Imprimir entrega el mismo PDF en base64.
     assert!(doc.run("file.print", serde_json::json!({"sheets": "active"})).unwrap()["base64"].is_string());
+}
+
+/// Un libro con «Hola mundo» en A1, con la segunda palabra en negrita y rojo.
+fn rich_book(path: &std::path::Path) {
+    let mut doc = Document::blank("Prueba".into());
+    doc.enter(0, cell("A1"), "Hola mundo", false, false).unwrap();
+    let wb = std::sync::Arc::make_mut(&mut doc.session.active_mut().unwrap().wb);
+    let red = stem::model::Font { bold: true, color: stem::model::Color::Rgb(0xFF0000), ..Default::default() };
+    let runs = [(5, None), (5, Some(red))].map(|(len, font)| stem::model::TextRun { len, font, source: None });
+    let sheet = wb.sheet_mut(0).unwrap();
+    let mut c = sheet.cell(cell("A1")).unwrap().clone();
+    c.rich = stem::model::RichText::new("Hola mundo".into(), runs.into()).map(std::sync::Arc::new);
+    sheet.set_cell(cell("A1"), c);
+    doc.save(path).unwrap();
+}
+
+fn parts(doc: &Document) -> Vec<(String, bool)> {
+    let Some(rich) = doc.sheet().cell(cell("A1")).and_then(|c| c.rich_text()) else { return Vec::new() };
+    rich.spans().into_iter().map(|(t, run)| (t.to_string(), run.font.as_ref().is_some_and(|f| f.bold))).collect()
+}
+
+#[test]
+fn correcting_a_text_keeps_the_format_of_its_parts() {
+    let path = std::env::temp_dir().join(format!("stem-formatos-{}.xlsx", std::process::id()));
+    rich_book(&path);
+    let mut doc = Document::open(&path, None).unwrap();
+    doc.enter(0, cell("A1"), "Hola, mundo", false, true).unwrap();
+    doc.save(&path).unwrap();
+    let mut back = Document::open(&path, None).unwrap();
+    std::fs::remove_file(&path).unwrap();
+    assert_eq!(parts(&back), [("Hola, ".to_string(), false), ("mundo".to_string(), true)]);
+    // Escribir encima lo sustituye entero.
+    back.enter(0, cell("A1"), "Hola, mundos", false, false).unwrap();
+    assert!(parts(&back).is_empty());
 }

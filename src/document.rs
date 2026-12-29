@@ -1,5 +1,5 @@
 //! Un libro abierto: una sesión del motor, su archivo y lo que se perdería al guardarlo.
-use crate::{formula_text, i18n, risks::{self, Risk}};
+use crate::{formula_text, i18n};
 use gridcraft_core::{CellRef, RangeRef, Region, region};
 use gridcraft_engine::{DocState, Selection, Session, Trust, display, formula::FormulaLocale, io};
 use gridcraft_engine::cmd::data::{FilterChoice, filter_choices};
@@ -13,7 +13,8 @@ use std::{
 pub struct Document {
     pub session: Session,
     pub path: Option<PathBuf>,
-    pub risks: Vec<Risk>,
+    /// Segmentaciones que ya faltan en el archivo guardado.
+    lost: Vec<String>,
     title: String,
 }
 
@@ -40,7 +41,7 @@ impl Document {
             d.undo.clear();
             d.saved = d.wb.clone();
         }
-        Document { session, path: None, risks: Vec::new(), title }
+        Document { session, path: None, lost: Vec::new(), title }
     }
 
     pub fn open(path: &Path, password: Option<&str>) -> Result<Document, OpenError> {
@@ -70,11 +71,7 @@ impl Document {
         let mut state = DocState::from_saved(wb, Some(name), title.clone(), Trust::FromFile);
         state.calc = calc;
         session.add_document(state);
-        let mut found = risks::find(bytes);
-        if !saves_as_opened(path) {
-            found.push(Risk::ImportOnly);
-        }
-        Ok(Document { session, path: Some(path.to_path_buf()), risks: found, title })
+        Ok(Document { session, path: Some(path.to_path_buf()), lost: Vec::new(), title })
     }
 
     pub fn state(&self) -> &DocState {
@@ -128,15 +125,27 @@ impl Document {
         formula_text::display(&text, Self::locale(), wb, self.sheet_index())
     }
 
-    /// Escribe en una celda, o en toda la selección si `fill`.
-    pub fn enter(&mut self, sheet: usize, cell: CellRef, text: &str, fill: bool) -> Result<(), String> {
+    /// El archivo es de un formato que solo se importa: hay que guardar en otro.
+    pub fn import_only(&self) -> bool {
+        self.path.as_deref().is_some_and(|p| !saves_as_opened(p))
+    }
+
+    /// Segmentaciones de datos y escalas de tiempo que no se guardarían, porque ha cambiado la
+    /// tabla dinámica que filtran. Es lo único que el motor no conserva.
+    pub fn losses(&self) -> Vec<String> {
+        gridcraft_xlsx::slicers_left_out(self.wb()).into_iter().filter(|name| !self.lost.contains(name)).collect()
+    }
+
+    /// Escribe en una celda, o en toda la selección si `fill`. Con `kept`, el texto es el que
+    /// había, corregido: sus partes conservan el formato.
+    pub fn enter(&mut self, sheet: usize, cell: CellRef, text: &str, fill: bool, kept: bool) -> Result<(), String> {
         let input = formula_text::canonical(text, Self::locale(), self.region(), self.wb(), sheet, cell)
             .map_err(|_| crate::t!("There is a problem with this formula"))?;
         if fill {
             self.run("range.fill", json!({"input": input}))?;
         } else {
             let name = self.wb().sheet(sheet).map(|s| s.name.clone()).unwrap_or_default();
-            self.run("cell.set", json!({"cell": cell.a1(), "sheet": name, "input": input}))?;
+            self.run("cell.set", json!({"cell": cell.a1(), "sheet": name, "input": input, "inPlace": kept}))?;
         }
         Ok(())
     }
@@ -191,13 +200,9 @@ impl Document {
         let wb = self.wb().clone();
         let bytes = io::save_file_bytes(&wb, name).map_err(|e| e.to_string())?;
         write(path, &bytes)?;
-        let other = self.path.as_deref() != Some(path);
         self.title = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
         self.path = Some(path.to_path_buf());
-        if other {
-            // El archivo nuevo ya no tiene lo que faltaba: no hay nada más que perder.
-            self.risks.clear();
-        }
+        self.lost = gridcraft_xlsx::slicers_left_out(&wb);
         let title = self.title.clone();
         if let Some(d) = self.session.active_mut() {
             d.saved = wb;

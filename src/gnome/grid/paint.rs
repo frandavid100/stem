@@ -4,7 +4,7 @@ use stem::{
     core::{Value, addr::col_to_letters},
     engine::{calc, cf, display},
     look::{self, Look, Rgb},
-    model::{BorderLine, BorderStyle, HAlign, Underline, VAlign},
+    model::{BorderLine, BorderStyle, Color, Font, HAlign, RichText, Underline, VAlign, VertAlign},
 };
 
 /// Todo lo que distingue un texto ya compuesto de otro.
@@ -20,12 +20,28 @@ pub(super) struct TextKey {
     /// Ancho en unidades de Pango, o -1 en una sola línea.
     wrap: i32,
     align: u8,
+    /// Los tramos con formato propio. Si hay alguno, cubren todo el texto.
+    spans: Vec<Span>,
+}
+
+/// Un trozo de texto dentro de una celda, hasta el byte `end`.
+#[derive(Clone, PartialEq, Eq, Hash)]
+struct Span {
+    end: u32,
+    font: String,
+    size: i32,
+    bold: bool,
+    italic: bool,
+    underline: u8,
+    strike: bool,
+    vert: VertAlign,
+    color: Option<Rgb>,
 }
 
 impl TextKey {
     /// Texto que no es de una celda: gráficos, formas y avisos.
     pub fn plain(text: String, size: i32, bold: bool) -> TextKey {
-        TextKey { text, font: "Adwaita Sans, Cantarell, sans-serif".into(), size, bold, italic: false, underline: 0, strike: false, wrap: -1, align: 0 }
+        TextKey { text, font: "Adwaita Sans, Cantarell, sans-serif".into(), size, bold, italic: false, underline: 0, strike: false, wrap: -1, align: 0, spans: Vec::new() }
     }
     pub fn family(&mut self, font: &str, italic: bool) {
         self.font = font.into();
@@ -55,6 +71,45 @@ impl Palette {
     pub fn color(&self, c: Rgb) -> gdk::RGBA {
         rgba(if self.dark { look::darken(c) } else { c }, 1.0)
     }
+}
+
+fn underline(line: Underline) -> u8 {
+    match line {
+        Underline::None => 0,
+        Underline::Double | Underline::DoubleAccounting => 2,
+        _ => 1,
+    }
+}
+
+fn span_attributes(spans: &[Span]) -> pango::AttrList {
+    let attrs = pango::AttrList::new();
+    let mut start = 0;
+    for s in spans {
+        let add = |mut a: pango::Attribute| {
+            a.set_start_index(start);
+            a.set_end_index(s.end);
+            attrs.insert(a);
+        };
+        // Los índices van con un tamaño y una altura parecidos a los de Excel.
+        let (size, rise) = match s.vert {
+            VertAlign::Baseline => (s.size, 0),
+            VertAlign::Superscript => (s.size * 2 / 3, s.size / 3),
+            VertAlign::Subscript => (s.size * 2 / 3, -s.size / 7),
+        };
+        add(pango::AttrString::new_family(&s.font).into());
+        add(pango::AttrSize::new_size_absolute(size).into());
+        add(pango::AttrInt::new_rise(rise).into());
+        add(pango::AttrInt::new_weight(if s.bold { pango::Weight::Bold } else { pango::Weight::Normal }).into());
+        add(pango::AttrInt::new_style(if s.italic { pango::Style::Italic } else { pango::Style::Normal }).into());
+        add(pango::AttrInt::new_underline([pango::Underline::None, pango::Underline::Single, pango::Underline::Double][s.underline as usize]).into());
+        add(pango::AttrInt::new_strikethrough(s.strike).into());
+        if let Some(c) = s.color {
+            let [r, g, b] = c.map(|v| v as u16 * 257);
+            add(pango::AttrColor::new_foreground(r, g, b).into());
+        }
+        start = s.end;
+    }
+    attrs
 }
 
 /// Celdas a cada lado que pueden asomar su texto en la zona visible.
@@ -133,7 +188,9 @@ impl Grid {
             font.set_style(pango::Style::Italic);
         }
         layout.set_font_description(Some(&font));
-        if key.underline > 0 || key.strike {
+        if !key.spans.is_empty() {
+            layout.set_attributes(Some(&span_attributes(&key.spans)));
+        } else if key.underline > 0 || key.strike {
             let attrs = pango::AttrList::new();
             if key.underline > 0 {
                 attrs.insert(pango::AttrInt::new_underline(if key.underline == 2 { pango::Underline::Double } else { pango::Underline::Single }));
@@ -163,15 +220,37 @@ impl Grid {
             size: (st.font.size as f64 * 96.0 / 72.0 * z * pango::SCALE as f64) as i32,
             bold: st.font.bold,
             italic: st.font.italic,
-            underline: match st.font.underline {
-                Underline::None => 0,
-                Underline::Double | Underline::DoubleAccounting => 2,
-                _ => 1,
-            },
+            underline: underline(st.font.underline),
             strike: st.font.strike,
             wrap: -1,
             align: 0,
+            spans: Vec::new(),
         }
+    }
+
+    /// Los tramos de un texto con varios formatos. `write` dice cómo queda cada trozo en pantalla.
+    fn spans(rich: &RichText, look: &Look, wb: &Workbook, p: &Palette, z: f64, write: impl Fn(&str) -> String) -> Vec<Span> {
+        let own = &look.style.font;
+        // Un formato condicional se impone al de cada tramo, como en Excel.
+        let over = look.cf.as_ref().and_then(|l| l.style.as_ref()).map(|s| &s.font);
+        let mut end = 0;
+        let span = |(text, run): (&str, &stem::model::TextRun)| {
+            let f: &Font = run.font.as_ref().unwrap_or(own);
+            end += write(text).len() as u32;
+            let color = if over.is_some_and(|o| o.color != Color::Auto) { None } else { f.color.resolve(&wb.theme) };
+            Span {
+                end,
+                font: f.name.clone(),
+                size: (f.size as f64 * 96.0 / 72.0 * z * pango::SCALE as f64) as i32,
+                bold: f.bold || over.is_some_and(|o| o.bold),
+                italic: f.italic || over.is_some_and(|o| o.italic),
+                underline: underline(f.underline).max(over.map_or(0, |o| underline(o.underline))),
+                strike: f.strike || over.is_some_and(|o| o.strike),
+                vert: f.vert,
+                color: color.map(|c| if p.dark { look::darken(c) } else { c }),
+            }
+        };
+        rich.spans().into_iter().map(span).collect()
     }
 
     fn heading(&self, text: String, bold: bool) -> pango::Layout {
@@ -374,6 +453,8 @@ impl Grid {
         if shown.text.is_empty() {
             return;
         }
+        let rich = sh.cell(c.cell).and_then(|x| x.rich_text()).filter(|r| r.text.starts_with(&shown.text));
+        let spans = |write: &dyn Fn(&str) -> String| rich.map_or_else(Vec::new, |r| Self::spans(r, &c.look, pane.wb, pane.p, z, write));
         let color = shown.color.or(c.look.color).map_or(pane.p.ink, |c| pane.p.color(c));
         let align = look::halign(st, &v, shown.numeric);
         let indent = st.align.indent as f64 * 9.0 * z;
@@ -385,6 +466,7 @@ impl Grid {
         let turn = st.align.rotation;
         if turn == 0 && (st.align.wrap || st.align.h == HAlign::Justify) && display::cell_can_wrap(pane.wb, sh, c.cell, &v) {
             let mut key = Self::text_key(shown.text, st, z);
+            key.spans = spans(&str::to_string);
             key.wrap = ((room - indent).max(4.0) * pango::SCALE as f64) as i32;
             key.align = match align {
                 HAlign::Center | HAlign::CenterAcross => 1,
@@ -399,16 +481,20 @@ impl Grid {
             self.draw_text(s, &layout, x, y, &color, &c.area);
             return;
         }
-        let line: String = if turn == 255 {
-            shown.text.chars().map(|c| c.to_string()).collect::<Vec<_>>().join("\n")
-        } else {
-            shown.text.replace(['\n', '\r'], "")
-        };
+        // En vertical, cada letra va en su línea.
+        let write = |text: &str| if turn == 255 { text.chars().flat_map(|c| [c, '\n']).collect() } else { text.replace(['\n', '\r'], "") };
+        let mut line = write(&shown.text);
+        if turn == 255 {
+            line.pop();
+        }
         let mut key = Self::text_key(line.clone(), st, z);
+        key.spans = spans(&write);
         let mut layout = self.layout(key.clone());
         let mut width = layout.pixel_size().0 as f64;
         if turn == 0 && st.align.shrink && width > room {
-            key.size = (key.size as f64 * room.max(1.0) / width * 0.97).max(pango::SCALE as f64) as i32;
+            let less = |size: i32| (size as f64 * room.max(1.0) / width * 0.97).max(pango::SCALE as f64) as i32;
+            key.size = less(key.size);
+            key.spans.iter_mut().for_each(|s| s.size = less(s.size));
             layout = self.layout(key.clone());
             width = layout.pixel_size().0 as f64;
         } else if turn == 0 && (shown.numeric || matches!(v, Value::Number(_))) && width > room + 1.5 && st.align.h != HAlign::Fill {
