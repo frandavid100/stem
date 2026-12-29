@@ -43,6 +43,39 @@ def brew(name):
     return Path(output('brew', '--prefix', name).strip())
 
 
+def linked(part):
+    """Las bibliotecas que pide un archivo, sin contar su propio nombre."""
+    own = output('otool', '-D', part).splitlines()[1:]
+    return [line.split(' (')[0].strip() for line in output('otool', '-L', part).splitlines()[1:] if line.split(' (')[0].strip() not in own]
+
+
+def gather(parts, folder, homebrew):
+    """Copia a `folder` las bibliotecas de Homebrew que hacen falta y las busca siempre allí."""
+    queue, origin = list(parts), {}
+    while queue:
+        part = queue.pop()
+        changes = []
+        for name in linked(part):
+            if name.startswith(('/usr/lib/', '/System/')):
+                continue
+            base = Path(name).name
+            # `@rpath` y `@loader_path` cuelgan de la carpeta de quien la pide, o de la general.
+            places = [Path(name)] if name.startswith('/') else [origin.get(part, homebrew / 'lib/x').parent / base, homebrew / 'lib' / base]
+            source = next((p.resolve() for p in places if p.exists()), None)
+            if not source:
+                raise SystemExit(f'{part.name} needs {name}, and it is nowhere')
+            to = folder / base
+            if not to.exists():
+                shutil.copy(source, to)
+                to.chmod(0o755)
+                origin[to] = source
+                queue.append(to)
+            changes += ['-change', name, f'@executable_path/../Frameworks/{base}']
+        own = ['-id', f'@executable_path/../Frameworks/{part.name}'] if part.parent == folder else []
+        if changes or own:
+            subprocess.run(['install_name_tool', *changes, *own, str(part)], check=True, stderr=subprocess.DEVNULL)
+
+
 def main():
     version = tomllib.loads((ROOT / 'Cargo.toml').read_text())['package']['version']
     sequence = int((ROOT / 'packaging/macos/sequence.txt').read_text())
@@ -118,16 +151,12 @@ def main():
     listed = output('gdk-pixbuf-query-loaders', *plugins)
     (LIB / 'gdk-pixbuf/loaders.cache.in').write_text(listed.replace(str(loaders), '@LOADERS@'))
 
-    extras = [part for plugin in plugins for part in ('-x', plugin)]
-    run('dylibbundler', '-od', '-b', '-x', binary, *extras, '-d', CONTENTS / 'Frameworks',
-        '-p', '@executable_path/../Frameworks/', stdin=subprocess.DEVNULL)
-    libraries = sorted((CONTENTS / 'Frameworks').glob('*.dylib'))
+    gather([binary, *plugins], CONTENTS / 'Frameworks', homebrew)
+    libraries = sorted((CONTENTS / 'Frameworks').iterdir())
     for part in [binary, *plugins, *libraries]:
-        linked = output('otool', '-L', part).split('\n', 1)[1]
-        # El propio nombre de un complemento no cuenta.
-        bad = [line for line in linked.splitlines() if str(homebrew) in line and Path(line.split()[0]).name != part.name]
+        bad = [name for name in linked(part) if not name.startswith(('@executable_path/', '/usr/lib/', '/System/'))]
         if bad:
-            raise SystemExit(f'{part.name} still needs Homebrew: {bad}')
+            raise SystemExit(f'{part.name} still needs {bad}')
 
     notices = SHARE / 'licenses'
     licenses.collect('aarch64-apple-darwin', notices)

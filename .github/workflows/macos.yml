@@ -25,7 +25,7 @@ jobs:
       - uses: actions/checkout@v4
       - name: GTK and packaging tools
         run: |
-          brew install pkgconf gettext gtk4 libadwaita adwaita-icon-theme hicolor-icon-theme shared-mime-info librsvg gdk-pixbuf dylibbundler
+          brew install pkgconf gettext gtk4 libadwaita adwaita-icon-theme hicolor-icon-theme shared-mime-info librsvg gdk-pixbuf
           echo "LIBRARY_PATH=$(brew --prefix gettext)/lib" >> "$GITHUB_ENV"
           rustup toolchain install stable --profile minimal
           rustup default stable
@@ -38,6 +38,7 @@ jobs:
       - name: Test
         run: cargo test --release --locked --no-fail-fast
       - name: Stem.app, DMG and ZIP
+        timeout-minutes: 10
         run: python3 tools/package_macos.py
       - uses: actions/upload-artifact@v4
         with:
