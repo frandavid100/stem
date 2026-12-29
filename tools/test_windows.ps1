@@ -15,8 +15,6 @@ if ($Installer) {
     Expand-Archive "$output/Stem-$version-x86_64-portable.zip" $stage
     $stage = Join-Path $stage "Stem-$version-x86_64"
 }
-# En la pantalla de las máquinas de GitHub, de 1024 × 768, no cabe ni la ventana normal.
-try { Set-DisplayResolution -Width 1600 -Height 1000 -Force -ErrorAction Stop } catch { Write-Output "display: $_" }
 $env:PATH = "$env:SystemRoot\system32;$env:SystemRoot"
 $exe = Join-Path $stage 'bin/stem.exe'
 
