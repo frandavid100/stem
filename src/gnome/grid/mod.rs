@@ -61,6 +61,20 @@ impl Lines {
             rows: LineIndex::new(&sheet.rows, sheet.default_row_height, MAX_ROWS),
         }
     }
+
+    /// La hoja con otro tamaño en una columna o en una fila, mientras se arrastra su borde.
+    fn resized(wb: &Arc<Workbook>, si: usize, sheet: &Sheet, cols: bool, line: u32, size: f32) -> Lines {
+        let mut lines = Lines::new(wb, si, sheet);
+        let mut custom = if cols { sheet.cols.clone() } else { sheet.rows.clone() };
+        let info = custom.entry(line).or_default();
+        (info.size, info.hidden) = (Some(size), false);
+        if cols {
+            lines.cols = LineIndex::new(&custom, sheet.default_col_width, MAX_COLS);
+        } else {
+            lines.rows = LineIndex::new(&custom, sheet.default_row_height, MAX_ROWS);
+        }
+        lines
+    }
 }
 
 /// Dónde cae cada cosa en el widget en este momento.
@@ -511,7 +525,7 @@ impl Grid {
 
     pub(super) fn geometry_of(&self, d: &Document) -> Geometry {
         let sheet = d.sheet();
-        let lines = self.lines(d.wb(), d.sheet_index(), sheet);
+        let lines = self.resized_lines().unwrap_or_else(|| self.lines(d.wb(), d.sheet_index(), sheet));
         let z = (sheet.zoom.max(10) as f64) / 100.0;
         let scroll = (self.hadj().map_or(0.0, |a| a.value().round()), self.vadj().map_or(0.0, |a| a.value().round()));
         let frozen = sheet.freeze.unwrap_or_default();

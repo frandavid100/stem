@@ -16,8 +16,8 @@ pub(super) enum Drag {
     Cells,
     Cols(u32),
     Rows(u32),
-    ResizeCol { col: u32, grab: f64, at: f64 },
-    ResizeRow { row: u32, grab: f64, at: f64 },
+    /// Cambia el tamaño de una columna o de una fila. `lines` es la hoja como quedaría al soltar.
+    Resize { cols: bool, line: u32, grab: f64, before: f64, now: f64, lines: Option<Rc<Lines>> },
     Fill { source: RangeRef, target: RangeRef },
     /// Lleva las celdas a otro sitio, cogidas por el borde. `press` es la celda bajo el puntero.
     Move { source: RangeRef, press: CellRef, target: RangeRef },
@@ -55,10 +55,9 @@ enum Spot {
 }
 
 impl Grid {
-    pub(super) fn resize_guide(&self) -> Option<(f64, f64)> {
-        match *self.imp().drag.borrow() {
-            Drag::ResizeCol { at, .. } => Some((at, 0.0)),
-            Drag::ResizeRow { at, .. } => Some((0.0, at)),
+    pub(super) fn resized_lines(&self) -> Option<Rc<Lines>> {
+        match &*self.imp().drag.try_borrow().ok()? {
+            Drag::Resize { lines, .. } => lines.clone(),
             _ => None,
         }
     }
@@ -349,8 +348,13 @@ impl Grid {
                 self.autofit(false, row);
                 Drag::None
             }
-            Spot::ColEdge(col) => Drag::ResizeCol { col, grab: x, at: x },
-            Spot::RowEdge(row) => Drag::ResizeRow { row, grab: y, at: y },
+            Spot::ColEdge(line) | Spot::RowEdge(line) => {
+                let cols = matches!(spot, Spot::ColEdge(_));
+                let Some(g) = self.geometry() else { return };
+                let index = if cols { &g.lines.cols } else { &g.lines.rows };
+                let before = index.start(line + 1) - index.start(line);
+                Drag::Resize { cols, line, grab: if cols { x } else { y }, before, now: before, lines: None }
+            }
             Spot::Col(col) => {
                 let from = if shift { self.read(|d| d.selection().anchor.col).unwrap_or(col) } else { col };
                 self.select_lines(full_cols(from, col), CellRef::new(0, from), ctrl);
@@ -479,13 +483,14 @@ impl Grid {
                 drop(drag);
                 self.point_along(from, cell);
             }
-            Drag::ResizeCol { at, .. } => {
-                *at = x;
+            Drag::Resize { cols, line, grab, before, now, lines } => {
                 scrolls = false;
-            }
-            Drag::ResizeRow { at, .. } => {
-                *at = y;
-                scrolls = false;
+                let size = (*before + (if *cols { x } else { y } - *grab) / g.z).max(0.0).round();
+                // Un temblor al pulsar no cambia nada.
+                if size != *now && (lines.is_some() || (size - *before).abs() * g.z > 1.0) {
+                    *now = size;
+                    *lines = self.read(|d| Rc::new(Lines::resized(d.wb(), d.sheet_index(), d.sheet(), *cols, *line, size as f32)));
+                }
             }
             Drag::Fill { source, target } => {
                 *target = stretch(*source, cell);
@@ -591,13 +596,11 @@ impl Grid {
     fn drop_drag(&self) {
         let Some(g) = self.geometry() else { return };
         match self.imp().drag.take() {
-            Drag::ResizeCol { col, grab, at } if (at - grab).abs() > 1.0 => {
-                let width = ((g.x_end(col) - g.x(col) + at - grab) / g.z).max(0.0).round();
-                self.run("home.columnWidth", json!({"cols": self.selected_lines(true, col), "width": width}));
+            Drag::Resize { cols: true, line, before, now, .. } if now != before => {
+                self.run("home.columnWidth", json!({"cols": self.selected_lines(true, line), "width": now}));
             }
-            Drag::ResizeRow { row, grab, at } if (at - grab).abs() > 1.0 => {
-                let height = ((g.y_end(row) - g.y(row) + at - grab) / g.z).max(0.0).round();
-                self.run("home.rowHeight", json!({"rows": self.selected_lines(false, row), "height": height}));
+            Drag::Resize { cols: false, line, before, now, .. } if now != before => {
+                self.run("home.rowHeight", json!({"rows": self.selected_lines(false, line), "height": now}));
             }
             Drag::Fill { source, target } if source != target => {
                 self.fill(source, target);

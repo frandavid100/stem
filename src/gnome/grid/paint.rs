@@ -291,10 +291,6 @@ impl Grid {
         if sh.show_headings {
             self.paint_headings(s, &g, &p, &doc);
         }
-        if let Some((x, y)) = self.resize_guide() {
-            let line = if x > 0.0 { rect(x, 0.0, 1.0, h) } else { rect(0.0, y, w, 1.0) };
-            s.append_color(&p.accent, &line);
-        }
     }
 
     /// La esquina superior izquierda de una hoja, en pequeño, para el panel lateral.
@@ -781,6 +777,9 @@ impl Grid {
         let tint = gdk::RGBA::new(p.accent.red(), p.accent.green(), p.accent.blue(), 0.18);
         let strong = gdk::RGBA::new(p.accent.red(), p.accent.green(), p.accent.blue(), 0.38);
         let show = self.imp().object.get().is_none();
+        // Donde hay columnas o filas ocultas, la línea que separa las letras o los números es doble.
+        let hidden = |index: &LineIndex, line: u32| index.start(line + 1) <= index.start(line);
+        let mark = gdk::RGBA::new(p.ink.red(), p.ink.green(), p.ink.blue(), 0.6);
         for (area, rows, cols) in g.panes() {
             let (ax, ay) = (area.x() as f64, area.y() as f64);
             s.push_clip(&rect(ax, 0.0, area.width() as f64, g.head.1));
@@ -791,7 +790,14 @@ impl Grid {
                 if on {
                     s.append_color(if whole { &strong } else { &tint }, &rect(x0, 0.0, x1 - x0, g.head.1));
                 }
-                s.append_color(&p.head_line, &rect(x1 - 1.0, 5.0, 1.0, g.head.1 - 10.0));
+                if col + 1 < MAX_COLS && hidden(&g.lines.cols, col + 1) {
+                    s.append_color(&mark, &rect(x1 - 3.0, 3.0, 1.5, g.head.1 - 6.0));
+                } else {
+                    s.append_color(&p.head_line, &rect(x1 - 1.0, 5.0, 1.0, g.head.1 - 10.0));
+                }
+                if col > 0 && hidden(&g.lines.cols, col - 1) {
+                    s.append_color(&mark, &rect(x0 + 1.0, 3.0, 1.5, g.head.1 - 6.0));
+                }
                 let layout = self.heading(col_to_letters(col), on);
                 let (tw, th) = layout.pixel_size();
                 let color = if on { p.ink } else { p.head_text };
@@ -808,7 +814,14 @@ impl Grid {
                 if on {
                     s.append_color(if whole { &strong } else { &tint }, &rect(0.0, y0, g.head.0, y1 - y0));
                 }
-                s.append_color(&p.head_line, &rect(8.0, y1 - 1.0, g.head.0 - 16.0, 1.0));
+                if row + 1 < MAX_ROWS && hidden(&g.lines.rows, row + 1) {
+                    s.append_color(&mark, &rect(5.0, y1 - 3.0, g.head.0 - 10.0, 1.5));
+                } else {
+                    s.append_color(&p.head_line, &rect(8.0, y1 - 1.0, g.head.0 - 16.0, 1.0));
+                }
+                if row > 0 && hidden(&g.lines.rows, row - 1) {
+                    s.append_color(&mark, &rect(5.0, y0 + 1.0, g.head.0 - 10.0, 1.5));
+                }
                 let layout = self.heading((row + 1).to_string(), on);
                 let (tw, th) = layout.pixel_size();
                 let color = if on { p.ink } else { p.head_text };
