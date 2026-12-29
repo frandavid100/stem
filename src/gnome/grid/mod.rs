@@ -36,6 +36,14 @@ pub enum Event {
     Overwrite(RangeRef, CellRef),
 }
 
+/// La fila o columna que hay en `at`. Donde acaban las que se ven, la última de ellas: lo que se
+/// escribiera en una oculta no se vería.
+fn shown_at(lines: &LineIndex, at: f64) -> u32 {
+    let line = lines.at(at);
+    let start = lines.start(line);
+    if start > 0.0 && lines.start(line + 1) <= start { lines.at(start - 0.01) } else { line }
+}
+
 /// Posiciones de filas y columnas de una hoja, en píxeles del motor (96 ppp, sin zoom).
 pub(super) struct Lines {
     wb: Arc<Workbook>,
@@ -89,12 +97,12 @@ impl Geometry {
     pub fn col_at(&self, x: f64) -> u32 {
         let inside = (x - self.head.0).max(0.0);
         let scroll = if inside < self.frozen_size().0 { 0.0 } else { self.scroll.0 };
-        self.lines.cols.at((inside + scroll) / self.z).min(MAX_COLS - 1)
+        shown_at(&self.lines.cols, (inside + scroll) / self.z).min(MAX_COLS - 1)
     }
     pub fn row_at(&self, y: f64) -> u32 {
         let inside = (y - self.head.1).max(0.0);
         let scroll = if inside < self.frozen_size().1 { 0.0 } else { self.scroll.1 };
-        self.lines.rows.at((inside + scroll) / self.z).min(MAX_ROWS - 1)
+        shown_at(&self.lines.rows, (inside + scroll) / self.z).min(MAX_ROWS - 1)
     }
     pub fn cell_at(&self, x: f64, y: f64) -> CellRef {
         CellRef::new(self.row_at(y), self.col_at(x))

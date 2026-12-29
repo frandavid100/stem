@@ -728,6 +728,9 @@ impl Grid {
         self.select(|s, sheet| {
             let from = if extend { s.moving_end() } else { s.active };
             seen = to(sheet, from);
+            // Si se acaban las filas o columnas que se ven, en la última de ellas.
+            let back = |to: u32, from: u32, hidden: &dyn Fn(u32) -> bool| if hidden(to) && to > from { (from..to).rev().find(|l| !hidden(*l)).unwrap_or(from) } else { to };
+            seen = CellRef::new(back(seen.row, from.row, &|r| sheet.is_row_hidden(r)), back(seen.col, from.col, &|c| sheet.is_col_hidden(c)));
             if extend { s.extend_to(seen) } else { *s = Selection::at(seen) }
         });
         self.scroll_to(seen);
