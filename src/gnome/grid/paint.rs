@@ -116,8 +116,6 @@ fn span_attributes(spans: &[Span]) -> pango::AttrList {
 /// Celdas a cada lado que pueden asomar su texto en la zona visible.
 const OVERFLOW: u32 = 20;
 const MAX_SHOWN: usize = 4000;
-/// La sombra que dan los paneles inmovilizados.
-const SHADE: f64 = 6.0;
 const PAD: f64 = 2.5;
 
 /// Colores de los rangos de una fórmula que se está escribiendo.
@@ -282,23 +280,16 @@ impl Grid {
             s.pop();
         }
         let (fw, fh) = g.frozen_size();
-        if sh.show_headings {
-            self.paint_headings(s, &g, &p, &doc);
-        }
-        // Los paneles inmovilizados acaban en una línea, que cruza las cabeceras, y dan sombra a lo
-        // que pasa por debajo.
-        let edge = gdk::RGBA::new(p.ink.red(), p.ink.green(), p.ink.blue(), 0.45);
-        let stops = [gsk::ColorStop::new(0.0, gdk::RGBA::new(0.0, 0.0, 0.0, if p.dark { 0.5 } else { 0.18 })), gsk::ColorStop::new(1.0, gdk::RGBA::new(0.0, 0.0, 0.0, 0.0))];
-        let point = |x: f64, y: f64| gtk::graphene::Point::new(x as f32, y as f32);
+        // Una línea más marcada donde acaban los paneles inmovilizados.
+        let edge = gdk::RGBA::new(p.ink.red(), p.ink.green(), p.ink.blue(), 0.35);
         if g.frozen.1 > 0 {
-            let x = g.head.0 + fw;
-            s.append_linear_gradient(&rect(x, 0.0, SHADE, h), &point(x, 0.0), &point(x + SHADE, 0.0), &stops);
-            s.append_color(&edge, &rect(x - 1.0, 0.0, 1.0, h));
+            s.append_color(&edge, &rect(g.head.0 + fw - 1.0, g.head.1, 1.0, h));
         }
         if g.frozen.0 > 0 {
-            let y = g.head.1 + fh;
-            s.append_linear_gradient(&rect(0.0, y, w, SHADE), &point(0.0, y), &point(0.0, y + SHADE), &stops);
-            s.append_color(&edge, &rect(0.0, y - 1.0, w, 1.0));
+            s.append_color(&edge, &rect(g.head.0, g.head.1 + fh - 1.0, w, 1.0));
+        }
+        if sh.show_headings {
+            self.paint_headings(s, &g, &p, &doc);
         }
     }
 
@@ -431,15 +422,21 @@ impl Grid {
         let mut left = x0;
         if let Some(l) = &c.look.cf {
             if let Some(bar) = &l.data_bar {
-                paint_data_bar(s, pane.p, bar, (x0 + 2.0, y0 + 2.0, (w - 5.0).max(0.0), (h - 5.0).max(0.0)));
+// Lisa y suave, sin el degradado, el borde ni el eje que pueda traer el archivo.
+                let room = (w - 5.0).max(0.0);
+                let long = room * (bar.end - bar.start).max(0.0) as f64;
+                let color = pane.p.color(bar.color);
+                s.append_color(&gdk::RGBA::new(color.red(), color.green(), color.blue(), 0.55), &rect(x0 + 2.0 + room * bar.start as f64, y0 + 2.0, long, h - 5.0));
             }
             if let Some((set, index)) = &l.icon {
-                let size = 12.0 * z;
-                s.push_clip(&c.area);
-                s.save();
-                s.translate(&gtk::graphene::Point::new((x0 + 2.0 * z) as f32, (y0 + (h - size) / 2.0) as f32));
-                self.paint_prims(s, pane.p, &cf::icon(set, *index), size as f32 / cf::ICON_SIZE);
-                s.restore();
+                // Puntos de color y no los dibujos de Excel: David los prefiere, por limpios.
+                let steps = cf::icon_count(set).max(2) as f32 - 1.0;
+                let t = *index as f32 / steps;
+                let icon = if t < 0.34 { [0xc0, 0x1c, 0x28] } else if t < 0.67 { [0xe5, 0xa5, 0x0a] } else { [0x2e, 0xc2, 0x7e] };
+                let size = 10.0 * z;
+                let r = gsk::RoundedRect::from_rect(rect(x0 + 3.0, y0 + (h - size) / 2.0, size, size), size as f32 / 2.0);
+                s.push_rounded_clip(&r);
+                s.append_color(&rgba(icon, 1.0), r.bounds());
                 s.pop();
                 left += 15.0 * z;
             }
@@ -875,28 +872,6 @@ pub(super) fn family(name: &str) -> Rc<str> {
     let shown: Rc<str> = shown.into();
     KNOWN.with_borrow_mut(|k| k.insert(name.to_string(), shown.clone()));
     shown
-}
-
-/// La barra de datos de una celda, con su degradado, su borde y el eje de los negativos.
-fn paint_data_bar(s: &gtk::Snapshot, p: &Palette, bar: &cf::DataBar, (x, y, w, h): (f64, f64, f64, f64)) {
-    let (from, long) = (x + w * bar.start as f64, w * (bar.end - bar.start).max(0.0) as f64);
-    if long > 0.0 {
-        let area = rect(from, y, long, h);
-        let stops = [0.0, 0.5, 1.0].map(|t| gsk::ColorStop::new(t, p.color(bar.color_at(t))));
-        let point = |x: f64| gtk::graphene::Point::new(x as f32, y as f32);
-        s.append_linear_gradient(&area, &point(from), &point(from + long), &stops);
-        if let Some(border) = bar.border {
-            s.append_border(&gsk::RoundedRect::from_rect(area, 0.0), &[1.0; 4], &[p.color(border); 4]);
-        }
-    }
-    if let Some((at, color)) = bar.axis {
-        let line = (x + w * at as f64).round();
-        let mut top = y - 1.0;
-        while top < y + h + 1.0 {
-            s.append_color(&p.color(color), &rect(line, top, 1.0, 2.0));
-            top += 4.0;
-        }
-    }
 }
 
 /// Lo que ocupa un texto en la hoja, en píxeles sin zoom: con esto ajusta el motor los anchos.
