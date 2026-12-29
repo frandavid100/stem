@@ -266,6 +266,8 @@ impl Toolbar {
         })));
         self.more.popup();
         // Con el teclado se sigue dentro del menú que se acaba de abrir.
-        menu.child_focus(gtk::DirectionType::TabForward);
+        if menu.focus_child().is_none() {
+            menu.child_focus(gtk::DirectionType::TabForward);
+        }
     }
 }

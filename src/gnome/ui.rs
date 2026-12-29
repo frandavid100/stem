@@ -363,7 +363,7 @@ impl Ui {
     }
 
     fn add_actions(self: &Rc<Self>) {
-        let plain: [(&str, fn(&Rc<Ui>)); 28] = [
+        let plain: [(&str, fn(&Rc<Ui>)); 25] = [
             ("new", |ui| ui.new_document()),
             ("new-window", |ui| {
                 if let Some(app) = ui.window.application().and_downcast::<adw::Application>() {
@@ -403,10 +403,6 @@ impl Ui {
             ("note-edit", |ui| dialogs::note(ui)),
             ("link-add", |ui| dialogs::link(ui)),
             ("link-edit", |ui| dialogs::link(ui)),
-            // Solo dicen si un submenú se puede abrir.
-            ("in-table", |_| {}),
-            ("in-chart", |_| {}),
-            ("in-image", |_| {}),
             ("picture", |ui| files::insert_picture(ui)),
             ("shortcuts", |ui| dialogs::shortcuts(ui)),
             ("about", |ui| dialogs::about(ui)),
@@ -673,15 +669,12 @@ impl Ui {
 
         let table = sheet.table_at(selection.active).filter(|_| object.is_none());
         self.enable("run-table", table.is_some());
-        self.enable("in-table", table.is_some());
         self.enable("run-no-table", table.is_none() && object.is_none());
         self.enable("run-object", object.is_some());
         let image = object.is_some_and(|o| o.kind == ObjKind::Image);
         self.enable("run-image", image);
-        self.enable("in-image", image);
         let chart = object.filter(|o| o.kind == ObjKind::Chart).and_then(|o| sheet.charts.iter().find(|c| c.id == o.id));
         self.enable("run-chart", chart.is_some());
-        self.enable("in-chart", chart.is_some());
         self.enable("chart-title", chart.is_some());
         for (on, names) in [
             (sheet.comments.contains_key(&selection.active), ["run-note", "note-edit", "note-add"]),

@@ -159,7 +159,7 @@ pub fn note(ui: &Rc<Ui>) {
         let cell = doc.selection().active;
         (cell, doc.sheet().comments.get(&cell).map(|c| c.text.clone()).unwrap_or_default())
     };
-    let view = gtk::TextView::builder().wrap_mode(gtk::WrapMode::WordChar).top_margin(9).bottom_margin(9).left_margin(9).right_margin(9).build();
+    let view = gtk::TextView::builder().accepts_tab(false).wrap_mode(gtk::WrapMode::WordChar).top_margin(9).bottom_margin(9).left_margin(9).right_margin(9).build();
     view.buffer().set_text(&text);
     let frame = gtk::ScrolledWindow::builder().child(&view).min_content_height(120).css_classes(["card"]).build();
     let buffer = view.buffer();

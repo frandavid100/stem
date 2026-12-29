@@ -1719,6 +1719,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "posy-ui"
+version = "0.1.0"
+source = "git+https://github.com/frandavid100/posy-ui?rev=a70d1840a9a57b5c98e40c180164cf058d8ff52e#a70d1840a9a57b5c98e40c180164cf058d8ff52e"
+dependencies = [
+ "gtk4",
+]
+
+[[package]]
 name = "potential_utf"
 version = "0.1.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2104,6 +2112,7 @@ dependencies = [
  "gridcraft-model",
  "gtk4",
  "libadwaita",
+ "posy-ui",
  "serde_json",
  "zip",
 ]

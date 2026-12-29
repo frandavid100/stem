@@ -8,7 +8,7 @@ description = "Hojas de cálculo para GNOME sobre el motor de GridCraft"
 
 [features]
 default = ["gui"]
-gui = ["dep:gtk", "dep:adw", "dep:base64"]
+gui = ["dep:gtk", "dep:adw", "dep:base64", "dep:posy-ui"]
 
 [[bin]]
 name = "stem"
@@ -27,6 +27,8 @@ base64 = { version = "0.23", optional = true }
 # Ya fijado por GridCraft: mirar las partes de un libro para saber qué se perdería al guardar.
 zip = { version = "9.8", default-features = false, features = ["deflate-flate2"] }
 gtk = { package = "gtk4", version = "0.10", features = ["v4_14"], optional = true }
+# Piezas de interfaz comunes con Leaf y Petal, en una versión fija. Es un repositorio privado.
+posy-ui = { git = "https://github.com/frandavid100/posy-ui", rev = "a70d1840a9a57b5c98e40c180164cf058d8ff52e", optional = true }
 adw = { package = "libadwaita", version = "0.8", features = ["v1_5"], optional = true }
 
 [profile.release]

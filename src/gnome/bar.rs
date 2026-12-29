@@ -6,6 +6,7 @@ use super::{
 };
 use adw::prelude::*;
 use gtk::{gio, glib};
+use posy_ui::{ElementMenu, Page};
 use serde_json::{Value as Json, json};
 use std::{
     cell::Cell,
@@ -510,13 +511,9 @@ impl Bar {
     }
 }
 
-/// Un submenú que se ve en gris cuando la acción no está disponible.
-fn submenu(label: String, action: &str, items: impl IntoIterator<Item = gio::MenuItem>) -> gio::MenuItem {
-    let menu = gio::Menu::new();
-    items.into_iter().for_each(|i| menu.append_item(&i));
-    let item = gio::MenuItem::new_submenu(Some(&label), &menu);
-    item.set_action_and_target_value(Some(&format!("win.{action}")), None);
-    item
+/// Una orden del motor en un menú de elemento.
+fn command(page: &Page, label: String, action: &str, id: &str, params: Json) {
+    page.command_with(&label, &format!("win.{action}"), Some(&(id, params.to_string()).to_variant()));
 }
 
 /// Un menú por elemento, para añadirlo y editarlo, y las herramientas que trae al seleccionarlo.
@@ -543,64 +540,54 @@ fn elements(ui: &Rc<Ui>) -> Vec<Tool> {
     };
     let plain = |icon: &str, label: String| gtk::Button::builder().icon_name(icon).tooltip_text(label).css_classes(["flat"]).build();
 
-    let table = menu_button("stem-table-symbolic", t!("Table"));
-    table.set_popover(Some(&table_menu(ui)));
-    add(table.upcast(), "stem-table-symbolic", t!("Table"), Some(Subject::Table), false);
+    add(table_menu(ui).button("stem-table-symbolic").upcast(), "stem-table-symbolic", t!("Table"), Some(Subject::Table), false);
     let style = menu_button("stem-table-style-symbolic", t!("Table Style"));
     style.set_popover(Some(&popover(&[table_styles(ui).upcast_ref()])));
     add(style.upcast(), "stem-table-style-symbolic", t!("Table Style"), Some(Subject::Table), true);
     let total = "stem-table-total-symbolic";
     add(act(toggle(total, t!("Total Row")).upcast(), "win.table-total"), total, t!("Total Row"), Some(Subject::Table), true);
 
-    add(menu("stem-chart-symbolic", t!("Chart"), chart_menu()), "stem-chart-symbolic", t!("Chart"), Some(Subject::Chart), false);
-    add(menu("stem-chart-type-symbolic", t!("Chart Type"), list(chart_types())), "stem-chart-type-symbolic", t!("Chart Type"), Some(Subject::Chart), true);
-    add(menu("stem-chart-elements-symbolic", t!("Chart Elements"), list(chart_elements())), "stem-chart-elements-symbolic", t!("Chart Elements"), Some(Subject::Chart), true);
+    add(chart_menu().button("stem-chart-symbolic").upcast(), "stem-chart-symbolic", t!("Chart"), Some(Subject::Chart), false);
+    add(menu("stem-chart-type-symbolic", t!("Chart Type"), list(chart_types().map(|(label, kind)| run_item(label, "run-chart", "chart.changeType", json!({"type": kind}))).collect())), "stem-chart-type-symbolic", t!("Chart Type"), Some(Subject::Chart), true);
+    add(menu("stem-chart-elements-symbolic", t!("Chart Elements"), list(std::iter::once(item(t!("Title…"), "win.chart-title")).chain(chart_elements().map(|(label, action)| item(label, action))).collect())), "stem-chart-elements-symbolic", t!("Chart Elements"), Some(Subject::Chart), true);
     let swap = "stem-swap-symbolic";
     add(with(plain(swap, t!("Swap Rows and Columns")), "win.run-chart", "chart.switchRowColumn"), swap, t!("Swap Rows and Columns"), Some(Subject::Chart), true);
 
-    add(menu("insert-image-symbolic", t!("Image"), image_menu()), "insert-image-symbolic", t!("Image"), Some(Subject::Image), false);
-    add(menu("stem-position-symbolic", t!("Image Position"), list(image_positions())), "stem-position-symbolic", t!("Image Position"), Some(Subject::Image), true);
+    add(image_menu().button("insert-image-symbolic").upcast(), "insert-image-symbolic", t!("Image"), Some(Subject::Image), false);
+    add(menu("stem-position-symbolic", t!("Image Position"), list(image_positions().map(|(label, mode)| run_item(label, "run-image", "object.setAnchorMode", json!({"mode": mode}))).into())), "stem-position-symbolic", t!("Image Position"), Some(Subject::Image), true);
     let delete = "user-trash-symbolic";
     add(with(plain(delete, t!("Delete Image")), "win.run-image", "object.delete"), delete, t!("Delete Image"), Some(Subject::Image), true);
 
-    let note = gio::Menu::new();
-    section(&note, [item(t!("Edit Note…"), "win.note-edit"), run_item(t!("Delete Note"), "run-note", "review.deleteComment", json!({}))]);
-    section(&note, [item(t!("Insert Note…"), "win.note-add")]);
-    add(menu("stem-note-symbolic", t!("Note"), note), "stem-note-symbolic", t!("Note"), None, false);
-    let link = gio::Menu::new();
-    section(&link, [item(t!("Edit Link…"), "win.link-edit"), run_item(t!("Remove Link"), "run-link", "edit.clearHyperlinks", json!({}))]);
-    section(&link, [item(t!("Insert Link…"), "win.link-add")]);
-    add(menu("stem-link-symbolic", t!("Link"), link), "stem-link-symbolic", t!("Link"), None, false);
+    let note = ElementMenu::new(&t!("Note"));
+    note.home().command(&t!("Edit Note…"), "win.note-edit");
+    command(note.home(), t!("Delete Note"), "run-note", "review.deleteComment", json!({}));
+    note.insert().command(&t!("Insert Note…"), "win.note-add");
+    add(note.button("stem-note-symbolic").upcast(), "stem-note-symbolic", t!("Note"), None, false);
+    let link = ElementMenu::new(&t!("Link"));
+    link.home().command(&t!("Edit Link…"), "win.link-edit");
+    command(link.home(), t!("Remove Link"), "run-link", "edit.clearHyperlinks", json!({}));
+    link.insert().command(&t!("Insert Link…"), "win.link-add");
+    add(link.button("stem-link-symbolic").upcast(), "stem-link-symbolic", t!("Link"), None, false);
     tools
 }
 
-fn table_menu(ui: &Rc<Ui>) -> gtk::PopoverMenu {
-    let menu = gio::Menu::new();
-    let styles = gio::MenuItem::new(None, None);
-    styles.set_attribute_value("custom", Some(&"styles".to_variant()));
-    section(
-        &menu,
-        [
-            submenu(t!("Style"), "in-table", [styles]),
-            submenu(
-                t!("Rows and Columns"),
-                "in-table",
-                [
-                    item(t!("Header Row"), "win.table-header"),
-                    item(t!("Total Row"), "win.table-total"),
-                    item(t!("First Column"), "win.table-first"),
-                    item(t!("Last Column"), "win.table-last"),
-                    item(t!("Banded Rows"), "win.table-rows"),
-                    item(t!("Banded Columns"), "win.table-cols"),
-                ],
-            ),
-            run_item(t!("Convert to Normal Cells"), "run-table", "table.convertToRange", json!({})),
-        ],
-    );
-    section(&menu, [run_item(t!("Insert Table"), "run-no-table", "insert.table", json!({}))]);
-    let popover = gtk::PopoverMenu::from_model(Some(&menu));
-    popover.add_child(&table_styles(ui), "styles");
-    popover
+fn table_menu(ui: &Rc<Ui>) -> ElementMenu {
+    let menu = ElementMenu::new(&t!("Table"));
+    menu.submenu(&t!("Style")).widget(&table_styles(ui));
+    let rows = menu.submenu(&t!("Rows and Columns"));
+    for (label, action) in [
+        (t!("Header Row"), "win.table-header"),
+        (t!("Total Row"), "win.table-total"),
+        (t!("First Column"), "win.table-first"),
+        (t!("Last Column"), "win.table-last"),
+        (t!("Banded Rows"), "win.table-rows"),
+        (t!("Banded Columns"), "win.table-cols"),
+    ] {
+        rows.switch(&label, action);
+    }
+    command(menu.home(), t!("Convert to Normal Cells"), "run-table", "table.convertToRange", json!({}));
+    command(menu.insert(), t!("Insert Table"), "run-no-table", "insert.table", json!({}));
+    menu
 }
 
 /// Muestras de los estilos de tabla de Excel: claros, medios y oscuros, uno por color del tema.
@@ -663,53 +650,43 @@ fn table_styles(ui: &Rc<Ui>) -> gtk::Grid {
     grid
 }
 
-fn chart_types() -> Vec<gio::MenuItem> {
-    [
-        (t!("Column"), "column"),
-        (t!("Bar"), "bar"),
-        (t!("Line"), "line"),
-        (t!("Area"), "area"),
-        (t!("Pie"), "pie"),
-        (t!("Doughnut"), "doughnut"),
-        (t!("Scatter"), "scatter"),
-    ]
-    .map(|(label, kind)| run_item(label, "run-chart", "chart.changeType", json!({"type": kind})))
-    .into()
+const CHART_TYPES: [&str; 7] = ["column", "bar", "line", "area", "pie", "doughnut", "scatter"];
+
+fn chart_types() -> impl Iterator<Item = (String, &'static str)> {
+    [t!("Column"), t!("Bar"), t!("Line"), t!("Area"), t!("Pie"), t!("Doughnut"), t!("Scatter")].into_iter().zip(CHART_TYPES)
 }
 
-fn chart_elements() -> Vec<gio::MenuItem> {
-    vec![
-        item(t!("Title…"), "win.chart-title"),
-        item(t!("Legend"), "win.chart-legend"),
-        item(t!("Data Labels"), "win.chart-labels"),
-        item(t!("Grid Lines"), "win.chart-grid"),
-    ]
+/// Lo que se ve o se quita en un gráfico, además del título.
+fn chart_elements() -> [(String, &'static str); 3] {
+    [(t!("Legend"), "win.chart-legend"), (t!("Data Labels"), "win.chart-labels"), (t!("Grid Lines"), "win.chart-grid")]
 }
 
-fn chart_menu() -> gio::Menu {
-    let menu = gio::Menu::new();
-    section(
-        &menu,
-        [
-            submenu(t!("Type"), "in-chart", chart_types()),
-            submenu(t!("Elements"), "in-chart", chart_elements()),
-            run_item(t!("Swap Rows and Columns"), "run-chart", "chart.switchRowColumn", json!({})),
-            run_item(t!("Delete Chart"), "run-chart", "object.delete", json!({})),
-        ],
-    );
-    section(&menu, [run_item(t!("Insert Chart"), "run-cells", "insert.recommendedCharts", json!({}))]);
+fn chart_menu() -> ElementMenu {
+    let menu = ElementMenu::new(&t!("Chart"));
+    let types = menu.submenu(&t!("Type"));
+    chart_types().for_each(|(label, kind)| command(&types, label, "run-chart", "chart.changeType", json!({"type": kind})));
+    let elements = menu.submenu(&t!("Elements"));
+    elements.command(&t!("Title…"), "win.chart-title");
+    chart_elements().iter().for_each(|(label, action)| {
+        elements.switch(label, action);
+    });
+    command(menu.home(), t!("Swap Rows and Columns"), "run-chart", "chart.switchRowColumn", json!({}));
+    command(menu.home(), t!("Delete Chart"), "run-chart", "object.delete", json!({}));
+    command(menu.insert(), t!("Insert Chart"), "run-cells", "insert.recommendedCharts", json!({}));
     menu
 }
 
-fn image_positions() -> Vec<gio::MenuItem> {
+fn image_positions() -> [(String, &'static str); 3] {
     [(t!("Move and Resize with Cells"), "moveAndSize"), (t!("Move with Cells"), "moveOnly"), (t!("Fixed"), "absolute")]
-        .map(|(label, mode)| run_item(label, "run-image", "object.setAnchorMode", json!({"mode": mode})))
-        .into()
 }
 
-fn image_menu() -> gio::Menu {
-    let menu = gio::Menu::new();
-    section(&menu, [submenu(t!("Position"), "in-image", image_positions()), run_item(t!("Delete Image"), "run-image", "object.delete", json!({}))]);
-    section(&menu, [item(t!("Insert Image…"), "win.picture")]);
+fn image_menu() -> ElementMenu {
+    let menu = ElementMenu::new(&t!("Image"));
+    let position = menu.submenu(&t!("Position"));
+    for (label, mode) in image_positions() {
+        command(&position, label, "run-image", "object.setAnchorMode", json!({"mode": mode}));
+    }
+    command(menu.home(), t!("Delete Image"), "run-image", "object.delete", json!({}));
+    menu.insert().command(&t!("Insert Image…"), "win.picture");
     menu
 }
