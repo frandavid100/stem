@@ -3,6 +3,7 @@ use super::*;
 use stem::{
     core::{Value, addr::col_to_letters},
     engine::{calc, cf, display},
+    glide::Edges,
     look::{self, Look, Rgb},
     model::{BorderLine, BorderStyle, Color, Font, HAlign, RichText, Underline, VAlign, VertAlign},
 };
@@ -265,12 +266,13 @@ impl Grid {
         let doc = doc.borrow();
         let g = self.geometry_of(&doc);
         let (wb, si, sh) = (doc.wb(), doc.sheet_index(), doc.sheet());
+        let offset = self.glide(&g, &doc);
         for (area, rows, cols) in g.panes() {
             s.push_clip(&area);
             let pane = Pane { s, g: &g, p: &p, wb, si, sh, rows, cols };
             self.paint_pane(&pane);
             self.paint_objects(s, &g, &p, wb, si, sh, &area);
-            self.paint_selection(&pane, &doc);
+            self.paint_selection(&pane, &doc, offset);
             s.pop();
         }
         let (fw, fh) = g.frozen_size();
@@ -662,8 +664,48 @@ impl Grid {
         pane.s.append_stroke(&path.to_path(), &gsk::Stroke::new(1.5), &ink);
     }
 
-    fn paint_selection(&self, pane: &Pane, doc: &Document) {
+    /// Lo que le falta al borde de la selección para llegar a su sitio en este fotograma.
+    fn glide(&self, g: &Geometry, doc: &Document) -> Edges {
+        let imp = self.imp();
+        let mut glide = imp.glide.borrow_mut();
+        let Some(clock) = self.frame_clock().filter(|_| imp.object.get().is_none()) else {
+            glide.hide();
+            return [0.0; 4];
+        };
+        let (sheet, selection) = (doc.sheet(), doc.selection());
+        // Con varios rangos, el borde más marcado es el de la celda activa.
+        let range = match selection.ranges.as_slice() {
+            [range] => *range,
+            _ => self.merged_in(sheet, selection.active),
+        };
+        // Al editar, el editor ya está en la celda y el borde no puede llegar tarde.
+        let animate = adw::is_animations_enabled(self) && imp.edit.borrow().is_none() && !imp.dragged.get();
+        let view = [g.head.0, g.head.1, g.size.0, g.size.1];
+        let offset = glide.frame((sheet.uid.get(), range), edges(&g.rect(range)), view, clock.frame_time(), animate, |a, b| a.0 == b.0);
+        if glide.is_moving() && !imp.gliding.replace(true) {
+            self.add_tick_callback(|grid, _| {
+                grid.queue_draw();
+                let moving = grid.imp().glide.borrow().is_moving();
+                grid.imp().gliding.set(moving);
+                if moving { glib::ControlFlow::Continue } else { glib::ControlFlow::Break }
+            });
+        }
+        offset
+    }
+
+    fn paint_selection(&self, pane: &Pane, doc: &Document, offset: Edges) {
         let (g, s, p) = (pane.g, pane.s, pane.p);
+        let (fw, fh) = g.frozen_size();
+        // Una celda que ha quedado detrás de los paneles inmovilizados no se marca encima de ellos.
+        let behind = |r: &RangeRef| {
+            (pane.cols.1 < g.frozen.1 && r.start.col >= g.frozen.1 && g.x(r.start.col) < g.head.0 + fw)
+                || (pane.rows.1 < g.frozen.0 && r.start.row >= g.frozen.0 && g.y(r.start.row) < g.head.1 + fh)
+        };
+        let moving = offset != [0.0; 4];
+        let shifted = |r: &Rect| {
+            let [x0, y0, x1, y1] = edges(r);
+            rect(x0 + offset[0], y0 + offset[1], x1 + offset[2] - x0 - offset[0], y1 + offset[3] - y0 - offset[1])
+        };
         let outline = |r: &Rect, color: &gdk::RGBA, width: f32| {
             let shape = gsk::RoundedRect::from_rect(rect(r.x() as f64 - 1.0, r.y() as f64 - 1.0, r.width() as f64 + 1.0, r.height() as f64 + 1.0), 2.0);
             s.append_border(&shape, &[width; 4], &[*color; 4]);
@@ -673,9 +715,10 @@ impl Grid {
             let active = g.rect(self.merged_in(pane.sh, selection.active));
             let tint = gdk::RGBA::new(p.accent.red(), p.accent.green(), p.accent.blue(), 0.13);
             let single = selection.ranges.len() == 1;
-            for range in &selection.ranges {
-                let r = g.rect(*range);
-                if !(single && r == active) {
+            for range in selection.ranges.iter().filter(|r| (single && moving) || !behind(r)) {
+                let place = g.rect(*range);
+                let r = if single { shifted(&place) } else { place };
+                if !(single && place == active) {
                     // Todo menos la celda activa, que se queda con su color.
                     let hole = range.contains(selection.active).then_some(&active);
                     for part in around(&r, hole) {
@@ -684,11 +727,11 @@ impl Grid {
                 }
                 outline(&r, &p.accent, if single { 2.0 } else { 1.0 });
             }
-            if !single {
-                outline(&active, &p.accent, 2.0);
+            if !single && (moving || !behind(&self.merged_in(pane.sh, selection.active))) {
+                outline(&shifted(&active), &p.accent, 2.0);
             }
-            if single && self.imp().edit.borrow().is_none() {
-                let handle = handle_rect(g, selection.ranges[0]);
+            if single && self.imp().edit.borrow().is_none() && (moving || !behind(&selection.ranges[0])) {
+                let handle = handle_at(&shifted(&g.rect(selection.ranges[0])));
                 let r = gsk::RoundedRect::from_rect(handle, 4.0);
                 s.push_rounded_clip(&r);
                 s.append_color(&p.paper, &handle);
@@ -709,12 +752,12 @@ impl Grid {
         if let Some((uid, ranges)) = self.imp().copied.borrow().as_ref()
             && *uid == pane.sh.uid.get()
         {
-            ranges.iter().for_each(|r| dashed(&g.rect(*r), &p.accent));
+            ranges.iter().filter(|r| !behind(r)).for_each(|r| dashed(&g.rect(*r), &p.accent));
         }
         if let Some(target) = self.fill_target() {
             dashed(&g.rect(target), &p.accent);
         }
-        for (i, range) in self.mentioned(doc) {
+        for (i, range) in self.mentioned(doc).into_iter().filter(|(_, r)| !behind(r)) {
             let color = p.color(REFERENCE_COLORS[i % REFERENCE_COLORS.len()]);
             let r = g.rect(range);
             s.append_color(&gdk::RGBA::new(color.red(), color.green(), color.blue(), 0.10), &r);
@@ -776,6 +819,13 @@ impl Grid {
     }
 }
 
+/// La hoja y el rango que señala el borde de la selección.
+pub(super) type Target = (u64, RangeRef);
+
+fn edges(r: &Rect) -> Edges {
+    [r.x(), r.y(), r.x() + r.width(), r.y() + r.height()].map(f64::from)
+}
+
 /// `r` sin el hueco `hole`, en hasta cuatro piezas.
 fn around(r: &Rect, hole: Option<&Rect>) -> Vec<Rect> {
     let Some(hole) = hole else { return vec![*r] };
@@ -826,7 +876,10 @@ fn paint_line(s: &gtk::Snapshot, color: &gdk::RGBA, style: BorderStyle, x0: f64,
 }
 
 pub(super) fn handle_rect(g: &Geometry, r: RangeRef) -> Rect {
-    let area = g.rect(r);
+    handle_at(&g.rect(r))
+}
+
+fn handle_at(area: &Rect) -> Rect {
     rect((area.x() + area.width()) as f64 - 5.0, (area.y() + area.height()) as f64 - 5.0, 9.0, 9.0)
 }
 

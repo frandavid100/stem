@@ -365,6 +365,7 @@ impl Grid {
                 Drag::Cells
             }
         };
+        imp.dragged.set(false);
         imp.drag.replace(drag);
     }
 
@@ -411,6 +412,9 @@ impl Grid {
             Drag::None => return,
             Drag::Cells => {
                 drop(drag);
+                if self.read(|d| d.selection().moving_end()) != Some(cell) {
+                    imp.dragged.set(true);
+                }
                 self.select(|s, _| s.extend_to(cell));
             }
             Drag::Cols(from) => {

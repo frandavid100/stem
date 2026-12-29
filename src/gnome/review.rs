@@ -9,7 +9,7 @@ use posy_ui::{
 use serde_json::{Value as Json, json};
 use std::{collections::HashMap, rc::Rc};
 use stem::{
-    core::{CellError, CellRef, Value},
+    core::{CellError, CellRef, RangeRef, Value},
     document::Document,
     model::{Comment, ObjKind, ObjRef},
     t,
@@ -206,7 +206,18 @@ fn difference(doc: &Document, change: &Json) -> Finding {
         Some(_) => (t!("Removed"), t!("Restore")),
         None => (t!("Changed"), t!("Restore")),
     };
-    let text = match (change["what"].as_str(), change["onlyIn"].as_str()) {
+    let what = change["what"].as_str();
+    let lines = matches!(what, Some("rows" | "columns"));
+    let several = range.split_once(':').is_some_and(|(first, last)| first != last);
+    let text = match (what, change["onlyIn"].as_str()) {
+        (Some("rows"), Some("book")) if several => t!("The rows were not in the other version"),
+        (Some("rows"), Some("book")) => t!("The row was not in the other version"),
+        (Some("rows"), _) if several => t!("The rows were in the other version"),
+        (Some("rows"), _) => t!("The row was in the other version"),
+        (Some("columns"), Some("book")) if several => t!("The columns were not in the other version"),
+        (Some("columns"), Some("book")) => t!("The column was not in the other version"),
+        (Some("columns"), _) if several => t!("The columns were in the other version"),
+        (Some("columns"), _) => t!("The column was in the other version"),
         (Some("sheet"), Some("book")) => t!("The sheet was not in the other version"),
         (Some("sheet"), _) => t!("The sheet was in the other version"),
         (Some("cells"), Some("book")) => t!("It was empty and now it is {now}", now = now),
@@ -215,8 +226,11 @@ fn difference(doc: &Document, change: &Json) -> Finding {
         (Some("cells"), None) => t!("It was {before} and now it is {now}", before = before, now = now),
         _ => String::new(),
     };
-    // De varias celdas juntas se cuenta la primera.
+    // De varias celdas juntas se cuenta la primera, y de una fila, lo primero que tiene.
+    let content = if before.is_empty() { &now } else { &before };
     let text = match range.split_once(':') {
+        _ if lines && content.is_empty() => text,
+        _ if lines => format!("{text}: {content}{}", if several { "…" } else { "" }),
         Some((first, _)) if !text.is_empty() => format!("{first}: {text}"),
         _ => text,
     };
@@ -225,7 +239,11 @@ fn difference(doc: &Document, change: &Json) -> Finding {
         kind: DIFFERENCES,
         title,
         text,
-        detail: if range.is_empty() { name.to_string() } else { format!("{name}, {range}") },
+        detail: match range.split_once(':') {
+            _ if range.is_empty() => name.to_string(),
+            Some((line, _)) if lines && !several => format!("{name}, {line}"),
+            _ => format!("{name}, {range}"),
+        },
         actions: vec![("accept", back), ("reject", t!("Keep"))],
         ..Default::default()
     }
@@ -238,7 +256,8 @@ fn act_on_difference(ui: &Rc<Ui>, id: &str, what: &str) {
     let Some((index, change)) = list["changes"].as_array().and_then(|all| all.iter().enumerate().find(|(_, change)| difference_id(change) == id)) else { return };
     // Una hoja que falta no está en ningún sitio.
     if change["what"] != "sheet" || change["onlyIn"] == "book" {
-        let cell = change["range"].as_str().and_then(|r| CellRef::parse(r.split(':').next()?));
+        // De unas filas o columnas, la primera celda: «9:10» es A9 y «B:B», B1.
+        let cell = change["range"].as_str().and_then(|r| Some(RangeRef::parse(r)?.start));
         go(ui, change["sheet"].as_u64().unwrap_or_default() as usize, cell);
     }
     match what {

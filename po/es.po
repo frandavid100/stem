@@ -1295,3 +1295,27 @@ msgstr "tamaños de filas y columnas"
 
 msgid "{n} replacements. {left} cells were not changed: {reason}"
 msgstr "{n} reemplazos. {left} celdas siguen igual: {reason}"
+
+msgid "The rows were not in the other version"
+msgstr "Las filas no estaban en la otra versión"
+
+msgid "The rows were in the other version"
+msgstr "Las filas estaban en la otra versión"
+
+msgid "The row was not in the other version"
+msgstr "La fila no estaba en la otra versión"
+
+msgid "The row was in the other version"
+msgstr "La fila estaba en la otra versión"
+
+msgid "The columns were not in the other version"
+msgstr "Las columnas no estaban en la otra versión"
+
+msgid "The columns were in the other version"
+msgstr "Las columnas estaban en la otra versión"
+
+msgid "The column was not in the other version"
+msgstr "La columna no estaba en la otra versión"
+
+msgid "The column was in the other version"
+msgstr "La columna estaba en la otra versión"

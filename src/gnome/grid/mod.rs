@@ -19,6 +19,7 @@ use stem::{
     core::{CellRef, MAX_COLS, MAX_ROWS, RangeRef},
     document::Document,
     engine::cf::CfCache,
+    glide::Glide,
     model::{ObjRef, Sheet, Workbook, sheet::LineIndex},
 };
 
@@ -159,6 +160,10 @@ mod imp {
         pub places: RefCell<HashMap<u64, (f64, f64)>>,
         pub shown_sheet: Cell<u64>,
         pub drag: RefCell<input::Drag>,
+        /// Se está arrastrando el ratón para ampliar la selección: el borde va con él.
+        pub dragged: Cell<bool>,
+        pub glide: RefCell<Glide<paint::Target>>,
+        pub gliding: Cell<bool>,
         pub pointer: Cell<(f64, f64)>,
         pub autoscroll: RefCell<Option<glib::SourceId>>,
         pub object: Cell<Option<ObjRef>>,
@@ -190,6 +195,9 @@ mod imp {
                 places: Default::default(),
                 shown_sheet: Default::default(),
                 drag: Default::default(),
+                dragged: Default::default(),
+                glide: Default::default(),
+                gliding: Default::default(),
                 pointer: Default::default(),
                 autoscroll: Default::default(),
                 object: Default::default(),
