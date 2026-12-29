@@ -597,3 +597,8 @@ impl Grid {
         self.read(|d| d.sheet().merge_at(c)).flatten().unwrap_or(RangeRef::cell(c))
     }
 }
+
+/// La letra con la que se ve otra, para las comprobaciones.
+pub fn shown_family(name: &str) -> std::rc::Rc<str> {
+    paint::family(name)
+}

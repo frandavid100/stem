@@ -42,7 +42,7 @@ struct Span {
 impl TextKey {
     /// Texto que no es de una celda: gráficos, formas y avisos.
     pub fn plain(text: String, size: i32, bold: bool) -> TextKey {
-        TextKey { text, font: "Adwaita Sans, Cantarell, sans-serif".into(), size, bold, italic: false, underline: 0, strike: false, wrap: -1, align: 0, spans: Vec::new() }
+        TextKey { text, font: PLAIN.into(), size, bold, italic: false, underline: 0, strike: false, wrap: -1, align: 0, spans: Vec::new() }
     }
     pub fn family(&mut self, font: &str, italic: bool) {
         self.font = font.into();
@@ -52,6 +52,14 @@ impl TextKey {
         (self.wrap, self.align) = (width, align);
     }
 }
+
+const PLAIN: &str = if cfg!(windows) {
+    "Segoe UI"
+} else if cfg!(target_os = "macos") {
+    "Helvetica Neue"
+} else {
+    "Adwaita Sans, Cantarell, sans-serif"
+};
 
 pub(super) struct Palette {
     pub dark: bool,
@@ -866,9 +874,17 @@ pub(super) fn family(name: &str) -> Rc<str> {
     let found = |name: &str| {
         let mut wanted = pango::FontDescription::new();
         wanted.set_family(name);
-        context.load_font(&wanted).and_then(|f| f.describe().family()).is_some_and(|f| f != LAST)
+        context.load_font(&wanted).and_then(|f| f.describe().family()).is_some_and(|f| if cfg!(target_os = "linux") { f != LAST } else { f.eq_ignore_ascii_case(name) })
     };
-    let shown = if name.starts_with(LAST) || found(name) { name } else { ["Adwaita Sans", "Inter", "Cantarell", "Liberation Sans"].into_iter().find(|f| found(f)).unwrap_or(name) };
+    // Windows y macOS no buscan equivalentes: o está esa misma, o se elige una de las suyas.
+    let others: &[&str] = if cfg!(windows) {
+        &["Segoe UI", "Arial"]
+    } else if cfg!(target_os = "macos") {
+        &["Helvetica Neue", "Helvetica", "Arial"]
+    } else {
+        &["Adwaita Sans", "Inter", "Cantarell", "Liberation Sans"]
+    };
+    let shown = if name.starts_with(LAST) || found(name) { name } else { others.iter().copied().find(|f| found(f)).unwrap_or(name) };
     let shown: Rc<str> = shown.into();
     KNOWN.with_borrow_mut(|k| k.insert(name.to_string(), shown.clone()));
     shown

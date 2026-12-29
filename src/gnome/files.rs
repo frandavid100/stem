@@ -132,6 +132,7 @@ fn folder(path: &Path) -> String {
         .map_or_else(|| path.to_path_buf(), |real| PathBuf::from(real.trim_end_matches("\\x00")));
     let folder = real.parent().unwrap_or(Path::new(""));
     match folder.strip_prefix(glib::home_dir()) {
+        _ if cfg!(windows) => folder.display().to_string(),
         Ok(inside) if inside.as_os_str().is_empty() => "~".into(),
         Ok(inside) => format!("~/{}", inside.display()),
         Err(_) => folder.display().to_string(),
@@ -322,18 +323,57 @@ pub fn print(ui: &Rc<Ui>) {
         let Some(done) = ui.run("file.print", json!({"sheets": "active"})) else { return };
         use base64::Engine;
         let Some(pdf) = done["base64"].as_str().and_then(|b| base64::engine::general_purpose::STANDARD.decode(b).ok()) else { return };
-        let Ok((file, _)) = gio::File::new_tmp(Some("stem-XXXXXX.pdf")) else { return };
-        if file.path().is_some_and(|p| std::fs::write(p, pdf).is_ok()) {
-            let dialog = gtk::PrintDialog::builder().title(t!("Print")).build();
-            let result = dialog.print_file_future(Some(&ui.window), None, &file).await;
-            if let Err(e) = result.as_ref()
-                && !e.matches(gtk::DialogError::Dismissed)
-            {
-                ui.toast(e.message());
-            }
-        }
-        let _ = file.delete(gio::Cancellable::NONE);
+        send(&ui, &pdf).await;
     });
+}
+
+#[cfg(not(any(windows, target_os = "macos")))]
+async fn send(ui: &Rc<Ui>, pdf: &[u8]) {
+    let Ok((file, _)) = gio::File::new_tmp(Some("stem-XXXXXX.pdf")) else { return };
+    if file.path().is_some_and(|p| std::fs::write(p, pdf).is_ok()) {
+        let dialog = gtk::PrintDialog::builder().title(t!("Print")).build();
+        let result = dialog.print_file_future(Some(&ui.window), None, &file).await;
+        if let Err(e) = result.as_ref()
+            && !e.matches(gtk::DialogError::Dismissed)
+        {
+            ui.toast(e.message());
+        }
+    }
+    let _ = file.delete(gio::Cancellable::NONE);
+}
+
+/// GTK solo sabe imprimir un PDF en Linux. Aquí se abre con el programa de los PDF, que sí puede.
+#[cfg(any(windows, target_os = "macos"))]
+async fn send(ui: &Rc<Ui>, pdf: &[u8]) {
+    let title = ui.page().map(|p| p.doc.borrow().title().to_string()).unwrap_or_default();
+    match print_copy(&title, pdf) {
+        Ok(path) => match gtk::FileLauncher::new(Some(&gio::File::for_path(path))).launch_future(Some(&ui.window)).await {
+            Ok(()) => ui.toast(&t!("Print it from the app that has opened")),
+            Err(e) if e.matches(gtk::DialogError::Dismissed) => {}
+            Err(e) => ui.toast(e.message()),
+        },
+        Err(e) => ui.toast(&e.to_string()),
+    }
+}
+
+/// El otro programa puede tardar en leerla, así que se borra otro día, al volver a imprimir.
+#[cfg(any(windows, target_os = "macos"))]
+fn print_copy(title: &str, pdf: &[u8]) -> std::io::Result<PathBuf> {
+    use std::time::{Duration, SystemTime, UNIX_EPOCH};
+    let root = std::env::temp_dir().join("stem-print");
+    for old in std::fs::read_dir(&root).into_iter().flatten().flatten() {
+        let age = old.metadata().and_then(|m| m.modified()).ok().and_then(|t| t.elapsed().ok());
+        if age.is_some_and(|a| a > Duration::from_secs(24 * 3600)) {
+            let _ = std::fs::remove_dir_all(old.path());
+        }
+    }
+    let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_nanos();
+    let folder = root.join(format!("{now:x}"));
+    std::fs::create_dir_all(&folder)?;
+    let name = Path::new(title).file_stem().filter(|n| !n.is_empty()).unwrap_or("Stem".as_ref());
+    let path = folder.join(name).with_extension("pdf");
+    std::fs::write(&path, pdf)?;
+    Ok(path)
 }
 
 pub fn insert_picture(ui: &Rc<Ui>) {

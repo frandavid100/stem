@@ -2301,8 +2301,10 @@ dependencies = [
  "gridcraft-xlsx",
  "gtk4",
  "libadwaita",
+ "libc",
  "posy-ui",
  "serde_json",
+ "windows-sys 0.61.2",
  "zip",
 ]
 

@@ -9,7 +9,6 @@ use serde_json::{Value as Json, json};
 use std::{
     fs::{self, File, TryLockError},
     io::Read,
-    os::unix::fs::DirBuilderExt,
     path::{Path, PathBuf},
     sync::{
         Mutex, PoisonError,
@@ -46,7 +45,14 @@ pub struct Copy {
     gone: AtomicBool,
 }
 
+/// La de Windows es la de los datos que no salen del equipo: ya es solo de quien la usa.
+#[cfg(windows)]
+pub fn root() -> PathBuf {
+    gtk::glib::user_data_dir().join("stem").join("recovery")
+}
+
 /// Como en Leaf: en Flatpak, si no hay carpeta de estado, la de datos, que también se conserva.
+#[cfg(not(windows))]
 pub fn root() -> PathBuf {
     let var = |name: &str| std::env::var_os(name).filter(|v| !v.is_empty()).map(PathBuf::from);
     var("XDG_STATE_HOME")
@@ -65,11 +71,11 @@ impl Copy {
     pub fn new(root: &Path) -> std::io::Result<Copy> {
         static NEXT: AtomicU32 = AtomicU32::new(0);
         // Son documentos de quien usa el equipo: nadie más puede leerlos.
-        fs::DirBuilder::new().recursive(true).mode(0o700).create(root)?;
+        private().recursive(true).create(root)?;
         loop {
             let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_nanos();
             let folder = root.join(format!("{now:x}-{}-{}", std::process::id(), NEXT.fetch_add(1, Ordering::Relaxed)));
-            match fs::DirBuilder::new().mode(0o700).create(&folder) {
+            match private().create(&folder) {
                 Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
                 other => other?,
             }
@@ -109,6 +115,14 @@ impl Copy {
         let _one = self.writing.lock().unwrap_or_else(PoisonError::into_inner);
         remove(&self.folder);
     }
+}
+
+fn private() -> fs::DirBuilder {
+    #[allow(unused_mut)]
+    let mut builder = fs::DirBuilder::new();
+    #[cfg(unix)]
+    std::os::unix::fs::DirBuilderExt::mode(&mut builder, 0o700);
+    builder
 }
 
 /// Las copias que nadie tiene abiertas, de la más reciente a la más antigua.

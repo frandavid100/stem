@@ -1403,3 +1403,6 @@ msgstr "Objetos incrustados: {n}"
 
 msgid "Sparklines: {n}"
 msgstr "Minigráficos: {n}"
+
+msgid "Print it from the app that has opened"
+msgstr "Imprímelo desde la aplicación que se ha abierto"

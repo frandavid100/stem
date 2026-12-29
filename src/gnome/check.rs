@@ -2,11 +2,14 @@
 //! celda, lo deshace y cierra. Para encontrar cierres y lentitud con archivos reales.
 //! Con `STEM_CHECK_SHEETS=1` prueba además el menú de las hojas; GTK no debe quejarse de ningún
 //! `GtkListBoxRow`.
+//! `STEM_CHECK_PACKAGE=carpeta stem` comprueba el paquete ya montado, lejos de donde se compiló:
+//! que encuentra lo suyo y que guarda, exporta y recupera. Deja allí una imagen de la ventana.
 use super::ui::Ui;
+use adw::prelude::*;
 use gtk::glib;
 use serde_json::json;
 use std::{path::Path, rc::Rc, time::Instant};
-use stem::{core::CellRef, document::Document};
+use stem::{core::CellRef, document::Document, recovery};
 
 fn settle() {
     let context = glib::MainContext::default();
@@ -61,4 +64,69 @@ pub fn run(ui: &Rc<Ui>, list: &str) {
     }
     println!("FIN");
     std::process::exit(0);
+}
+
+/// Un fallo corta el programa: quien lo llama espera ver `PAQUETE_BIEN`.
+pub fn package(ui: &Rc<Ui>, folder: &Path) {
+    let display = gtk::gdk::Display::default().expect("hay pantalla");
+    let icons = gtk::IconTheme::for_display(&display);
+    for name in [super::APP_ID, "stem-borders-symbolic", "posy-chart-symbolic", "open-menu-symbolic", "document-open-symbolic"] {
+        assert!(icons.has_icon(name), "falta el icono {name}");
+    }
+    let icon = icons.lookup_icon(super::APP_ID, &[], 128, 1, gtk::TextDirection::Ltr, gtk::IconLookupFlags::empty());
+    println!("icono {:?}", icon.file().and_then(|f| f.path()));
+    println!("español {}, región {}, idiomas {:?}", stem::i18n::is_spanish(), stem::i18n::region_tag(), glib::language_names());
+    println!("preferencias {:?}, recuperación {:?}, plantillas {:?}", glib::user_config_dir(), recovery::root(), posy_ui::start::templates_folder());
+    println!("GTK {}.{}, dibuja {:?}", gtk::major_version(), gtk::minor_version(), ui.window.renderer().map(|r| r.type_()));
+    for font in ["Calibri", "Aptos Narrow", "Arial", "Times New Roman", "No existe"] {
+        println!("letra {font}: {}", super::grid::shown_family(font));
+    }
+
+    let path = folder.join("Cuentas del año 2027 – ñandú.xlsx");
+    let mut doc = Document::blank("Cuentas.xlsx".into());
+    let cells = [("A1", "Concepto"), ("B1", "Importe"), ("A2", "Alquiler"), ("B2", "650"), ("A3", "Año nuevo – ñ €"), ("B3", "24"), ("A4", "Total"), ("B4", "=SUM(B2:B3)")];
+    for (cell, input) in cells {
+        doc.run("cell.set", json!({"cell": cell, "input": input})).unwrap();
+    }
+    doc.save(&path).unwrap();
+    let mut doc = Document::open(&path, None).unwrap();
+    doc.run("cell.set", json!({"cell": "B3", "input": "100"})).unwrap();
+    doc.save(&path).unwrap();
+    let mut doc = Document::open(&path, None).unwrap();
+    assert_eq!(doc.sheet().value(CellRef::parse("B4").unwrap()).as_f64(), Some(750.0));
+    let pdf = folder.join("Año.pdf");
+    doc.export_pdf(&pdf).unwrap();
+    assert!(std::fs::read(&pdf).unwrap().starts_with(b"%PDF-"));
+    println!("guarda, vuelve a abrir y exporta");
+
+    let root = recovery::root();
+    let copy = recovery::Copy::new(&root).unwrap();
+    copy.write(doc.wb(), doc.title(), Some(&path), None).unwrap();
+    drop(copy);
+    let found = recovery::list(&root).into_iter().find(|r| r.origin.as_deref() == Some(&path)).expect("la copia se ofrece");
+    let (_, copy) = recovery::recover(&root, &found.id, None).unwrap();
+    copy.discard();
+    assert!(recovery::list(&root).iter().all(|r| r.id != found.id));
+    super::recent::set("check", "ñ");
+    assert_eq!(super::recent::setting("check"), "ñ");
+    super::recent::remember(&path);
+    println!("recupera y recuerda");
+
+    ui.add_page(doc);
+    ui.window.present();
+    settle();
+    settle();
+    let shot = || {
+        let (w, h) = (ui.window.width(), ui.window.height());
+        let snapshot = gtk::Snapshot::new();
+        gtk::WidgetPaintable::new(Some(&ui.window)).snapshot(&snapshot, w.into(), h.into());
+        let texture = ui.window.renderer()?.render_texture(snapshot.to_node()?, None);
+        texture.save_to_png(folder.join("ventana.png")).ok()
+    };
+    shot().expect("la ventana se pinta");
+    println!("PAQUETE_BIEN");
+    // Quien lo prueba puede querer mirar la ventana y teclear en ella.
+    if std::env::var_os("STEM_CHECK_STAY").is_none() {
+        std::process::exit(0);
+    }
 }
