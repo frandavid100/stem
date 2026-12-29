@@ -6,6 +6,7 @@ use serde_json::json;
 use stem::{
     core::addr::col_to_letters,
     engine::{Selection, selection::jump},
+    reach,
 };
 
 #[derive(Default)]
@@ -18,6 +19,8 @@ pub(super) enum Drag {
     ResizeCol { col: u32, grab: f64, at: f64 },
     ResizeRow { row: u32, grab: f64, at: f64 },
     Fill { source: RangeRef, target: RangeRef },
+    /// Lleva las celdas a otro sitio, cogidas por el borde. `press` es la celda bajo el puntero.
+    Move { source: RangeRef, press: CellRef, target: RangeRef },
     /// Señala un rango para una fórmula, desde la celda, columna o fila donde se empezó.
     Point(RangeRef),
     Object { object: ObjRef, side: (i8, i8), from: (f64, f64), start: Rect, now: Rect },
@@ -43,6 +46,8 @@ enum Spot {
     ColEdge(u32),
     RowEdge(u32),
     FillHandle,
+    /// El borde de la selección, sobre esta celda.
+    Border(CellRef),
     Handle(ObjRef, (i8, i8)),
     Object(ObjRef),
     Filter(CellRef, Rect),
@@ -60,6 +65,7 @@ impl Grid {
     pub(super) fn fill_target(&self) -> Option<RangeRef> {
         match *self.imp().drag.borrow() {
             Drag::Fill { target, .. } => Some(target),
+            Drag::Move { source, target, .. } if source != target => Some(target),
             _ => None,
         }
     }
@@ -243,6 +249,9 @@ impl Grid {
                     }
                 }
             }
+            if !self.is_editing() && ranges.len() == 1 && on_border(&g.rect(ranges[0]), x, y) {
+                return Spot::Border(cell);
+            }
             Spot::Cell(cell)
         })
     }
@@ -256,7 +265,7 @@ impl Grid {
             Some(Spot::ColEdge(_)) => "col-resize",
             Some(Spot::RowEdge(_)) => "row-resize",
             Some(Spot::FillHandle) => "crosshair",
-            Some(Spot::Object(_)) => "move",
+            Some(Spot::Object(_) | Spot::Border(_)) => "move",
             Some(Spot::Handle(_, side)) => match side {
                 (0, _) => "ns-resize",
                 (_, 0) => "ew-resize",
@@ -296,7 +305,13 @@ impl Grid {
             return;
         }
         let (shift, ctrl) = (state.contains(gdk::ModifierType::SHIFT_MASK), state.contains(gdk::ModifierType::CONTROL_MASK));
-        let Some(spot) = self.spot(x, y) else { return };
+        let Some(mut spot) = self.spot(x, y) else { return };
+        // Pulsar dos veces, o con Mayús o Ctrl, es para la celda aunque se acierte en el borde.
+        if let Spot::Border(cell) = spot
+            && (n > 1 || shift || ctrl)
+        {
+            spot = Spot::Cell(cell);
+        }
         if self.is_editing() {
             if self.can_point() {
                 let range = match spot {
@@ -346,6 +361,16 @@ impl Grid {
                 self.select_lines(full_rows(from, row), CellRef::new(from, 0), ctrl);
                 Drag::Rows(from)
             }
+            Spot::FillHandle if n == 2 => {
+                if let Some((source, target)) = self.read(|d| Some((d.selection().ranges[0], reach::fill_down(d.sheet(), d.selection().ranges[0])?))).flatten() {
+                    self.fill(source, target);
+                }
+                Drag::None
+            }
+            Spot::Border(press) => {
+                let source = self.read(|d| d.selection().ranges[0]).unwrap_or_default();
+                Drag::Move { source, press, target: source }
+            }
             Spot::FillHandle => {
                 let source = self.read(|d| d.selection().ranges[0]).unwrap_or_default();
                 Drag::Fill { source, target: source }
@@ -355,8 +380,7 @@ impl Grid {
                 Drag::Object { object, side, from: (x, y), start, now: start }
             }
             Spot::Object(object) => {
-                imp.object.set(Some(object));
-                self.queue_draw();
+                self.set_object(Some(object));
                 self.emit(Event::Changed);
                 let Some(start) = self.object_rect(object) else { return };
                 Drag::Object { object, side: (0, 0), from: (x, y), start, now: start }
@@ -467,6 +491,10 @@ impl Grid {
                 *target = stretch(*source, cell);
                 drop(drag);
             }
+            Drag::Move { source, press, target } => {
+                *target = carry(*source, *press, cell);
+                drop(drag);
+            }
             Drag::Object { object, side, from, start, now } => {
                 scrolls = false;
                 let (dx, dy) = ((x - from.0) as f32, (y - from.1) as f32);
@@ -572,15 +600,11 @@ impl Grid {
                 self.run("home.rowHeight", json!({"rows": self.selected_lines(false, row), "height": height}));
             }
             Drag::Fill { source, target } if source != target => {
-                if let Some(doc) = self.doc() {
-                    let result = doc.borrow_mut().auto_fill(source, target);
-                    if let Err(e) = result {
-                        self.emit(Event::Error(e));
-                    }
-                    self.refresh();
-                    self.emit(Event::Changed);
-                }
+                self.fill(source, target);
             }
+            // Un clic en el borde sin arrastrar es un clic en la celda.
+            Drag::Move { source, press, target } if source == target => self.select(|s, _| *s = Selection::at(press)),
+            Drag::Move { source, target, .. } => self.move_cells(source, target.start, false),
             Drag::Object { object, start, now, .. } if start != now => {
                 let cell = g.cell_at((now.x() as f64).max(g.head.0), (now.y() as f64).max(g.head.1));
                 self.run(
@@ -596,6 +620,29 @@ impl Grid {
         }
     }
 
+    fn fill(&self, source: RangeRef, target: RangeRef) {
+        let Some(doc) = self.doc() else { return };
+        let result = doc.borrow_mut().auto_fill(source, target);
+        if let Err(e) = result {
+            self.emit(Event::Error(e));
+        }
+        self.refresh();
+        self.emit(Event::Changed);
+    }
+
+    /// Suelta en `to` las celdas de `from`. Si allí hay datos, pregunta antes.
+    pub fn move_cells(&self, from: RangeRef, to: CellRef, overwrite: bool) {
+        let Some(doc) = self.doc() else { return };
+        let result = doc.borrow_mut().move_cells(from, to, overwrite);
+        match result {
+            Ok(true) => self.set_copied(false),
+            Ok(false) => self.emit(Event::Overwrite(from, to)),
+            Err(e) => self.emit(Event::Error(e)),
+        }
+        self.refresh();
+        self.emit(Event::Changed);
+    }
+
     fn open_menu(&self, x: f64, y: f64) {
         if self.is_editing() && !self.commit(false) {
             return;
@@ -603,11 +650,10 @@ impl Grid {
         self.grab_focus();
         match self.spot(x, y) {
             Some(Spot::Object(o) | Spot::Handle(o, _)) => {
-                self.imp().object.set(Some(o));
-                self.queue_draw();
+                self.set_object(Some(o));
                 self.emit(Event::Changed);
             }
-            Some(Spot::Cell(c) | Spot::Filter(c, _)) => {
+            Some(Spot::Cell(c) | Spot::Filter(c, _) | Spot::Border(c)) => {
                 if !self.read(|d| d.selection().contains(c)).unwrap_or(true) || self.imp().object.get().is_some() {
                     self.select(|s, _| *s = Selection::at(c));
                 }
@@ -665,7 +711,7 @@ impl Grid {
     /// Selecciona un gráfico y lo trae a la vista.
     pub fn show_object(&self, object: ObjRef) {
         let Some(cell) = self.read(|d| d.sheet().object_anchor(object).map(|a| a.cell)).flatten() else { return };
-        self.imp().object.set(Some(object));
+        self.set_object(Some(object));
         self.scroll_to(cell);
         self.queue_draw();
         self.emit(Event::Changed);
@@ -755,7 +801,12 @@ impl Grid {
                 if ctrl { used } else { CellRef::new(c.row, used.col) }
             }),
             Key::Tab | Key::KP_Tab | Key::ISO_Left_Tab if !ctrl => self.tab(shift || key == Key::ISO_Left_Tab),
+            // Con algo recién copiado aquí, Intro lo pega, como en Excel.
+            Key::Return | Key::KP_Enter if !ctrl && !alt && !shift && self.imp().copied.borrow().is_some() && self.clipboard().is_local() => self.paste(false),
             Key::Return | Key::KP_Enter if !ctrl && !alt => self.enter(shift),
+            Key::equal | Key::KP_Equal if alt && !ctrl => {
+                self.run("formulas.autoSum", json!({"function": "SUM"}));
+            }
             // Escribiendo una fórmula, F4 cambia sus referencias.
             Key::F4 if !shift && !ctrl && !alt => {
                 let _ = WidgetExt::activate_action(self, "win.repeat", None);
@@ -814,8 +865,21 @@ impl Grid {
             Key::c | Key::Insert => self.copy(false),
             Key::x => self.copy(true),
             Key::v => self.paste(shift),
-            Key::a => {
-                self.run("edit.selectAll", json!({}));
+            Key::a => match self.read(|d| reach::around(d.sheet(), d.selection().active, &d.selection().ranges)).flatten() {
+                Some(region) => self.select(|s, _| s.ranges = vec![region]),
+                None => {
+                    self.run("edit.selectAll", json!({}));
+                }
+            },
+            Key::l if shift => {
+                let _ = WidgetExt::activate_action(self, "win.filter", None);
+            }
+            Key::_1 | Key::KP_1 => {
+                let _ = WidgetExt::activate_action(self, "win.number-format", None);
+            }
+            Key::semicolon => {
+                self.start_edit(Mode::Enter, true);
+                self.write_today();
             }
             Key::d => {
                 self.run("edit.fillDown", json!({}));
@@ -935,6 +999,23 @@ fn step(sheet: &Sheet, from: CellRef, dr: i64, dc: i64) -> CellRef {
             return sheet.merge_at(at).map_or(at, |m| m.start);
         }
     }
+}
+
+/// Si el puntero está sobre el borde de una selección. Más por fuera que por dentro, para no
+/// estorbar al pulsar en la celda.
+fn on_border(r: &Rect, x: f64, y: f64) -> bool {
+    const OUT: f32 = 3.0;
+    const IN: f32 = 2.0;
+    let p = gtk::graphene::Point::new(x as f32, y as f32);
+    r.inset_r(-OUT, -OUT).contains_point(&p) && !r.inset_r(IN, IN).contains_point(&p)
+}
+
+/// Dónde queda `source` al llevarlo, cogido por `press`, hasta `to`, sin salirse de la hoja.
+fn carry(source: RangeRef, press: CellRef, to: CellRef) -> RangeRef {
+    let along = |from: u32, size: u32, press: u32, to: u32, max: u32| (from as i64 + to as i64 - press.clamp(from, from + size - 1) as i64).clamp(0, (max - size) as i64) as u32;
+    let row = along(source.start.row, source.height(), press.row, to.row, MAX_ROWS);
+    let col = along(source.start.col, source.width(), press.col, to.col, MAX_COLS);
+    RangeRef::new(CellRef::new(row, col), CellRef::new(row + source.height() - 1, col + source.width() - 1))
 }
 
 /// El rango que resulta de arrastrar el tirador de relleno: crece en una sola dirección.

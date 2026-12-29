@@ -255,3 +255,72 @@ fn a_password_is_kept() {
     std::fs::remove_file(&path).unwrap();
     assert_eq!(back.edit_text(cell("A2")), "más");
 }
+
+#[test]
+fn a_double_click_fills_as_far_as_the_data_beside_it() {
+    let mut doc = Document::blank("Prueba".into());
+    let put = |doc: &mut Document, c: &str, text: &str| doc.enter(0, cell(c), text, false, false).unwrap();
+    for row in 1..=5 {
+        put(&mut doc, &format!("A{row}"), &row.to_string());
+    }
+    put(&mut doc, "B1", "=A1*2");
+    let range = |r: &str| stem::core::RangeRef::parse(r).unwrap();
+    let target = |doc: &Document, r: &str| stem::reach::fill_down(doc.sheet(), range(r)).map(|r| r.a1());
+    assert_eq!(target(&doc, "B1").as_deref(), Some("B1:B5"));
+    assert_eq!(target(&doc, "D1"), None, "sin datos al lado");
+    assert_eq!(target(&doc, "A5"), None, "ya está al final");
+    // No pisa lo que haya más abajo, como un total.
+    put(&mut doc, "B5", "total");
+    assert_eq!(target(&doc, "B1").as_deref(), Some("B1:B4"));
+    doc.auto_fill(range("B1"), range("B1:B4")).unwrap();
+    assert_eq!(doc.edit_text(cell("B4")), "=A4*2");
+    // Con datos justo debajo, se rellenan otra vez esos.
+    assert_eq!(target(&doc, "B2").as_deref(), Some("B2:B5"));
+    // Ctrl+A: primero los datos, después todo.
+    assert_eq!(stem::reach::around(doc.sheet(), cell("A2"), &[range("A2")]), Some(range("A1:B5")));
+    assert_eq!(stem::reach::around(doc.sheet(), cell("A2"), &[range("A1:B5")]), None);
+    assert_eq!(stem::reach::around(doc.sheet(), cell("F9"), &[range("F9")]), None);
+}
+
+#[test]
+fn moved_cells_keep_their_formulas_and_ask_before_replacing() {
+    let mut doc = Document::blank("Prueba".into());
+    for (c, text) in [("A1", "3"), ("B1", "=A1*2"), ("D4", "ocupada")] {
+        doc.enter(0, cell(c), text, false, false).unwrap();
+    }
+    let from = stem::core::RangeRef::parse("A1").unwrap();
+    assert_eq!(doc.move_cells(from, cell("D4"), false), Ok(false));
+    assert_eq!(doc.edit_text(cell("A1")), "3");
+    assert_eq!(doc.move_cells(from, cell("C2"), false), Ok(true));
+    assert_eq!((doc.edit_text(cell("C2")), doc.edit_text(cell("B1"))), ("3".into(), "=C2*2".into()));
+    doc.run("edit.undo", serde_json::json!({})).unwrap();
+    assert_eq!(doc.edit_text(cell("A1")), "3");
+}
+
+#[test]
+fn a_typed_address_is_a_link_that_one_undo_turns_back_into_text() {
+    let mut doc = Document::blank("Prueba".into());
+    doc.enter(0, cell("B2"), "www.gnome.org", false, false).unwrap();
+    assert_eq!(doc.sheet().hyperlinks[&cell("B2")].target, "https://www.gnome.org");
+    doc.run("edit.undo", serde_json::json!({})).unwrap();
+    assert!(doc.sheet().hyperlinks.is_empty());
+    assert_eq!(doc.edit_text(cell("B2")), "www.gnome.org");
+}
+
+#[test]
+fn a_password_is_put_changed_and_removed() {
+    let path = std::env::temp_dir().join(format!("stem-clave-{}.xlsx", std::process::id()));
+    let mut doc = Document::blank("Prueba".into());
+    doc.enter(0, cell("A1"), "secreto", false, false).unwrap();
+    doc.save(&path).unwrap();
+    doc.set_password(Some("uno")).unwrap();
+    assert!(doc.is_dirty(), "falta guardarlo");
+    doc.save(&path).unwrap();
+    assert!(!doc.is_dirty());
+    assert!(matches!(Document::open(&path, None), Err(stem::document::OpenError::NeedsPassword)));
+    let mut back = Document::open(&path, Some("uno")).unwrap();
+    back.set_password(None).unwrap();
+    back.save(&path).unwrap();
+    assert_eq!(Document::open(&path, None).unwrap().edit_text(cell("A1")), "secreto");
+    std::fs::remove_file(&path).unwrap();
+}

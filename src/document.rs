@@ -1,5 +1,5 @@
 //! Un libro abierto: una sesión del motor, su archivo y lo que se perdería al guardarlo.
-use crate::{formula_text, i18n, inherit, local, memory, paste};
+use crate::{formula_text, i18n, inherit, local, memory, paste, reach};
 use gridcraft_core::{CellRef, RangeRef, Region, Value, parse, region};
 use gridcraft_engine::{DocState, EngineError, Selection, Session, Trust, compare::Compare, display, formula::FormulaLocale, io};
 use gridcraft_engine::cmd::data::{FilterChoice, filter_choices};
@@ -18,6 +18,8 @@ pub struct Document {
     pub origin: Option<PathBuf>,
     /// La contraseña con la que se abrió: se vuelve a poner al guardar.
     password: Option<io::Password>,
+    /// Se ha puesto o quitado la contraseña y aún no se ha guardado.
+    relocked: bool,
     /// Segmentaciones que ya faltan en el archivo guardado.
     lost: Vec<String>,
     title: String,
@@ -98,7 +100,7 @@ impl Document {
             d.undo.clear();
             d.saved = d.wb.clone();
         }
-        Document { session, path: None, origin: None, password: None, lost: Vec::new(), title, recent: Vec::new() }
+        Document { session, path: None, origin: None, password: None, relocked: false, lost: Vec::new(), title, recent: Vec::new() }
     }
 
     pub fn open(path: &Path, password: Option<&str>) -> Result<Document, OpenError> {
@@ -114,11 +116,8 @@ impl Document {
     }
 
     /// Un libro que se cerró sin guardar: sigue sin estar guardado en ningún sitio.
-    pub fn recovered(copy: &Path, title: String, origin: Option<PathBuf>) -> Result<Document, String> {
-        let mut doc = Self::open(copy, None).map_err(|e| match e {
-            OpenError::Other(e) => e,
-            _ => crate::t!("It is damaged or is not a spreadsheet."),
-        })?;
+    pub fn recovered(copy: &Path, title: String, origin: Option<PathBuf>, password: Option<&str>) -> Result<Document, OpenError> {
+        let mut doc = Self::open(copy, password)?;
         doc.detach(title);
         doc.origin = origin;
         if let Some(state) = doc.session.active_mut() {
@@ -147,7 +146,7 @@ impl Document {
         let mut state = DocState::from_saved(wb, Some(name), title.clone(), Trust::FromFile);
         state.calc = calc;
         session.add_document(state);
-        Ok(Document { session, path: Some(path.to_path_buf()), origin: None, password: password.and_then(|p| io::Password::new(p).ok()), lost: Vec::new(), title, recent: Vec::new() })
+        Ok(Document { session, path: Some(path.to_path_buf()), origin: None, password: password.and_then(|p| io::Password::new(p).ok()), relocked: false, lost: Vec::new(), title, recent: Vec::new() })
     }
 
     /// Los formatos de datos no guardan el ancho de las columnas: se ensanchan las que enseñarían
@@ -214,7 +213,7 @@ impl Document {
         &self.title
     }
     pub fn is_dirty(&self) -> bool {
-        self.state().is_dirty()
+        self.relocked || self.state().is_dirty()
     }
     pub fn region(&self) -> &'static Region {
         self.session.region()
@@ -416,8 +415,32 @@ impl Document {
     }
 
     /// El archivo tiene contraseña.
-    pub fn is_protected(&self) -> bool {
-        self.password.is_some()
+    pub fn password(&self) -> Option<&io::Password> {
+        self.password.as_ref()
+    }
+
+    /// Pone, cambia o quita la contraseña. El archivo no cambia hasta que se guarda.
+    pub fn set_password(&mut self, password: Option<&str>) -> Result<(), String> {
+        self.password = match password {
+            Some(p) => Some(io::Password::new(p).map_err(|_| crate::t!("The password can have at most 255 characters"))?),
+            None => None,
+        };
+        self.relocked = true;
+        Ok(())
+    }
+
+    /// Mueve las celdas de `from` a donde empieza `to`. Devuelve falso, sin mover nada, si allí ya
+    /// hay datos y no se ha dicho que se reemplacen.
+    pub fn move_cells(&mut self, from: RangeRef, to: CellRef, overwrite: bool) -> Result<bool, String> {
+        let params = json!({"range": from.a1(), "to": to.a1(), "overwrite": overwrite});
+        match self.session.execute("range.move", params) {
+            Err(EngineError::Confirm(_)) => Ok(false),
+            Err(e) => Err(explain(&e)),
+            Ok(_) => {
+                self.forget_after_typing(false);
+                Ok(true)
+            }
+        }
     }
 
     /// Segmentaciones de datos y escalas de tiempo que no se guardarían, porque ha cambiado la
@@ -454,6 +477,11 @@ impl Document {
             let _ = self.session.execute("home.numberFormat", json!({"range": target, "sheet": name, "code": code}));
         }
         self.session.group_end(group).map_err(|e| explain(&e))?;
+        // El enlace es otro paso: deshacer una vez deja la dirección como texto.
+        let linked = self.wb().sheet(sheet).is_some_and(|s| s.hyperlinks.contains_key(&cell));
+        if let Some(target) = reach::address(text).filter(|_| !fill && !linked) {
+            let _ = self.session.execute("insert.link", json!({"cell": cell.a1(), "sheet": name, "target": target}));
+        }
         self.forget_after_typing(true);
         Ok(())
     }
@@ -548,6 +576,7 @@ impl Document {
         self.path = Some(path.to_path_buf());
         self.origin = None;
         self.password = password;
+        self.relocked = false;
         self.lost = gridcraft_xlsx::slicers_left_out(&wb);
         let title = self.title.clone();
         if let Some(d) = self.session.active_mut() {

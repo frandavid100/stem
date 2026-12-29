@@ -20,7 +20,7 @@ fn an_open_book_is_not_offered_and_a_lost_one_is() {
     let root = folder("lost");
     let doc = book("abono");
     let copy = recovery::Copy::new(&root).unwrap();
-    copy.write(doc.wb(), doc.title(), Some("/casa/Gastos.xlsx".as_ref())).unwrap();
+    copy.write(doc.wb(), doc.title(), Some("/casa/Gastos.xlsx".as_ref()), None).unwrap();
     assert!(recovery::list(&root).is_empty(), "sigue abierto");
     // Soltar el bloqueo sin descartar es lo que pasa si el programa se cierra de golpe.
     drop(copy);
@@ -28,15 +28,15 @@ fn an_open_book_is_not_offered_and_a_lost_one_is() {
     assert_eq!(records.len(), 1);
     assert_eq!(records[0].name, "Gastos.xlsx");
 
-    let (back, copy) = recovery::recover(&root, &records[0].id).unwrap();
+    let (back, copy) = recovery::recover(&root, &records[0].id, None).unwrap();
     assert_eq!(back.edit_text(CellRef::new(0, 0)), "abono");
     assert!(back.path.is_none() && back.is_dirty());
     assert_eq!(back.origin.as_deref(), Some("/casa/Gastos.xlsx".as_ref()));
     assert!(recovery::list(&root).is_empty(), "ya la tiene el libro recuperado");
-    assert!(recovery::recover(&root, &records[0].id).is_err());
+    assert!(recovery::recover(&root, &records[0].id, None).is_err());
     copy.discard();
     assert_eq!(fs::read_dir(&root).unwrap().count(), 0);
-    copy.write(back.wb(), "x", None).unwrap();
+    copy.write(back.wb(), "x", None, None).unwrap();
     assert_eq!(fs::read_dir(&root).unwrap().count(), 0, "una escritura tardía no la resucita");
     fs::remove_dir_all(root).unwrap();
 }
@@ -45,7 +45,7 @@ fn an_open_book_is_not_offered_and_a_lost_one_is() {
 fn discarding_leaves_the_others_and_unfinished_ones_are_cleaned() {
     let root = folder("discard");
     for text in ["uno", "dos"] {
-        recovery::Copy::new(&root).unwrap().write(book(text).wb(), text, None).unwrap();
+        recovery::Copy::new(&root).unwrap().write(book(text).wb(), text, None, None).unwrap();
     }
     drop(recovery::Copy::new(&root).unwrap());
     let records = recovery::list(&root);
@@ -54,5 +54,23 @@ fn discarding_leaves_the_others_and_unfinished_ones_are_cleaned() {
     assert_eq!(recovery::list(&root), records[1..]);
     assert_eq!(fs::read_dir(&root).unwrap().count(), 1);
     assert!(recovery::preview(&records[1]).is_some());
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn the_copy_of_a_protected_book_needs_its_password() {
+    let root = folder("locked");
+    let mut doc = book("secreto");
+    doc.set_password(Some("clave")).unwrap();
+    recovery::Copy::new(&root).unwrap().write(doc.wb(), doc.title(), None, doc.password()).unwrap();
+    let records = recovery::list(&root);
+    assert!(recovery::preview(&records[0]).is_none(), "no enseña lo que hay dentro");
+    let with = |p| recovery::recover(&root, &records[0].id, p);
+    assert!(matches!(with(None), Err(stem::document::OpenError::NeedsPassword)));
+    assert!(matches!(with(Some("otra")), Err(stem::document::OpenError::WrongPassword)));
+    let (back, copy) = with(Some("clave")).unwrap();
+    assert_eq!(back.edit_text(CellRef::new(0, 0)), "secreto");
+    assert!(back.password().is_some() && back.is_dirty());
+    copy.discard();
     fs::remove_dir_all(root).unwrap();
 }

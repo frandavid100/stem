@@ -157,7 +157,8 @@ impl Grid {
         if self.is_editing() {
             return;
         }
-        let mut text = self.read(|d| d.edit_text(d.selection().active)).unwrap_or_default();
+        // Con un gráfico o una imagen elegidos no hay ninguna celda que leer.
+        let mut text = if self.selected_object().is_some() { String::new() } else { self.read(|d| d.edit_text(d.selection().active)).unwrap_or_default() };
         if let Some((end, _)) = text.char_indices().nth(MAX_PREVIEW) {
             text.truncate(end);
         }
@@ -199,7 +200,9 @@ impl Grid {
             return;
         }
         let Some((sheet, cell)) = self.read(|d| (d.sheet_index(), d.selection().active)) else { return };
-        imp.object.set(None);
+        if self.selected_object().is_some() {
+            self.clear_object();
+        }
         self.set_copied(false);
         let original = self.read(|d| d.edit_text(cell)).unwrap_or_default();
         if !clear && original.chars().nth(MAX_PREVIEW).is_some() {
@@ -216,6 +219,18 @@ impl Grid {
         self.queue_allocate();
         self.queue_draw();
         self.emit(Event::Changed);
+    }
+
+    /// Escribe la fecha de hoy donde está el cursor.
+    pub(super) fn write_today(&self) {
+        let short = self.read(|d| d.region().short_date).unwrap_or("yyyy-mm-dd");
+        let Ok(now) = glib::DateTime::now_local() else { return };
+        let text = short.replace("yyyy", &now.year().to_string());
+        let text = if text.contains("mm") { text.replace("mm", &format!("{:02}", now.month())) } else { text.replace('m', &now.month().to_string()) };
+        let text = if text.contains("dd") { text.replace("dd", &format!("{:02}", now.day_of_month())) } else { text.replace('d', &now.day_of_month().to_string()) };
+        let buffer = &self.imp().buffer;
+        buffer.delete_selection(true, true);
+        buffer.insert_at_cursor(&text);
     }
 
     fn style_editor(&self, cell: CellRef) {
@@ -389,6 +404,7 @@ impl Grid {
                 }
             }
             Key::F4 => self.cycle_absolute(),
+            Key::semicolon if ctrl && !alt => self.write_today(),
             // El punto del teclado numérico es la coma decimal donde se usa coma, como en Excel.
             Key::KP_Decimal | Key::KP_Separator if !ctrl && !alt => {
                 imp.buffer.delete_selection(true, true);

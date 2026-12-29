@@ -9,6 +9,7 @@ pub mod local;
 pub mod look;
 mod memory;
 mod paste;
+pub mod reach;
 pub mod recovery;
 pub mod search;
 

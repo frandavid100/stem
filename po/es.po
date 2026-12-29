@@ -1334,3 +1334,48 @@ msgstr "No hay bastante memoria libre para abrirlo."
 
 msgid "There is not enough free memory to save it. Your changes are still here: close other apps or workbooks and try again."
 msgstr "No hay bastante memoria libre para guardarlo. Los cambios siguen aquí: cierra otras aplicaciones o libros y vuelve a intentarlo."
+
+msgid "The password can have at most 255 characters"
+msgstr "La contraseña puede tener como mucho 255 caracteres"
+
+msgid "The file is encrypted the next time it is saved. Without the password nobody can open it, not even you."
+msgstr "El archivo se cifra la próxima vez que se guarde. Sin la contraseña nadie puede abrirlo, tampoco tú."
+
+msgid "Protect with a Password"
+msgstr "Proteger con contraseña"
+
+msgid "Protect with a Password…"
+msgstr "Proteger con contraseña…"
+
+msgid "Repeat Password"
+msgstr "Repite la contraseña"
+
+msgid "Remove Password"
+msgstr "Quitar contraseña"
+
+msgid "Protect"
+msgstr "Proteger"
+
+msgid "Password"
+msgstr "Contraseña"
+
+msgid "Save the workbook to protect the file"
+msgstr "Guarda el libro para proteger el archivo"
+
+msgid "Save the workbook to remove the password"
+msgstr "Guarda el libro para quitar la contraseña"
+
+msgid "Replace the Data There?"
+msgstr "¿Reemplazar los datos que hay ahí?"
+
+msgid "The cells where you dropped the selection already have data."
+msgstr "Las celdas donde has soltado la selección ya tienen datos."
+
+msgid "Paste What Was Just Copied"
+msgstr "Pegar lo que se acaba de copiar"
+
+msgid "Today's Date"
+msgstr "Fecha de hoy"
+
+msgid "The Data Around, Then Everything"
+msgstr "Los datos de alrededor y después todo"

@@ -225,6 +225,23 @@ pub fn link(ui: &Rc<Ui>) {
     });
 }
 
+/// Al soltar unas celdas sobre otras con datos.
+pub fn overwrite(ui: &Rc<Ui>, from: stem::core::RangeRef, to: CellRef) {
+    let Some(page) = ui.page() else { return };
+    let dialog = adw::AlertDialog::new(Some(&t!("Replace the Data There?")), Some(&t!("The cells where you dropped the selection already have data.")));
+    dialog.add_responses(&[("cancel", &t!("Cancel")), ("replace", &t!("Replace"))]);
+    dialog.set_response_appearance("replace", adw::ResponseAppearance::Destructive);
+    dialog.set_default_response(Some("replace"));
+    dialog.set_close_response("cancel");
+    let ui = ui.clone();
+    glib::spawn_future_local(async move {
+        if dialog.choose_future(Some(&ui.window)).await == "replace" {
+            page.grid.move_cells(from, to, true);
+        }
+        page.grid.grab_focus();
+    });
+}
+
 pub fn chart_title(ui: &Rc<Ui>) {
     let Some(page) = ui.page() else { return };
     let Some(object) = page.grid.selected_object() else { return };
@@ -273,6 +290,7 @@ pub fn shortcuts(ui: &Rc<Ui>) {
                 (t!("Undo"), "<Control>z"),
                 (t!("Redo"), "<Control>y"),
                 (t!("Repeat Last Action"), "F4"),
+                (t!("Paste What Was Just Copied"), "Return"),
                 (t!("Paste Values Only"), "<Control><Shift>v"),
                 (t!("Find in Workbook"), "<Control>f"),
                 (t!("Replace"), "<Control>h"),
@@ -287,6 +305,10 @@ pub fn shortcuts(ui: &Rc<Ui>) {
                 (t!("Fill the Selection"), "<Control>Return"),
                 (t!("Fill Down"), "<Control>d"),
                 (t!("Fill Right"), "<Control>r"),
+                (t!("Sum"), "<Alt>equal"),
+                (t!("Today's Date"), "<Control>semicolon"),
+                (t!("Number Format"), "<Control>1"),
+                (t!("Filter"), "<Control><Shift>l"),
                 (t!("Insert Link…"), "<Control>k"),
                 (t!("Fixed Reference in a Formula"), "F4"),
             ],
@@ -298,7 +320,7 @@ pub fn shortcuts(ui: &Rc<Ui>) {
                 (t!("Extend"), "<Shift>Left <Shift>Right"),
                 (t!("Whole Column"), "<Control>space"),
                 (t!("Whole Row"), "<Shift>space"),
-                (t!("Everything"), "<Control>a"),
+                (t!("The Data Around, Then Everything"), "<Control>a"),
             ],
         ),
         (

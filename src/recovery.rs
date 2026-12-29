@@ -3,7 +3,7 @@
 //! Cada libro con cambios tiene su carpeta, bloqueada mientras está abierto. El sistema suelta el
 //! bloqueo cuando el programa termina, de la manera que sea: lo que queda sin bloquear es lo que
 //! hay que recuperar.
-use crate::{document::Document, model::Workbook};
+use crate::{document::{Document, OpenError}, model::Workbook};
 use gridcraft_engine::io;
 use serde_json::{Value as Json, json};
 use std::{
@@ -80,7 +80,8 @@ impl Copy {
     }
 
     /// Guarda el libro. Se puede llamar desde otro hilo, y si falla queda la copia anterior.
-    pub fn write(&self, wb: &Workbook, name: &str, origin: Option<&Path>) -> Result<(), String> {
+    /// La de un libro con contraseña se cifra con ella.
+    pub fn write(&self, wb: &Workbook, name: &str, origin: Option<&Path>, password: Option<&io::Password>) -> Result<(), String> {
         let _one = self.writing.lock().unwrap_or_else(PoisonError::into_inner);
         if self.gone.load(Ordering::SeqCst) {
             return Ok(());
@@ -90,7 +91,10 @@ impl Copy {
         }
         let macros = name.rsplit('.').next().is_some_and(|e| e.eq_ignore_ascii_case("xlsm") || e.eq_ignore_ascii_case("xltm"));
         let file = self.folder.join(NAMES[macros as usize]);
-        let bytes = io::save_file_bytes(wb, &file.to_string_lossy()).map_err(|e| e.to_string())?;
+        let mut bytes = io::save_file_bytes(wb, &file.to_string_lossy()).map_err(|e| e.to_string())?;
+        if let Some(password) = password {
+            bytes = io::encrypt(&bytes, password).map_err(|e| e.to_string())?;
+        }
         let time = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_secs();
         let info = json!({"name": name, "origin": origin.map(|p| p.to_string_lossy()), "saved_at": time});
         replace(&self.folder.join(INFO), info.to_string().as_bytes()).and_then(|()| replace(&file, &bytes)).map_err(|e| e.to_string())
@@ -162,15 +166,15 @@ fn take(root: &Path, id: &str) -> Option<(Record, Copy)> {
 
 /// Abre una copia como libro sin guardar. La copia sigue en el disco y pasa a ser la del libro
 /// abierto, así que otro cierre de golpe tampoco lo pierde.
-pub fn recover(root: &Path, id: &str) -> Result<(Document, Copy), String> {
-    let (record, copy) = take(root, id).ok_or_else(|| crate::t!("It is open in another window or no longer exists."))?;
-    let doc = Document::recovered(&record.file, record.name, record.origin)?;
+pub fn recover(root: &Path, id: &str, password: Option<&str>) -> Result<(Document, Copy), OpenError> {
+    let (record, copy) = take(root, id).ok_or_else(|| OpenError::Other(crate::t!("It is open in another window or no longer exists.")))?;
+    let doc = Document::recovered(&record.file, record.name, record.origin, password)?;
     Ok((doc, copy))
 }
 
 /// El libro de una copia, solo para enseñarlo.
 pub fn preview(record: &Record) -> Option<Document> {
-    Document::recovered(&record.file, record.name.clone(), None).ok()
+    Document::recovered(&record.file, record.name.clone(), None, None).ok()
 }
 
 pub fn discard(root: &Path, id: &str) {

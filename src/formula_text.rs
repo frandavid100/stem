@@ -51,6 +51,16 @@ pub fn display(text: &str, locale: FormulaLocale, wb: &Workbook, sheet: usize) -
     }
 }
 
+/// «enero 2027», «enero de 2027» y «15 de enero», escritos como los entiende el motor, que ya sabe
+/// leer «15 de enero de 2027».
+fn month_date(text: &str, region: &Region) -> Option<String> {
+    let words: Vec<&str> = text.split_whitespace().filter(|w| *w != "de" && *w != "del").collect();
+    let &[a, b] = words.as_slice() else { return None };
+    let digits = |w: &str, len: std::ops::RangeInclusive<usize>| len.contains(&w.len()) && w.bytes().all(|b| b.is_ascii_digit());
+    let is = region.month_from_name(a).is_some() && digits(b, 4..=4) || digits(a, 1..=2) && region.month_from_name(b).is_some();
+    is.then(|| format!("{a}-{b}"))
+}
+
 /// Lo tecleado, como lo entiende el motor. El error es de una fórmula que no se puede leer.
 pub fn canonical(
     text: &str,
@@ -67,6 +77,8 @@ pub fn canonical(
     if let Some(value) = local::typed(text).filter(|_| locale == FormulaLocale::Es) {
         return Ok(value.to_string());
     }
+    let date = month_date(text, region);
+    let text = date.as_deref().unwrap_or(text);
     if let Some(typed) = parse::canonical_typed_input(text, wb.date_system, region) {
         return Ok(typed);
     }
@@ -144,6 +156,16 @@ mod tests {
 
     fn enter(text: &str) -> Result<String, ParseError> {
         canonical(text, FormulaLocale::Es, gridcraft_core::region::lookup("es-ES"), &Workbook::new(), 0, CellRef::new(9, 9))
+    }
+
+    #[test]
+    fn months_written_with_spaces_are_dates() {
+        for (typed, stored) in [("enero 2027", "Jan-2027"), ("Enero de 2027", "Jan-2027"), ("ene 2027", "Jan-2027"), ("15 de enero", "15-Jan"), ("3 mar", "3-mar")] {
+            assert_eq!(enter(typed).unwrap(), stored);
+        }
+        for text in ["mayo 1", "enero 27", "enero", "2027 enero", "3 mayores", "Hotel de 2027"] {
+            assert_eq!(enter(text).unwrap(), text);
+        }
     }
 
     #[test]

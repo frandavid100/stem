@@ -484,6 +484,16 @@ impl Bar {
         }
     }
 
+    /// Abre los formatos de número, estén en la barra o dentro de «Más opciones».
+    pub fn open_formats(&self) {
+        let button = |w: &gtk::Widget| w.ancestor(gtk::MenuButton::static_type()).and_downcast::<gtk::MenuButton>();
+        let Some(formats) = button(self.format.upcast_ref()) else { return };
+        if let Some(more) = button(formats.upcast_ref()).filter(|_| !formats.is_mapped()) {
+            more.popup();
+        }
+        formats.popup();
+    }
+
     pub fn update(&self, doc: &Document, object: Option<ObjRef>) {
         self.updating.set(true);
         let (wb, sheet, selection) = (doc.wb(), doc.sheet(), doc.selection());

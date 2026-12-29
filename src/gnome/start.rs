@@ -1,6 +1,7 @@
 //! Inicio, en el panel de un libro sin tocar: lo que se puede recuperar y las plantillas. También
 //! las copias de los libros con cambios, que se ponen al día cada poco.
 use super::{
+    files,
     grid::Grid,
     ui::{Page, Ui, windows},
 };
@@ -68,8 +69,7 @@ pub fn watch() {
 fn back_up(ui: &Rc<Ui>, page: &Rc<Page>) {
     let Ok(doc) = page.doc.try_borrow() else { return };
     let backup = &page.backup;
-    // Una copia sin contraseña de un libro que la tiene dejaría su contenido a la vista.
-    if !doc.is_dirty() || doc.is_protected() {
+    if !doc.is_dirty() {
         return backup.discard();
     }
     let wb = doc.wb().clone();
@@ -85,12 +85,13 @@ fn back_up(ui: &Rc<Ui>, page: &Rc<Page>) {
         },
     };
     let (name, origin) = (doc.title().to_string(), doc.path.clone().or(doc.origin.clone()));
+    let password = doc.password().cloned();
     backup.writing.set(true);
     let state = Arc::downgrade(&wb);
     let (ui, page) = (Rc::downgrade(ui), page.clone());
     glib::spawn_future_local(async move {
         let start = Instant::now();
-        let result = gio::spawn_blocking(move || copy.write(&wb, &name, origin.as_deref())).await;
+        let result = gio::spawn_blocking(move || copy.write(&wb, &name, origin.as_deref(), password.as_ref())).await;
         page.backup.writing.set(false);
         page.backup.next.set(Some(Instant::now() + start.elapsed() * 5));
         page.backup.copied.replace(state);
@@ -192,13 +193,27 @@ pub fn choose(ui: &Rc<Ui>, choice: Choice) {
 }
 
 async fn recover(ui: &Rc<Ui>, id: String) {
-    ui.busy.start();
-    let result = gio::spawn_blocking(move || recovery::recover(&recovery::root(), &id)).await;
-    ui.busy.stop();
-    match result {
-        Ok(Ok((doc, copy))) => ui.add_page_with(doc, Some(copy)),
-        Ok(Err(e)) => dialogs::open_failed(&ui.window, &t!("Recovery Copy"), &e).await,
-        Err(_) => dialogs::open_failed(&ui.window, &t!("Recovery Copy"), &t!("Stem found something in it that it does not understand.")).await,
+    let of = id.clone();
+    let name = gio::spawn_blocking(move || recovery::list(&recovery::root()).into_iter().find(|r| r.id == of).map(|r| r.name)).await.ok().flatten();
+    let name = name.unwrap_or_else(|| t!("Recovery Copy"));
+    let mut password: Option<String> = None;
+    loop {
+        ui.busy.start();
+        let (id, with) = (id.clone(), password.clone());
+        let result = gio::spawn_blocking(move || recovery::recover(&recovery::root(), &id, with.as_deref())).await;
+        ui.busy.stop();
+        match result {
+            Ok(Ok((doc, copy))) => ui.add_page_with(doc, Some(copy)),
+            Ok(Err(e @ (OpenError::NeedsPassword | OpenError::WrongPassword))) => {
+                password = files::ask_password(ui, &name, matches!(e, OpenError::WrongPassword)).await;
+                if password.is_some() {
+                    continue;
+                }
+            }
+            Ok(Err(OpenError::Other(e))) => dialogs::open_failed(&ui.window, &t!("Recovery Copy"), &e).await,
+            Err(_) => dialogs::open_failed(&ui.window, &t!("Recovery Copy"), &t!("Stem found something in it that it does not understand.")).await,
+        }
+        break;
     }
     refresh();
 }

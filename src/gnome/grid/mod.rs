@@ -32,6 +32,8 @@ pub enum Event {
     Context(f64, f64),
     Filter(CellRef, gdk::Rectangle),
     OpenLink(String),
+    /// Donde se quieren soltar estas celdas ya hay datos.
+    Overwrite(RangeRef, CellRef),
 }
 
 /// Posiciones de filas y columnas de una hoja, en píxeles del motor (96 ppp, sin zoom).
@@ -387,7 +389,12 @@ impl Grid {
         self.imp().object.get()
     }
     pub fn clear_object(&self) {
-        self.imp().object.set(None);
+        self.set_object(None);
+    }
+    /// Elige un gráfico o una imagen, o ninguno. La barra de fórmulas lo sigue.
+    pub(super) fn set_object(&self, object: Option<ObjRef>) {
+        self.imp().object.set(object);
+        self.load_text();
         self.queue_draw();
     }
     pub fn set_copied(&self, on: bool) {

@@ -207,10 +207,11 @@ impl Ui {
         view.add_top_bar(&header);
         view.add_top_bar(&tab_bar);
         view.add_top_bar(&formula_bar);
-        view.set_content(Some(&tabs));
+        // Los avisos salen sobre la hoja, como en Leaf, sin tapar la barra de abajo.
         let toasts = adw::ToastOverlay::new();
-        toasts.set_child(Some(&view));
-        let split = adw::OverlaySplitView::builder().content(&toasts).min_sidebar_width(240.0).max_sidebar_width(240.0).build();
+        toasts.set_child(Some(&tabs));
+        view.set_content(Some(&toasts));
+        let split = adw::OverlaySplitView::builder().content(&view).min_sidebar_width(240.0).max_sidebar_width(240.0).build();
         split.bind_property("show-sidebar", &sidebar_button, "active").bidirectional().sync_create().build();
         for hidden in [main_menu.upcast_ref::<gtk::Widget>(), search.upcast_ref()] {
             split.bind_property("show-sidebar", hidden, "visible").invert_boolean().sync_create().build();
@@ -421,7 +422,7 @@ impl Ui {
     }
 
     fn add_actions(self: &Rc<Self>) {
-        let plain: [(&str, fn(&Rc<Ui>)); 28] = [
+        let plain: [(&str, fn(&Rc<Ui>)); 30] = [
             ("new", |ui| ui.new_document()),
             ("recoverable", |ui| {
                 ui.new_document();
@@ -438,6 +439,12 @@ impl Ui {
             ("save-as", |ui| files::save_as(ui)),
             ("export-pdf", |ui| files::export_pdf(ui)),
             ("print", |ui| files::print(ui)),
+            ("protect", |ui| files::protect(ui)),
+            ("number-format", |ui| {
+                if let Some(bar) = ui.bar.get() {
+                    bar.open_formats();
+                }
+            }),
             ("close-tab", |ui| {
                 if let Some(page) = ui.page() {
                     ui.tabs.close_page(&page.tab);
@@ -760,6 +767,7 @@ impl Ui {
             Event::Context(x, y) => self.context_menu(x, y),
             Event::Filter(cell, at) => dialogs::filter(self, cell, at),
             Event::OpenLink(target) => self.follow(target),
+            Event::Overwrite(from, to) => dialogs::overwrite(self, from, to),
         }
     }
 
@@ -812,6 +820,7 @@ impl Ui {
         let sheet = doc.sheet();
         let selection = doc.selection();
         let object = page.grid.selected_object();
+        self.formula.set_editable(object.is_none());
         if self.name_box.focus_child().is_none() {
             self.name_box.set_text(&match object.map(|o| o.kind) {
                 Some(ObjKind::Chart) => t!("Chart"),
@@ -998,7 +1007,7 @@ fn document_menu(history: &gio::Menu) -> (gtk::MenuButton, Zoom) {
     let menu = gio::Menu::new();
     section(&menu, [Zoom::item()]);
     menu.append_section(None, history);
-    section(&menu, [item(t!("Save"), "win.save"), item(t!("Save As…"), "win.save-as"), item(t!("Export as PDF…"), "win.export-pdf"), item(t!("Print…"), "win.print")]);
+    section(&menu, [item(t!("Save"), "win.save"), item(t!("Save As…"), "win.save-as"), item(t!("Export as PDF…"), "win.export-pdf"), item(t!("Print…"), "win.print"), item(t!("Protect with a Password…"), "win.protect")]);
     section(&menu, [item(t!("Freeze Rows and Columns Before the Cell"), "win.freeze"), item(t!("Grid Lines"), "win.gridlines")]);
     let popover = gtk::PopoverMenu::from_model(Some(&menu));
     let zoom = Zoom::new("win.zoom-out", "win.zoom-in", &[], |percent| format!("win.zoom({percent}.0)"));

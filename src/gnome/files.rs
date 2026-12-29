@@ -63,7 +63,7 @@ pub fn open(ui: &Rc<Ui>, file: gio::File) {
                     super::recent::remember(&path);
                 }
                 Ok(Err(e @ (OpenError::NeedsPassword | OpenError::WrongPassword))) => {
-                    password = ask_password(&ui, &path, matches!(e, OpenError::WrongPassword)).await;
+                    password = ask_password(&ui, &file_name(&path), matches!(e, OpenError::WrongPassword)).await;
                     if password.is_some() {
                         continue;
                     }
@@ -104,7 +104,7 @@ pub fn compare(ui: &Rc<Ui>) {
                     ui.fill_sidebar();
                 }
                 Ok(Err(e @ (OpenError::NeedsPassword | OpenError::WrongPassword))) => {
-                    password = ask_password(&ui, &path, matches!(e, OpenError::WrongPassword)).await;
+                    password = ask_password(&ui, &file_name(&path), matches!(e, OpenError::WrongPassword)).await;
                     if password.is_some() {
                         continue;
                     }
@@ -138,8 +138,7 @@ fn folder(path: &Path) -> String {
     }
 }
 
-async fn ask_password(ui: &Ui, path: &Path, wrong: bool) -> Option<String> {
-    let name = file_name(path);
+pub async fn ask_password(ui: &Ui, name: &str, wrong: bool) -> Option<String> {
     let dialog = adw::AlertDialog::new(Some(&t!("Password Required")), Some(&if wrong { t!("The password is not correct. Try again.") } else { t!("“{name}” is protected.", name = name) }));
     let entry = gtk::PasswordEntry::builder().show_peek_icon(true).activates_default(true).build();
     dialog.set_extra_child(Some(&entry));
@@ -149,6 +148,68 @@ async fn ask_password(ui: &Ui, path: &Path, wrong: bool) -> Option<String> {
     dialog.set_close_response("cancel");
     dialog.set_focus(Some(&entry));
     (dialog.choose_future(Some(&ui.window)).await == "open").then(|| entry.text().to_string())
+}
+
+/// Pone, cambia o quita la contraseña del libro, como en Leaf.
+pub fn protect(ui: &Rc<Ui>) {
+    let Some(page) = ui.page() else { return };
+    if !page.grid.commit(false) {
+        return;
+    }
+    let body = t!("The file is encrypted the next time it is saved. Without the password nobody can open it, not even you.");
+    let dialog = adw::AlertDialog::new(Some(&t!("Protect with a Password")), Some(&body));
+    let entry = |label: String| {
+        let entry = gtk::PasswordEntry::builder().show_peek_icon(true).activates_default(true).placeholder_text(&label).build();
+        entry.update_property(&[gtk::accessible::Property::Label(&label)]);
+        entry
+    };
+    let (first, second) = (entry(t!("Password")), entry(t!("Repeat Password")));
+    let fields = gtk::Box::new(gtk::Orientation::Vertical, 6);
+    fields.append(&first);
+    fields.append(&second);
+    dialog.set_extra_child(Some(&fields));
+    dialog.add_response("cancel", &t!("Cancel"));
+    if page.doc.borrow().password().is_some() {
+        dialog.add_response("remove", &t!("Remove Password"));
+        dialog.set_response_appearance("remove", adw::ResponseAppearance::Destructive);
+    }
+    dialog.add_response("protect", &t!("Protect"));
+    dialog.set_response_appearance("protect", adw::ResponseAppearance::Suggested);
+    dialog.set_response_enabled("protect", false);
+    dialog.set_default_response(Some("protect"));
+    dialog.set_close_response("cancel");
+    dialog.set_focus(Some(&first));
+    for changed in [&first, &second] {
+        changed.connect_changed(glib::clone!(
+            #[weak]
+            dialog,
+            #[weak]
+            first,
+            #[weak]
+            second,
+            move |_| {
+                let same = !first.text().is_empty() && first.text() == second.text();
+                dialog.set_response_enabled("protect", same);
+                if same || second.text().is_empty() { second.remove_css_class("error") } else { second.add_css_class("error") }
+            }
+        ));
+    }
+    let ui = ui.clone();
+    glib::spawn_future_local(async move {
+        let password = match dialog.choose_future(Some(&ui.window)).await.as_str() {
+            "protect" => Some(first.text().to_string()),
+            "remove" => None,
+            _ => return,
+        };
+        let result = page.doc.borrow_mut().set_password(password.as_deref());
+        if let Err(e) = result {
+            return ui.toast(&e);
+        }
+        // La copia de recuperación que hubiera tenía la contraseña de antes, o ninguna.
+        page.backup.discard();
+        ui.update();
+        ui.toast(&if password.is_some() { t!("Save the workbook to protect the file") } else { t!("Save the workbook to remove the password") });
+    });
 }
 
 pub fn save(ui: &Rc<Ui>) {
