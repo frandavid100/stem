@@ -68,6 +68,58 @@ jobs:
           sleep 1; xvfb-run -a -s '-screen 0 1400x1000x24' dbus-run-session -- bash -e start.sh
           unzip -p "$HOME/Bookshop.xlsx" xl/worksheets/sheet1.xml | grep -o '<f>2+3</f>'
           ls -R "$HOME/.var/app/$ID" | head -30
+          # A small copy in the log, for sessions that can read logs but not artifacts.
+          convert shots/open.png shots/edited.png +append -resize 1600x -colors 64 png8:small.png
+          echo "SHOT $(base64 -w0 small.png)"
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: flatpark-check, path: shots/ }
+  # Adds the archive to a release that is already public, once the store page has been approved.
+  # It never replaces a file, and only accepts the exact archive that the package pins.
+  publish:
+    needs: check
+    if: github.event_name == 'push' && contains(github.event.head_commit.message, '[publish-flatpark-archive]')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      MANIFEST: packaging/flatpark/io.github.frandavid100.stem.yml
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - run: |
+          sudo apt-get update -q; sudo apt-get install -yq ostree
+          tag=$(sed -n 's#.*/download/\(v[^/]*\)/.*#\1#p' "$MANIFEST")
+          mkdir dist
+          gh release download "$tag" --dir dist --pattern 'Stem-*-x86_64.flatpak' --pattern SHA256SUMS
+          (cd dist && sha256sum --check --ignore-missing SHA256SUMS)
+          archive=$(packaging/flatpark-tree.sh dist/Stem-*-x86_64.flatpak dist)
+          echo "$(sed -n 's/.*sha256: //p' "$MANIFEST")  $archive" | sha256sum --check
+          gh release upload "$tag" "$archive"
+  # FlatPark's own checks, with the archive that anyone can download.
+  public:
+    needs: publish
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      ID: io.github.frandavid100.stem
+      GITHUB_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - run: |
+          sudo apt-get update -q
+          sudo apt-get install -yq flatpak flatpak-builder ostree libarchive-tools appstream jq bubblewrap
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          flatpak --user remote-add --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+          git clone -q --depth 1 https://github.com/flatpark/flatpark "$HOME/flatpark"
+          cp -R packaging/flatpark "$HOME/flatpark/registry/$ID"
+          cd "$HOME/flatpark"
+          npm ci --silent --prefix site
+          node scripts/read-descriptor.mjs "registry/$ID/flatpark.yml"
+          node scripts/audit-descriptor.mjs "registry/$ID/flatpark.yml"
+          (cd "registry/$ID" && ./resolve-update.sh)
+          dbus-run-session -- ./scripts/publish.sh --verify "$ID"
+          ./scripts/check-apply-extra.sh "$ID"
