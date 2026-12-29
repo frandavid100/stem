@@ -1088,3 +1088,99 @@ msgstr "No tienes permiso para usar este archivo o su carpeta."
 
 msgid "There is no space left on the disk."
 msgstr "No queda espacio en el disco."
+
+msgid "Charts"
+msgstr "Gráficos"
+
+msgid "Comments"
+msgstr "Comentarios"
+
+msgid "Errors"
+msgstr "Errores"
+
+msgid "Names"
+msgstr "Nombres"
+
+msgid "Tables"
+msgstr "Tablas"
+
+msgid "It is open in another window or no longer exists."
+msgstr "Está abierto en otra ventana o ya no existe."
+
+msgid "No Author"
+msgstr "Sin autor"
+
+msgid "No Cells with Errors"
+msgstr "No hay celdas con error"
+
+msgid "No Comments"
+msgstr "No hay comentarios"
+
+msgid "Notes are added from the ⋮ menu of the bottom bar"
+msgstr "Las notas se añaden desde el menú ⋮ de la barra inferior"
+
+msgid "Recovery Copy"
+msgstr "Copia de recuperación"
+
+msgid "Recovery copies could not be saved. Save your work often."
+msgstr "No se han podido guardar las copias de recuperación. Guarda tu trabajo a menudo."
+
+msgid "Reopen"
+msgstr "Volver a abrir"
+
+msgid "Resolve"
+msgstr "Resolver"
+
+msgid "Side Panel"
+msgstr "Panel lateral"
+
+msgid "Stem cannot save with a password: the file would be left without it."
+msgstr "Stem no puede guardar con contraseña: el archivo se quedaría sin ella."
+
+msgid "Stem does not have one of the functions of this formula"
+msgstr "Stem no tiene una de las funciones de esta fórmula"
+
+msgid "Templates with a password cannot be used."
+msgstr "No se pueden usar plantillas con contraseña."
+
+msgid "The formula cannot be calculated"
+msgstr "La fórmula no se puede calcular"
+
+msgid "The formula divides by zero or by an empty cell"
+msgstr "La fórmula divide entre cero o entre una celda vacía"
+
+msgid "The formula needs another workbook"
+msgstr "La fórmula necesita otro libro"
+
+msgid "The formula points to a cell that no longer exists"
+msgstr "La fórmula apunta a una celda que ya no existe"
+
+msgid "The formula uses a name that does not exist"
+msgstr "La fórmula usa un nombre que no existe"
+
+msgid "The formula uses a value of the wrong type"
+msgstr "La fórmula usa un valor que no es del tipo adecuado"
+
+msgid "The ranges of the formula do not cross"
+msgstr "Los rangos de la fórmula no se cruzan"
+
+msgid "The result is not a valid number"
+msgstr "El resultado no es un número válido"
+
+msgid "The value it looks for has not been found"
+msgstr "No se ha encontrado el valor que busca"
+
+msgid "There are workbooks to recover"
+msgstr "Hay libros por recuperar"
+
+msgid "There is no templates folder on this computer"
+msgstr "No hay carpeta de plantillas en este equipo"
+
+msgid "There is not enough free space for all the results"
+msgstr "No hay sitio libre para todos los resultados"
+
+msgid "They will appear here as you fix the others."
+msgstr "Aparecerán aquí cuando corrijas los demás."
+
+msgid "{n} more errors"
+msgstr "{n} errores más"

@@ -5,6 +5,7 @@ mod functions_es;
 pub mod i18n;
 pub mod local;
 pub mod look;
+pub mod recovery;
 
 pub use gridcraft_core as core;
 pub use gridcraft_engine as engine;

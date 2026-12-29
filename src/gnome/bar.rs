@@ -4,7 +4,7 @@ use super::{
 };
 use adw::prelude::*;
 use gtk::{gio, glib};
-use posy_ui::{Color, ElementMenu, Group, Page, Palette, Placement, Tool, Toolbar};
+use posy_ui::{Color, ElementMenu, Group, Page, Palette, Placement, Tool, Toolbar, icons};
 use serde_json::{Value as Json, json};
 use std::{
     cell::Cell,
@@ -219,7 +219,7 @@ impl Bar {
         font.set_hexpand(true);
         font_row.append(&font);
         font_row.append(&strike);
-        let text = menu_button("stem-text-color-symbolic", t!("Text"));
+        let text = menu_button(icons::TEXT, t!("Text"));
         text.set_popover(Some(&popover(&[
             font_row.upcast_ref(),
             heading(t!("Text Color")).upcast_ref(),
@@ -228,7 +228,7 @@ impl Bar {
 
         // Celda.
         let fill_color = Self::palette(ui, t!("No Fill"), "home.fillColor");
-        let fill = menu_button("stem-fill-symbolic", t!("Fill Color"));
+        let fill = menu_button(icons::FILL, t!("Fill Color"));
         fill.set_popover(Some(&popover(&[fill_color.root.upcast_ref()])));
 
         let borders = menu_button("stem-borders-symbolic", t!("Borders"));
@@ -246,12 +246,12 @@ impl Bar {
             toggle("format-justify-right-symbolic", t!("Align Right")),
         ];
         let align_v = [
-            toggle("stem-align-top-symbolic", t!("Align Top")),
-            toggle("stem-align-middle-symbolic", t!("Center Vertically")),
-            toggle("stem-align-bottom-symbolic", t!("Align Bottom")),
+            toggle(icons::ALIGN_TOP, t!("Align Top")),
+            toggle(icons::ALIGN_MIDDLE, t!("Center Vertically")),
+            toggle(icons::ALIGN_BOTTOM, t!("Align Bottom")),
         ];
         let wrap = toggle("stem-wrap-symbolic", t!("Wrap Text"));
-        let merge = toggle("stem-merge-symbolic", t!("Merge Cells"));
+        let merge = toggle(icons::MERGE, t!("Merge Cells"));
         let align = menu_button("format-justify-left-symbolic", t!("Alignment"));
         let as_widgets = |b: &[gtk::ToggleButton; 3]| b.clone().map(|b| b.upcast::<gtk::Widget>());
         let (h, v) = (as_widgets(&align_h), as_widgets(&align_v));
@@ -313,14 +313,14 @@ impl Bar {
                         always("bold", "format-text-bold-symbolic", t!("Bold"), &bold),
                         always("italic", "format-text-italic-symbolic", t!("Italic"), &italic),
                         always("underline", "format-text-underline-symbolic", t!("Underline"), &underline),
-                        Tool::new("size", "stem-size-symbolic", &t!("Font Size"), &size),
-                        Tool::new("text", "stem-text-color-symbolic", &t!("Text"), &text),
+                        Tool::new("size", icons::FONT_SIZE, &t!("Font Size"), &size),
+                        Tool::new("text", icons::TEXT, &t!("Text"), &text),
                     ],
                 ),
                 Group::new(
                     &t!("Cells"),
                     vec![
-                        Tool::new("fill", "stem-fill-symbolic", &t!("Fill Color"), &fill),
+                        Tool::new("fill", icons::FILL, &t!("Fill Color"), &fill),
                         Tool::new("borders", "stem-borders-symbolic", &t!("Borders"), &borders),
                         Tool::new("align", "format-justify-left-symbolic", &t!("Alignment"), &align),
                         Tool::new("functions", "stem-sum-symbolic", &t!("Functions"), &sum),
@@ -609,18 +609,18 @@ fn elements(ui: &Rc<Ui>) -> Vec<Tool> {
     link.insert().command(&t!("Insert Link…"), "win.link-add");
 
     vec![
-        Tool::menu("table", "stem-table-symbolic", &table_menu(ui)).of("table"),
+        Tool::menu("table", icons::TABLE, &table_menu(ui)).of("table"),
         Tool::new("table-style", "stem-table-style-symbolic", &t!("Table Style"), &style).only_of("table"),
         Tool::toggle("table-total", "stem-table-total-symbolic", &t!("Total Row"), "win.table-total").only_of("table"),
         Tool::menu("chart", "stem-chart-symbolic", &chart_menu()).of("chart"),
         menu("chart-type", "stem-chart-type-symbolic", t!("Chart Type"), types).only_of("chart"),
         menu("chart-elements", "stem-chart-elements-symbolic", t!("Chart Elements"), parts).only_of("chart"),
         engine("chart-swap", "stem-swap-symbolic", t!("Swap Rows and Columns"), "win.run-chart", "chart.switchRowColumn").only_of("chart"),
-        Tool::menu("image", "insert-image-symbolic", &image_menu()).of("image"),
-        menu("image-position", "stem-position-symbolic", t!("Image Position"), positions).only_of("image"),
+        Tool::menu("image", icons::IMAGE, &image_menu()).of("image"),
+        menu("image-position", icons::IMAGE_POSITION, t!("Image Position"), positions).only_of("image"),
         engine("image-delete", "user-trash-symbolic", t!("Delete Image"), "win.run-image", "object.delete").only_of("image"),
-        Tool::menu("note", "stem-note-symbolic", &note).placed(Placement::More),
-        Tool::menu("link", "stem-link-symbolic", &link).placed(Placement::More),
+        Tool::menu("note", icons::COMMENT, &note).placed(Placement::More),
+        Tool::menu("link", icons::LINK, &link).placed(Placement::More),
     ]
 }
 

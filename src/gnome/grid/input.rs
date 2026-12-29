@@ -584,6 +584,15 @@ impl Grid {
         self.select(|s, _| *s = Selection::at(c));
     }
 
+    /// Selecciona un gráfico y lo trae a la vista.
+    pub fn show_object(&self, object: ObjRef) {
+        let Some(cell) = self.read(|d| d.sheet().object_anchor(object).map(|a| a.cell)).flatten() else { return };
+        self.imp().object.set(Some(object));
+        self.scroll_to(cell);
+        self.queue_draw();
+        self.emit(Event::Changed);
+    }
+
     pub fn show_active(&self) {
         if let Some(c) = self.read(|d| d.selection().active) {
             self.scroll_to(c);

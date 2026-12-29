@@ -24,7 +24,7 @@ install -Dm0644 data/$id.metainfo.xml "$app/files/share/metainfo/$id.metainfo.xm
 install -Dm0644 LICENSE "$app/files/share/licenses/$id/LICENSE"
 mkdir -p "$app/files/share/icons"
 cp -R data/icons/hicolor "$app/files/share/icons/"
-flatpak build-finish --command=stem --share=ipc --socket=wayland --socket=fallback-x11 --device=dri "$app"
+flatpak build-finish --command=stem --filesystem=xdg-templates:ro --share=ipc --socket=wayland --socket=fallback-x11 --device=dri "$app"
 flatpak build-export "$work/repo" "$app" alpha
 flatpak build-bundle --arch="$arch" --runtime-repo=https://dl.flathub.org/repo/flathub.flatpakrepo "$work/repo" "$out/Stem-$version-$arch.flatpak" "$id" alpha
 echo "$out/Stem-$version-$arch.flatpak"

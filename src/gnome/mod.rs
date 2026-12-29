@@ -5,7 +5,9 @@ mod dialogs;
 mod files;
 mod grid;
 mod recent;
+mod review;
 mod sidebar;
+mod start;
 mod ui;
 
 use adw::prelude::*;
@@ -28,7 +30,6 @@ textview.cell-editor { padding: 1px 3px; }
 .swatch { padding: 2px; min-width: 24px; min-height: 24px; border-radius: 6px; }
 .completion row { padding: 5px 6px; }
 .sheet-list row { padding: 9px 6px 8px 6px; margin-bottom: 4px; }
-.thumbnail { border-radius: 6px; box-shadow: 0 0 0 1px alpha(black, 0.12), 0 1px 3px alpha(black, 0.12); }
 .stats { font-feature-settings: \"tnum\"; font-weight: normal; }
 ";
 
@@ -37,6 +38,7 @@ pub fn run() -> glib::ExitCode {
     app.connect_startup(|app| {
         glib::set_application_name("Stem");
         recent::apply_theme();
+        start::watch();
         gtk::Window::set_default_icon_name(APP_ID);
         if let Some(display) = gdk::Display::default() {
             let css = gtk::CssProvider::new();
@@ -76,6 +78,7 @@ pub fn run() -> glib::ExitCode {
     app.connect_activate(|app| {
         let ui = Ui::open_window(app);
         ui.new_document();
+        start::refresh();
         if let Ok(list) = std::env::var("STEM_CHECK") {
             glib::idle_add_local_once(move || check::run(&ui, &list));
         }
@@ -85,6 +88,7 @@ pub fn run() -> glib::ExitCode {
         for file in files {
             files::open(&ui, file.clone());
         }
+        start::refresh();
     });
     app.run()
 }
@@ -94,7 +98,7 @@ fn add_icons(theme: &gtk::IconTheme) {
     let Ok(exe) = std::env::current_exe() else { return };
     for dir in exe.ancestors().skip(1).take(4) {
         for icons in [dir.join("share/icons"), dir.join("data/icons")] {
-            if icons.join("hicolor/scalable/actions/stem-fill-symbolic.svg").exists() {
+            if icons.join("hicolor/scalable/actions/stem-chart-symbolic.svg").exists() {
                 theme.add_search_path(icons);
                 return;
             }

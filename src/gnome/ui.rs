@@ -1,8 +1,8 @@
 //! Una ventana: pestañas con sus libros y las herramientas, que siguen a la pestaña visible.
-use super::{bar::Bar, dialogs, files, grid::{Event, Grid}, recent, sidebar::Sidebar};
+use super::{bar::Bar, dialogs, files, grid::{Event, Grid}, recent, sidebar::Sidebar, start::{self, Backup}};
 use adw::prelude::*;
 use gtk::{gdk, gio, glib};
-use posy_ui::{History, Room, Zoom};
+use posy_ui::{History, Room, Zoom, icons};
 use serde_json::{Value as Json, json};
 use std::{
     cell::{Cell, OnceCell, RefCell},
@@ -14,6 +14,19 @@ pub struct Page {
     pub grid: Grid,
     pub doc: Rc<RefCell<Document>>,
     pub tab: adw::TabPage,
+    pub backup: Backup,
+    /// Ya se ha hecho algo en él, aunque después se haya deshecho.
+    touched: Cell<bool>,
+}
+
+impl Page {
+    /// Un libro nuevo en el que no se ha hecho nada: su panel enseña Inicio.
+    pub fn is_untouched(&self) -> bool {
+        if !self.touched.get() && (self.grid.is_editing() || self.doc.try_borrow().is_ok_and(|d| d.is_dirty())) {
+            self.touched.set(true);
+        }
+        !self.touched.get()
+    }
 }
 
 pub struct Ui {
@@ -24,17 +37,23 @@ pub struct Ui {
     pub busy: gtk::Spinner,
     split: adw::OverlaySplitView,
     title: adw::WindowTitle,
-    modified: gtk::Label,
+    modified: gtk::Image,
     name_box: gtk::Entry,
     formula: gtk::TextView,
     zoom: Zoom,
-    sidebar: OnceCell<Rc<Sidebar>>,
+    pub sidebar: OnceCell<Rc<Sidebar>>,
+    /// Ya se ha enseñado lo que se puede recuperar.
+    pub offered: Cell<bool>,
     bar: OnceCell<Rc<Bar>>,
 }
 
 thread_local! {
     /// Las ventanas viven mientras estén abiertas; el resto de referencias son débiles.
     static WINDOWS: RefCell<Vec<Rc<Ui>>> = const { RefCell::new(Vec::new()) };
+}
+
+pub fn windows() -> Vec<Rc<Ui>> {
+    WINDOWS.with_borrow(Clone::clone)
 }
 
 pub fn item(label: String, action: &str) -> gio::MenuItem {
@@ -112,12 +131,12 @@ impl Ui {
         let title = adw::WindowTitle::new("Stem", "");
 
         let header = adw::HeaderBar::new();
-        let modified = gtk::Label::builder().label("•").css_classes(["heading"]).tooltip_text(t!("Unsaved Changes")).visible(false).build();
+        let modified = gtk::Image::builder().icon_name(icons::UNSAVED).tooltip_text(t!("Unsaved Changes")).visible(false).build();
         let title_box = gtk::Box::builder().halign(gtk::Align::Center).build();
         title_box.append(&modified);
         title_box.append(&title);
         header.set_title_widget(Some(&title_box));
-        let sidebar_button = gtk::ToggleButton::builder().icon_name("sidebar-show-symbolic").tooltip_text(t!("Sheets")).build();
+        let sidebar_button = gtk::ToggleButton::builder().icon_name("sidebar-show-symbolic").tooltip_text(t!("Side Panel")).build();
         header.pack_start(&sidebar_button);
         let search = gtk::Button::builder().icon_name("edit-find-symbolic").tooltip_text(t!("Find in Workbook")).action_name("win.find").build();
         header.pack_start(&search);
@@ -202,6 +221,7 @@ impl Ui {
             formula,
             zoom,
             sidebar: OnceCell::new(),
+            offered: Cell::new(false),
             bar: OnceCell::new(),
         });
         own.replace(Rc::downgrade(&ui));
@@ -214,7 +234,7 @@ impl Ui {
             });
         }
         let sidebar = Sidebar::new(Rc::downgrade(&ui));
-        ui.split.set_sidebar(Some(&sidebar.root));
+        ui.split.set_sidebar(Some(&sidebar.panel.root));
         let _ = ui.sidebar.set(sidebar);
         ui.add_actions();
         let bar = Bar::new(&ui);
@@ -249,6 +269,7 @@ impl Ui {
                 glib::spawn_future_local(async move {
                     let close = files::may_close(&ui, &page).await;
                     if close {
+                        page.backup.discard();
                         ui.pages.borrow_mut().retain(|p| !Rc::ptr_eq(p, &page));
                     }
                     tabs.close_page_finish(&page.tab, close);
@@ -336,16 +357,23 @@ impl Ui {
         self.window.add_controller(drop);
     }
 
+    /// La ventana se cierra con todo guardado o descartado.
     fn forget(&self) {
+        self.pages.borrow().iter().for_each(|p| p.backup.discard());
         WINDOWS.with_borrow_mut(|w| w.retain(|ui| ui.window != self.window));
     }
 
     fn add_actions(self: &Rc<Self>) {
-        let plain: [(&str, fn(&Rc<Ui>)); 25] = [
+        let plain: [(&str, fn(&Rc<Ui>)); 26] = [
             ("new", |ui| ui.new_document()),
+            ("recoverable", |ui| {
+                ui.new_document();
+                ui.show_sidebar();
+            }),
             ("new-window", |ui| {
                 if let Some(app) = ui.window.application().and_downcast::<adw::Application>() {
                     Ui::open_window(&app).new_document();
+                    start::refresh();
                 }
             }),
             ("open", |ui| files::choose(ui)),
@@ -560,14 +588,32 @@ impl Ui {
     }
 
     pub fn new_document(self: &Rc<Self>) {
-        let n = self.pages.borrow().iter().filter(|p| p.doc.borrow().path.is_none()).count();
-        let title = if n == 0 { t!("Untitled Workbook") } else { t!("Untitled Workbook {n}", n = n + 1) };
-        self.add_page(Document::blank(title));
+        self.add(Document::blank(self.untitled()), None, false);
+        start::refresh();
+    }
+
+    /// El primer nombre libre para un libro nuevo.
+    pub fn untitled(&self) -> String {
+        let used: Vec<String> = self.pages.borrow().iter().filter(|p| !p.is_untouched()).map(|p| p.doc.borrow().title().to_string()).collect();
+        (1..).map(|n| if n == 1 { t!("Untitled Workbook") } else { t!("Untitled Workbook {n}", n = n) }).find(|t| !used.contains(t)).unwrap_or_default()
+    }
+
+    pub fn show_sidebar(&self) {
+        self.split.set_show_sidebar(true);
     }
 
     pub fn add_page(self: &Rc<Self>, doc: Document) {
+        self.add(doc, None, true);
+    }
+
+    /// Un libro que ya tiene su copia de recuperación.
+    pub fn add_page_with(self: &Rc<Self>, doc: Document, copy: Option<stem::recovery::Copy>) {
+        self.add(doc, copy, true);
+    }
+
+    fn add(self: &Rc<Self>, doc: Document, copy: Option<stem::recovery::Copy>, touched: bool) {
         // Un libro nuevo sin tocar deja su sitio al que se abre.
-        let spare = self.page().filter(|p| doc.path.is_some() && p.doc.borrow().path.is_none() && !p.doc.borrow().is_dirty() && !p.grid.is_editing());
+        let spare = self.page().filter(|p| touched && p.is_untouched());
         let grid = Grid::default();
         let doc = Rc::new(RefCell::new(doc));
         let scrolled = gtk::ScrolledWindow::builder().child(&grid).build();
@@ -577,7 +623,7 @@ impl Ui {
             self,
             move |event| ui.event(event)
         ));
-        let page = Rc::new(Page { grid: grid.clone(), doc: doc.clone(), tab: tab.clone() });
+        let page = Rc::new(Page { grid: grid.clone(), doc: doc.clone(), tab: tab.clone(), backup: Backup::new(copy), touched: Cell::new(touched) });
         self.pages.borrow_mut().push(page);
         grid.set_document(doc);
         self.tabs.set_selected_page(&tab);
@@ -635,7 +681,9 @@ impl Ui {
         let Ok(doc) = page.doc.try_borrow() else { return };
         for p in self.pages.borrow().iter() {
             if let Ok(d) = p.doc.try_borrow() {
-                p.tab.set_title(&if d.is_dirty() { format!("• {}", d.title()) } else { d.title().to_string() });
+                p.tab.set_title(d.title());
+                p.tab.set_indicator_icon(d.is_dirty().then(|| gio::ThemedIcon::new(icons::UNSAVED)).as_ref());
+                p.tab.set_indicator_tooltip(&t!("Unsaved Changes"));
             }
         }
         self.title.set_title(doc.title());
@@ -657,6 +705,7 @@ impl Ui {
         self.enable("zoom-in", sheet.zoom < 400);
         self.enable("zoom-out", sheet.zoom > 25);
         if let Some(sidebar) = self.sidebar.get() {
+            sidebar.set_starting(page.is_untouched());
             sidebar.update(&doc);
         }
         if let Some(bar) = self.bar.get() {

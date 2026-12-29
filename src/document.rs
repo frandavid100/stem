@@ -13,6 +13,10 @@ use std::{
 pub struct Document {
     pub session: Session,
     pub path: Option<PathBuf>,
+    /// De dónde venía un libro recuperado: se propone al guardarlo.
+    pub origin: Option<PathBuf>,
+    /// Se abrió con contraseña, que el motor no sabe volver a poner.
+    protected: bool,
     /// Segmentaciones que ya faltan en el archivo guardado.
     lost: Vec<String>,
     title: String,
@@ -41,12 +45,42 @@ impl Document {
             d.undo.clear();
             d.saved = d.wb.clone();
         }
-        Document { session, path: None, lost: Vec::new(), title }
+        Document { session, path: None, origin: None, protected: false, lost: Vec::new(), title }
     }
 
     pub fn open(path: &Path, password: Option<&str>) -> Result<Document, OpenError> {
         let bytes = std::fs::read(path).map_err(|e| OpenError::Other(disk_error(&e)))?;
         Self::from_bytes(path, &bytes, password)
+    }
+
+    /// Un libro nuevo a partir de otro archivo, que no se toca.
+    pub fn from_template(path: &Path, title: String) -> Result<Document, OpenError> {
+        let mut doc = Self::open(path, None)?;
+        doc.detach(title);
+        Ok(doc)
+    }
+
+    /// Un libro que se cerró sin guardar: sigue sin estar guardado en ningún sitio.
+    pub fn recovered(copy: &Path, title: String, origin: Option<PathBuf>) -> Result<Document, String> {
+        let mut doc = Self::open(copy, None).map_err(|e| match e {
+            OpenError::Other(e) => e,
+            _ => crate::t!("It is damaged or is not a spreadsheet."),
+        })?;
+        doc.detach(title);
+        doc.origin = origin;
+        if let Some(state) = doc.session.active_mut() {
+            state.saved = Arc::new((*state.wb).clone());
+        }
+        Ok(doc)
+    }
+
+    fn detach(&mut self, title: String) {
+        self.path = None;
+        if let Some(state) = self.session.active_mut() {
+            state.path = None;
+            state.title = title.clone();
+        }
+        self.title = title;
     }
 
     pub fn from_bytes(path: &Path, bytes: &[u8], password: Option<&str>) -> Result<Document, OpenError> {
@@ -76,7 +110,7 @@ impl Document {
         let mut state = DocState::from_saved(wb, Some(name), title.clone(), Trust::FromFile);
         state.calc = calc;
         session.add_document(state);
-        Ok(Document { session, path: Some(path.to_path_buf()), lost: Vec::new(), title })
+        Ok(Document { session, path: Some(path.to_path_buf()), origin: None, protected: password.is_some(), lost: Vec::new(), title })
     }
 
     pub fn state(&self) -> &DocState {
@@ -138,6 +172,11 @@ impl Document {
     /// El archivo es de un formato que solo se importa: hay que guardar en otro.
     pub fn import_only(&self) -> bool {
         self.path.as_deref().is_some_and(|p| !saves_as_opened(p))
+    }
+
+    /// Al guardar, el archivo se quedaría sin su contraseña.
+    pub fn is_protected(&self) -> bool {
+        self.protected
     }
 
     /// Segmentaciones de datos y escalas de tiempo que no se guardarían, porque ha cambiado la
@@ -230,6 +269,8 @@ impl Document {
         write(path, &bytes)?;
         self.title = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
         self.path = Some(path.to_path_buf());
+        self.origin = None;
+        self.protected = false;
         self.lost = gridcraft_xlsx::slicers_left_out(&wb);
         let title = self.title.clone();
         if let Some(d) = self.session.active_mut() {

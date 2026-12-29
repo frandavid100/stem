@@ -1,7 +1,11 @@
-//! El panel de hojas y la búsqueda en todo el libro.
-use super::ui::{Ui, item, main_menu, run_item};
+//! El panel lateral: la pieza común, con las hojas y la búsqueda de Stem.
+use super::{
+    review, start,
+    ui::{Ui, item, main_menu, run_item},
+};
 use adw::prelude::*;
 use gtk::{gdk, gio, glib};
+use posy_ui::View;
 use serde_json::json;
 use std::{
     cell::{Cell, RefCell},
@@ -20,7 +24,7 @@ struct Entry {
 const THUMBNAIL: (i32, i32) = (190, 118);
 
 pub struct Sidebar {
-    pub root: adw::ToolbarView,
+    pub panel: posy_ui::Sidebar,
     ui: Weak<Ui>,
     list: gtk::ListBox,
     results: gtk::ListBox,
@@ -36,17 +40,15 @@ pub struct Sidebar {
     /// El libro que enseñan las miniaturas; cambia con cada edición.
     drawn: Cell<(usize, usize, bool)>,
     waiting: RefCell<Option<glib::SourceId>>,
+    starting: Cell<bool>,
 }
 
 impl Sidebar {
     pub fn new(ui: Weak<Ui>) -> Rc<Sidebar> {
-        let root = adw::ToolbarView::new();
-        let header = adw::HeaderBar::new();
-        header.set_title_widget(Some(&adw::WindowTitle::new(&t!("Sheets"), "")));
+        let panel = posy_ui::Sidebar::new(&t!("Sheets"));
         let search_button = gtk::ToggleButton::builder().icon_name("edit-find-symbolic").tooltip_text(t!("Find in Workbook")).build();
-        header.pack_start(&search_button);
-        header.pack_end(&main_menu());
-        root.add_top_bar(&header);
+        panel.header.pack_start(&search_button);
+        panel.header.pack_end(&main_menu());
 
         let search = gtk::SearchEntry::builder().placeholder_text(t!("Find")).hexpand(true).build();
         let replace = gtk::Entry::builder().placeholder_text(t!("Replace with")).hexpand(true).build();
@@ -58,10 +60,6 @@ impl Sidebar {
         fields.set_margin_start(12);
         fields.set_margin_end(12);
         fields.set_margin_bottom(6);
-        let revealer = gtk::Revealer::builder().child(&fields).build();
-        search_button.bind_property("active", &revealer, "reveal-child").sync_create().build();
-        root.add_top_bar(&revealer);
-
         let list = gtk::ListBox::new();
         list.add_css_class("navigation-sidebar");
         list.add_css_class("sheet-list");
@@ -69,24 +67,23 @@ impl Sidebar {
         results.add_css_class("navigation-sidebar");
         let empty = adw::StatusPage::builder().icon_name("edit-find-symbolic").title(t!("No Results")).build();
         empty.add_css_class("compact");
-        let stack = gtk::Stack::new();
-        let scrolled = |w: &gtk::ListBox| gtk::ScrolledWindow::builder().child(w).hscrollbar_policy(gtk::PolicyType::Never).vexpand(true).build();
-        stack.add_named(&scrolled(&list), Some("sheets"));
-        stack.add_named(&scrolled(&results), Some("results"));
+        let stack = gtk::Stack::builder().vexpand(true).build();
+        stack.add_named(&gtk::Box::new(gtk::Orientation::Vertical, 0), Some("nothing"));
+        stack.add_named(&gtk::ScrolledWindow::builder().child(&results).hscrollbar_policy(gtk::PolicyType::Never).build(), Some("results"));
         stack.add_named(&empty, Some("empty"));
-        root.set_content(Some(&stack));
-
-        let add = gtk::Button::builder().build();
-        add.set_child(Some(&adw::ButtonContent::builder().icon_name("list-add-symbolic").label(t!("New Sheet")).build()));
-        add.add_css_class("flat");
-        add.set_hexpand(true);
-        let bottom = gtk::Box::new(gtk::Orientation::Horizontal, 0);
-        bottom.add_css_class("tool-bar");
-        bottom.append(&add);
-        root.add_bottom_bar(&bottom);
+        let finder = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        finder.append(&fields);
+        finder.append(&stack);
+        panel.set_search(&finder);
+        panel.set_pages(&list);
+        let add = gtk::Button::builder().child(&adw::ButtonContent::builder().icon_name("list-add-symbolic").label(t!("New Sheet")).build()).build();
+        panel.set_add(&add);
+        let kinds = review::outline_kinds();
+        panel.outline.set_kinds(&kinds.each_ref().map(String::as_str));
+        panel.review.set_kinds(review::kinds());
 
         let this = Rc::new(Sidebar {
-            root,
+            panel,
             ui,
             list,
             results,
@@ -101,12 +98,37 @@ impl Sidebar {
             pictures: Default::default(),
             drawn: Default::default(),
             waiting: Default::default(),
+            starting: Default::default(),
         });
         this.connect(&add);
         this
     }
 
     fn connect(self: &Rc<Self>, add: &gtk::Button) {
+        let ui = self.ui.clone();
+        self.panel.start.connect_choice(move |choice| {
+            if let Some(ui) = ui.upgrade() {
+                start::choose(&ui, choice);
+            }
+        });
+        let ui = self.ui.clone();
+        self.panel.outline.connect_activated(move |id| {
+            if let Some(ui) = ui.upgrade() {
+                review::follow(&ui, id);
+            }
+        });
+        let ui = self.ui.clone();
+        self.panel.review.connect_act(move |act| {
+            if let Some(ui) = ui.upgrade() {
+                review::act(&ui, act);
+            }
+        });
+        let weak = Rc::downgrade(self);
+        self.panel.connect_view(move |view| {
+            let Some(this) = weak.upgrade() else { return };
+            this.search_button.set_active(view == View::Search);
+            this.fill();
+        });
         add.connect_clicked(glib::clone!(
             #[weak(rename_to = this)]
             self,
@@ -153,6 +175,7 @@ impl Sidebar {
             #[weak(rename_to = this)]
             self,
             move |b| {
+                this.panel.set_searching(b.is_active());
                 if b.is_active() {
                     this.search.grab_focus();
                 } else {
@@ -197,7 +220,7 @@ impl Sidebar {
         let searching = self.search_button.is_active() && !what.is_empty();
         self.replace_all.set_sensitive(false);
         if !searching {
-            self.stack.set_visible_child_name("sheets");
+            self.stack.set_visible_child_name("nothing");
             return;
         }
         self.results.remove_all();
@@ -263,6 +286,31 @@ impl Sidebar {
         self.updating.set(false);
     }
 
+    /// Inicio, mientras no se haga nada en el libro.
+    pub fn set_starting(&self, on: bool) {
+        if self.starting.replace(on) != on {
+            self.panel.set_starting(on);
+        }
+    }
+
+    /// Estructura y Revisión recorren todo el libro: solo se llenan cuando se ven.
+    fn fill(&self) {
+        let Some(page) = self.ui.upgrade().and_then(|ui| ui.page()) else { return };
+        let Ok(doc) = page.doc.try_borrow() else { return };
+        match self.panel.view() {
+            View::Outline => {
+                self.panel.outline.set(review::outline(&doc));
+                self.mark(&doc);
+            }
+            View::Review => self.panel.review.set(review::findings(&doc)),
+            _ => {}
+        }
+    }
+
+    fn mark(&self, doc: &stem::document::Document) {
+        self.panel.outline.select(Some(&format!("sheet:{}", doc.sheet_index())));
+    }
+
     /// Las miniaturas se ponen al día cuando se deja de escribir, no con cada cambio.
     fn draw_soon(self: &Rc<Self>) {
         if let Some(source) = self.waiting.take() {
@@ -273,6 +321,7 @@ impl Sidebar {
             let Some(this) = weak.upgrade() else { return };
             this.waiting.take();
             let Some(page) = this.ui.upgrade().and_then(|ui| ui.page()) else { return };
+            this.fill();
             for (index, picture) in this.pictures.borrow().iter().enumerate() {
                 picture.set_paintable(page.grid.thumbnail(index, THUMBNAIL.0 as f64, THUMBNAIL.1 as f64).as_ref());
             }
@@ -282,7 +331,7 @@ impl Sidebar {
 
     fn row(self: &Rc<Self>, index: usize, entry: &Entry) -> gtk::ListBoxRow {
         let content = gtk::Box::new(gtk::Orientation::Vertical, 6);
-        let picture = gtk::Picture::builder().can_shrink(false).halign(gtk::Align::Center).overflow(gtk::Overflow::Hidden).css_classes(["thumbnail"]).build();
+        let picture = gtk::Picture::builder().can_shrink(false).halign(gtk::Align::Center).overflow(gtk::Overflow::Hidden).css_classes(["posy-thumbnail"]).build();
         picture.set_size_request(THUMBNAIL.0, THUMBNAIL.1);
         content.append(&picture);
         self.pictures.borrow_mut().push(picture.clone());

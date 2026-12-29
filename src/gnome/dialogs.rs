@@ -158,6 +158,11 @@ fn ask(ui: &Rc<Ui>, title: String, child: &impl IsA<gtk::Widget>, focus: &impl I
     });
 }
 
+/// Quien firma las notas y las respuestas.
+pub fn me() -> String {
+    glib::real_name().to_string_lossy().into_owned()
+}
+
 pub fn note(ui: &Rc<Ui>) {
     let Some(page) = ui.page() else { return };
     let (cell, text) = {
@@ -175,7 +180,7 @@ pub fn note(ui: &Rc<Ui>) {
         if new.trim().is_empty() {
             ui.run("review.deleteComment", json!({"cell": cell.a1()}));
         } else {
-            ui.run("review.newNote", json!({"cell": cell.a1(), "text": new.as_str(), "author": glib::real_name().to_string_lossy()}));
+            ui.run("review.newNote", json!({"cell": cell.a1(), "text": new.as_str(), "author": me()}));
         }
     });
 }
