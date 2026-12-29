@@ -48,22 +48,22 @@
     <screenshot type="default">
       <caption>Edit Excel workbooks, with a thumbnail of each sheet</caption>
       <caption xml:lang="es">Edita libros de Excel, con una miniatura de cada hoja</caption>
-      <image type="source" width="2576" height="1656">https://raw.githubusercontent.com/frandavid100/stem/787639e47169f44f71142578029cc8b3de417a44/docs/screenshots/stem-main.png</image>
+      <image type="source" width="2576" height="1656">https://raw.githubusercontent.com/frandavid100/stem/5ada6ccbfd8ac161c9f438791013134216b99d8b/docs/screenshots/stem-main.png</image>
     </screenshot>
     <screenshot>
       <caption>See the cells a formula uses while you write it</caption>
       <caption xml:lang="es">Mira qué celdas usa una fórmula mientras la escribes</caption>
-      <image type="source" width="2576" height="1656">https://raw.githubusercontent.com/frandavid100/stem/787639e47169f44f71142578029cc8b3de417a44/docs/screenshots/stem-formula.png</image>
+      <image type="source" width="2576" height="1656">https://raw.githubusercontent.com/frandavid100/stem/5ada6ccbfd8ac161c9f438791013134216b99d8b/docs/screenshots/stem-formula.png</image>
     </screenshot>
     <screenshot>
       <caption>Create charts and change their type</caption>
       <caption xml:lang="es">Crea gráficos y cambia su tipo</caption>
-      <image type="source" width="2576" height="1656">https://raw.githubusercontent.com/frandavid100/stem/787639e47169f44f71142578029cc8b3de417a44/docs/screenshots/stem-chart.png</image>
+      <image type="source" width="2576" height="1656">https://raw.githubusercontent.com/frandavid100/stem/5ada6ccbfd8ac161c9f438791013134216b99d8b/docs/screenshots/stem-chart.png</image>
     </screenshot>
     <screenshot>
       <caption>Compare a workbook with an earlier version</caption>
       <caption xml:lang="es">Compara un libro con una versión anterior</caption>
-      <image type="source" width="2576" height="1656">https://raw.githubusercontent.com/frandavid100/stem/787639e47169f44f71142578029cc8b3de417a44/docs/screenshots/stem-compare.png</image>
+      <image type="source" width="2576" height="1656">https://raw.githubusercontent.com/frandavid100/stem/5ada6ccbfd8ac161c9f438791013134216b99d8b/docs/screenshots/stem-compare.png</image>
     </screenshot>
   </screenshots>
   <supports>
