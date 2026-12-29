@@ -8,7 +8,7 @@ use gridcraft_engine::io;
 use serde_json::{Value as Json, json};
 use std::{
     fs::{self, File, TryLockError},
-    io::Write,
+    io::{Read, Write},
     os::unix::fs::DirBuilderExt,
     path::{Path, PathBuf},
     sync::{
@@ -32,6 +32,8 @@ pub struct Record {
     pub origin: Option<PathBuf>,
     /// Segundos desde 1970.
     pub saved_at: i64,
+    /// Hace falta su contraseña para abrirla.
+    pub locked: bool,
     file: PathBuf,
 }
 
@@ -142,8 +144,15 @@ fn read(folder: &Path, file: PathBuf) -> Option<Record> {
         name: info["name"].as_str().unwrap_or("copy.xlsx").to_string(),
         origin: info["origin"].as_str().map(PathBuf::from),
         saved_at: info["saved_at"].as_i64().unwrap_or_default(),
+        locked: encrypted(&file),
         file,
     })
+}
+
+/// Un libro cifrado no es un zip, sino un archivo compuesto de los de antes.
+fn encrypted(file: &Path) -> bool {
+    let mut start = [0; 4];
+    File::open(file).and_then(|mut f| f.read_exact(&mut start)).is_ok() && start == [0xd0, 0xcf, 0x11, 0xe0]
 }
 
 /// Se queda con una copia suelta, para abrirla o borrarla. `None`: ya la tiene otra ventana.

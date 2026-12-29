@@ -1,7 +1,6 @@
 //! Inicio, en el panel de un libro sin tocar: lo que se puede recuperar y las plantillas. También
 //! las copias de los libros con cambios, que se ponen al día cada poco.
 use super::{
-    files,
     grid::Grid,
     ui::{Page, Ui, windows},
 };
@@ -138,6 +137,10 @@ pub fn refresh() {
         }
         for record in records {
             let id = record.id.clone();
+            if record.locked {
+                windows().iter().filter_map(|ui| ui.sidebar.get()).for_each(|s| s.panel.start.set_locked(Kind::Recovery, &id));
+                continue;
+            }
             preview(Kind::Recovery, id, move || load(&record)).await;
         }
         for path in templates {
@@ -205,7 +208,7 @@ async fn recover(ui: &Rc<Ui>, id: String) {
         match result {
             Ok(Ok((doc, copy))) => ui.add_page_with(doc, Some(copy)),
             Ok(Err(e @ (OpenError::NeedsPassword | OpenError::WrongPassword))) => {
-                password = files::ask_password(ui, &name, matches!(e, OpenError::WrongPassword)).await;
+                password = dialogs::ask_password(&ui.window, &name, matches!(e, OpenError::WrongPassword)).await;
                 if password.is_some() {
                     continue;
                 }

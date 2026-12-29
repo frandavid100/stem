@@ -27,6 +27,7 @@ fn an_open_book_is_not_offered_and_a_lost_one_is() {
     let records = recovery::list(&root);
     assert_eq!(records.len(), 1);
     assert_eq!(records[0].name, "Gastos.xlsx");
+    assert!(!records[0].locked);
 
     let (back, copy) = recovery::recover(&root, &records[0].id, None).unwrap();
     assert_eq!(back.edit_text(CellRef::new(0, 0)), "abono");
@@ -64,6 +65,7 @@ fn the_copy_of_a_protected_book_needs_its_password() {
     doc.set_password(Some("clave")).unwrap();
     recovery::Copy::new(&root).unwrap().write(doc.wb(), doc.title(), None, doc.password()).unwrap();
     let records = recovery::list(&root);
+    assert!(records[0].locked);
     assert!(recovery::preview(&records[0]).is_none(), "no enseña lo que hay dentro");
     let with = |p| recovery::recover(&root, &records[0].id, p);
     assert!(matches!(with(None), Err(stem::document::OpenError::NeedsPassword)));

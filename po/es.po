@@ -444,9 +444,6 @@ msgstr "Contorno"
 msgid "PDF exported"
 msgstr "PDF exportado"
 
-msgid "Password Required"
-msgstr "Hace falta una contraseña"
-
 msgid "Paste"
 msgstr "Pegar"
 
@@ -600,9 +597,6 @@ msgstr "Texto separado por tabuladores (.tsv)"
 msgid "The file name is not valid"
 msgstr "El nombre del archivo no es válido"
 
-msgid "The password is not correct. Try again."
-msgstr "La contraseña no es correcta. Prueba otra vez."
-
 msgid "There is a problem with this formula"
 msgstr "Hay un problema con esta fórmula"
 
@@ -677,9 +671,6 @@ msgstr "{name} (copia)"
 
 msgid "{n} replacements"
 msgstr "{n} reemplazos"
-
-msgid "“{name}” is protected."
-msgstr "«{name}» está protegido."
 
 msgid "Activate Sheet"
 msgstr "Cambiar de hoja"
@@ -1338,26 +1329,8 @@ msgstr "No hay bastante memoria libre para guardarlo. Los cambios siguen aquí: 
 msgid "The password can have at most 255 characters"
 msgstr "La contraseña puede tener como mucho 255 caracteres"
 
-msgid "The file is encrypted the next time it is saved. Without the password nobody can open it, not even you."
-msgstr "El archivo se cifra la próxima vez que se guarde. Sin la contraseña nadie puede abrirlo, tampoco tú."
-
-msgid "Protect with a Password"
-msgstr "Proteger con contraseña"
-
 msgid "Protect with a Password…"
 msgstr "Proteger con contraseña…"
-
-msgid "Repeat Password"
-msgstr "Repite la contraseña"
-
-msgid "Remove Password"
-msgstr "Quitar contraseña"
-
-msgid "Protect"
-msgstr "Proteger"
-
-msgid "Password"
-msgstr "Contraseña"
 
 msgid "Save the workbook to protect the file"
 msgstr "Guarda el libro para proteger el archivo"
