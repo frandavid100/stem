@@ -1,0 +1,737 @@
+//! Pintado de la hoja: rejilla, celdas, bordes, selección y cabeceras.
+use super::*;
+use stem::{
+    core::{Value, addr::col_to_letters},
+    engine::{calc, cf, display},
+    look::{self, Look, Rgb},
+    model::{BorderLine, BorderStyle, HAlign, Underline, VAlign},
+};
+
+/// Todo lo que distingue un texto ya compuesto de otro.
+#[derive(Clone, PartialEq, Eq, Hash)]
+pub(super) struct TextKey {
+    text: String,
+    font: String,
+    size: i32,
+    bold: bool,
+    italic: bool,
+    underline: u8,
+    strike: bool,
+    /// Ancho en unidades de Pango, o -1 en una sola línea.
+    wrap: i32,
+    align: u8,
+}
+
+impl TextKey {
+    /// Texto que no es de una celda: gráficos, formas y avisos.
+    pub fn plain(text: String, size: i32, bold: bool) -> TextKey {
+        TextKey { text, font: "Adwaita Sans, Cantarell, sans-serif".into(), size, bold, italic: false, underline: 0, strike: false, wrap: -1, align: 0 }
+    }
+    pub fn family(&mut self, font: &str, italic: bool) {
+        self.font = font.into();
+        self.italic = italic;
+    }
+    pub fn wrapped(&mut self, width: i32, align: u8) {
+        (self.wrap, self.align) = (width, align);
+    }
+}
+
+pub(super) struct Palette {
+    pub dark: bool,
+    pub accent: gdk::RGBA,
+    pub paper: gdk::RGBA,
+    pub ink: gdk::RGBA,
+    line: gdk::RGBA,
+    head: gdk::RGBA,
+    head_text: gdk::RGBA,
+    head_line: gdk::RGBA,
+}
+
+pub(super) fn rgba(c: Rgb, alpha: f32) -> gdk::RGBA {
+    gdk::RGBA::new(c[0] as f32 / 255.0, c[1] as f32 / 255.0, c[2] as f32 / 255.0, alpha)
+}
+
+impl Palette {
+    pub fn color(&self, c: Rgb) -> gdk::RGBA {
+        rgba(if self.dark { look::darken(c) } else { c }, 1.0)
+    }
+}
+
+/// Celdas a cada lado que pueden asomar su texto en la zona visible.
+const OVERFLOW: u32 = 20;
+const PAD: f64 = 2.5;
+
+/// Colores de los rangos de una fórmula que se está escribiendo.
+pub(super) const REFERENCE_COLORS: [Rgb; 6] =
+    [[0x1c, 0x71, 0xd8], [0xc6, 0x46, 0x00], [0x81, 0x3d, 0x9c], [0x26, 0xa2, 0x69], [0xc0, 0x1c, 0x28], [0x98, 0x6a, 0x44]];
+
+struct Painted {
+    cell: CellRef,
+    area: Rect,
+    look: Look,
+}
+
+/// Lo que comparten todas las piezas de una zona.
+struct Pane<'a> {
+    s: &'a gtk::Snapshot,
+    g: &'a Geometry,
+    p: &'a Palette,
+    wb: &'a Workbook,
+    si: usize,
+    sh: &'a Sheet,
+    rows: (u32, u32),
+    cols: (u32, u32),
+}
+
+impl Pane<'_> {
+    fn range(&self) -> RangeRef {
+        RangeRef::new(CellRef::new(self.rows.0, self.cols.0), CellRef::new(self.rows.1, self.cols.1))
+    }
+    fn shown_rows(&self) -> impl Iterator<Item = u32> + '_ {
+        self.g.lines.rows.visible(self.rows.0, self.rows.1)
+    }
+    fn shown_cols(&self) -> impl Iterator<Item = u32> + '_ {
+        self.g.lines.cols.visible(self.cols.0, self.cols.1)
+    }
+}
+
+impl Grid {
+    pub(super) fn palette(&self) -> Palette {
+        let dark = adw::StyleManager::default().is_dark();
+        let white = |v: f32, a: f32| gdk::RGBA::new(v, v, v, a);
+        let paper = if dark { look::darken([255; 3]) } else { [255; 3] };
+        let ink = if dark { look::darken([0; 3]) } else { [0; 3] };
+        Palette {
+            dark,
+            accent: self.color(),
+            paper: rgba(paper, 1.0),
+            ink: rgba(ink, 1.0),
+            line: if dark { white(1.0, 0.10) } else { white(0.0, 0.12) },
+            head: if dark { white(0.19, 1.0) } else { white(0.965, 1.0) },
+            head_text: if dark { white(1.0, 0.75) } else { white(0.0, 0.65) },
+            head_line: if dark { white(1.0, 0.14) } else { white(0.0, 0.14) },
+        }
+    }
+
+    pub(super) fn layout(&self, key: TextKey) -> pango::Layout {
+        let mut cache = self.imp().layouts.borrow_mut();
+        if let Some(layout) = cache.get(&key) {
+            return layout.clone();
+        }
+        if cache.len() > 6000 {
+            cache.clear();
+        }
+        let layout = self.create_pango_layout(Some(&key.text));
+        let mut font = pango::FontDescription::new();
+        font.set_family(&key.font);
+        font.set_absolute_size(key.size as f64);
+        if key.bold {
+            font.set_weight(pango::Weight::Bold);
+        }
+        if key.italic {
+            font.set_style(pango::Style::Italic);
+        }
+        layout.set_font_description(Some(&font));
+        if key.underline > 0 || key.strike {
+            let attrs = pango::AttrList::new();
+            if key.underline > 0 {
+                attrs.insert(pango::AttrInt::new_underline(if key.underline == 2 { pango::Underline::Double } else { pango::Underline::Single }));
+            }
+            if key.strike {
+                attrs.insert(pango::AttrInt::new_strikethrough(true));
+            }
+            layout.set_attributes(Some(&attrs));
+        }
+        if key.wrap >= 0 {
+            layout.set_width(key.wrap);
+            layout.set_wrap(pango::WrapMode::WordChar);
+        }
+        layout.set_alignment(match key.align {
+            1 => pango::Alignment::Center,
+            2 => pango::Alignment::Right,
+            _ => pango::Alignment::Left,
+        });
+        cache.insert(key, layout.clone());
+        layout
+    }
+
+    fn text_key(text: String, st: &stem::model::Style, z: f64) -> TextKey {
+        TextKey {
+            text,
+            font: st.font.name.clone(),
+            size: (st.font.size as f64 * 96.0 / 72.0 * z * pango::SCALE as f64) as i32,
+            bold: st.font.bold,
+            italic: st.font.italic,
+            underline: match st.font.underline {
+                Underline::None => 0,
+                Underline::Double | Underline::DoubleAccounting => 2,
+                _ => 1,
+            },
+            strike: st.font.strike,
+            wrap: -1,
+            align: 0,
+        }
+    }
+
+    fn heading(&self, text: String, bold: bool) -> pango::Layout {
+        self.layout(TextKey::plain(text, 12 * pango::SCALE, bold))
+    }
+
+    pub(super) fn paint(&self, s: &gtk::Snapshot) {
+        let p = self.palette();
+        let (w, h) = (self.width() as f64, self.height() as f64);
+        s.append_color(&p.paper, &rect(0.0, 0.0, w, h));
+        let Some(doc) = self.doc() else { return };
+        let doc = doc.borrow();
+        let g = self.geometry_of(&doc);
+        let (wb, si, sh) = (doc.wb(), doc.sheet_index(), doc.sheet());
+        for (area, rows, cols) in g.panes() {
+            s.push_clip(&area);
+            let pane = Pane { s, g: &g, p: &p, wb, si, sh, rows, cols };
+            self.paint_pane(&pane);
+            self.paint_objects(s, &g, &p, wb, si, sh, &area);
+            self.paint_selection(&pane, &doc);
+            s.pop();
+        }
+        let (fw, fh) = g.frozen_size();
+        // Una línea más marcada donde acaban los paneles inmovilizados.
+        let edge = gdk::RGBA::new(p.ink.red(), p.ink.green(), p.ink.blue(), 0.35);
+        if g.frozen.1 > 0 {
+            s.append_color(&edge, &rect(g.head.0 + fw - 1.0, g.head.1, 1.0, h));
+        }
+        if g.frozen.0 > 0 {
+            s.append_color(&edge, &rect(g.head.0, g.head.1 + fh - 1.0, w, 1.0));
+        }
+        if sh.show_headings {
+            self.paint_headings(s, &g, &p, &doc);
+        }
+        if let Some((x, y)) = self.resize_guide() {
+            let line = if x > 0.0 { rect(x, 0.0, 1.0, h) } else { rect(0.0, y, w, 1.0) };
+            s.append_color(&p.accent, &line);
+        }
+    }
+
+    fn paint_pane(&self, pane: &Pane) {
+        let (g, sh, s) = (pane.g, pane.sh, pane.s);
+        let range = pane.range();
+        let near = RangeRef::new(
+            CellRef::new(range.start.row, range.start.col.saturating_sub(OVERFLOW)),
+            CellRef::new(range.end.row, (range.end.col + OVERFLOW).min(MAX_COLS - 1)),
+        );
+        let merges: Vec<RangeRef> = sh.merges.iter().filter(|m| m.intersects(&near)).copied().collect();
+        if sh.show_gridlines {
+            let (x0, x1) = (g.x(range.start.col), g.x_end(range.end.col));
+            let (y0, y1) = (g.y(range.start.row), g.y_end(range.end.row));
+            for col in pane.shown_cols() {
+                s.append_color(&pane.p.line, &rect(g.x_end(col) - 1.0, y0, 1.0, y1 - y0));
+            }
+            for row in pane.shown_rows() {
+                s.append_color(&pane.p.line, &rect(x0, g.y_end(row) - 1.0, x1 - x0, 1.0));
+            }
+        }
+        let mut cf = self.imp().cf.borrow_mut();
+        // Fondos. Una celda combinada se pinta una vez, en su primera celda visible.
+        let mut cells = Vec::new();
+        let cols: Vec<u32> = pane.shown_cols().collect();
+        for row in pane.shown_rows() {
+            for &col in &cols {
+                let c = CellRef::new(row, col);
+                let merge = merges.iter().find(|m| m.contains(c));
+                let (area, cell) = match merge {
+                    Some(m) => {
+                        let first_col = cols.iter().find(|c| **c >= m.start.col).copied();
+                        let first_row = g.lines.rows.visible(m.start.row.max(range.start.row), range.end.row).next();
+                        if first_col != Some(col) || first_row != Some(row) {
+                            continue;
+                        }
+                        (g.rect(*m), m.start)
+                    }
+                    None => (g.rect(RangeRef::cell(c)), c),
+                };
+                let look = look::look(pane.wb, pane.si, sh, cell, &mut cf);
+                if let Some(fill) = look.fill {
+                    // Tapa también las líneas de la izquierda y de arriba, que son de sus vecinas.
+                    let r = rect(area.x() as f64 - 1.0, area.y() as f64 - 1.0, area.width() as f64 + 1.0, area.height() as f64 + 1.0);
+                    s.append_color(&pane.p.color(fill), &r);
+                } else if merge.is_some() {
+                    let r = rect(area.x() as f64, area.y() as f64, area.width() as f64 - 1.0, area.height() as f64 - 1.0);
+                    s.append_color(&pane.p.paper, &r);
+                }
+                cells.push(Painted { cell, area, look });
+            }
+        }
+        // Textos que empiezan fuera y asoman aquí.
+        let empty = |c: CellRef| sh.value_ref(c).is_none_or(Value::is_empty) && !merges.iter().any(|m| m.contains(c));
+        let mut outside = Vec::new();
+        for row in pane.shown_rows() {
+            let same_side = |c: &u32| (*c < g.frozen.1) == (range.start.col < g.frozen.1);
+            let left = (range.start.col.saturating_sub(OVERFLOW)..range.start.col).rev().filter(same_side).find(|c| !empty(CellRef::new(row, *c)));
+            let right = (range.end.col + 1..=(range.end.col + OVERFLOW).min(MAX_COLS - 1)).filter(same_side).find(|c| !empty(CellRef::new(row, *c)));
+            for col in [left, right].into_iter().flatten() {
+                let cell = CellRef::new(row, col);
+                if sh.col_width(col) > 0.0 && sh.merge_at(cell).is_none() {
+                    outside.push(Painted { cell, area: g.rect(RangeRef::cell(cell)), look: look::look(pane.wb, pane.si, sh, cell, &mut cf) });
+                }
+            }
+        }
+        for c in cells.iter().chain(&outside) {
+            self.paint_cell(pane, c, &empty);
+        }
+        for c in &cells {
+            self.paint_edges(pane, c, &merges, &mut cf);
+        }
+        drop(cf);
+        for spark in sh.sparklines.iter().filter(|k| range.contains(k.cell)) {
+            let values: Vec<Option<f64>> = match calc::evaluate(pane.wb, pane.si, spark.cell, &spark.source) {
+                Value::Array(a) => a.data.iter().map(Value::as_f64).collect(),
+                v => vec![v.as_f64()],
+            };
+            let c = spark.color.resolve(&pane.wb.theme).unwrap_or([0x1c, 0x71, 0xd8]);
+            let r = g.rect(RangeRef::cell(spark.cell));
+            let (w, h) = ((r.width() - 6.0).max(1.0), (r.height() - 6.0).max(1.0));
+            let prims = gridcraft_chart::render_sparkline(spark.kind, &values, [c[0], c[1], c[2], 255], spark.markers, w, h);
+            s.save();
+            s.translate(&gtk::graphene::Point::new(r.x() + 3.0, r.y() + 3.0));
+            self.paint_prims(s, pane.p, &prims, 1.0);
+            s.restore();
+        }
+        for (cell, active) in filter_buttons(sh) {
+            if range.contains(cell) {
+                self.paint_filter_button(pane, cell, active);
+            }
+        }
+    }
+
+    fn paint_cell(&self, pane: &Pane, c: &Painted, empty: &dyn Fn(CellRef) -> bool) {
+        let (g, sh, s, z) = (pane.g, pane.sh, pane.s, pane.g.z);
+        let st = &c.look.style;
+        let v = sh.value(c.cell);
+        let (x0, y0) = (c.area.x() as f64, c.area.y() as f64);
+        let (w, h) = (c.area.width() as f64, c.area.height() as f64);
+        let mut left = x0;
+        if let Some(l) = &c.look.cf {
+            if let Some((part, color, _)) = l.bar {
+                let bar = rect(x0 + 2.0, y0 + 2.0, (w - 5.0) * part.clamp(0.0, 1.0) as f64, h - 5.0);
+                let color = pane.p.color(color);
+                s.append_color(&gdk::RGBA::new(color.red(), color.green(), color.blue(), 0.55), &bar);
+            }
+            if let Some((set, index)) = &l.icon {
+                let steps = cf::icon_count(set).max(2) as f32 - 1.0;
+                let t = *index as f32 / steps;
+                let icon = if t < 0.34 { [0xc0, 0x1c, 0x28] } else if t < 0.67 { [0xe5, 0xa5, 0x0a] } else { [0x2e, 0xc2, 0x7e] };
+                let size = 10.0 * z;
+                let r = gsk::RoundedRect::from_rect(rect(x0 + 3.0, y0 + (h - size) / 2.0, size, size), size as f32 / 2.0);
+                s.push_rounded_clip(&r);
+                s.append_color(&rgba(icon, 1.0), r.bounds());
+                s.pop();
+                left += 15.0 * z;
+            }
+            if l.hide_value {
+                return;
+            }
+        }
+        if v.is_empty() && !(sh.show_formulas && sh.cell(c.cell).is_some_and(|x| x.formula.is_some())) {
+            return;
+        }
+        let right = x0 + w - sh.filter_button_space(c.cell) as f64 * z;
+        let room = right - left - 2.0 * PAD * z;
+        let digit = self.layout(Self::text_key("0".into(), st, z)).pixel_size().0.max(1) as f64;
+        let shown = look::shown(pane.wb, sh, c.cell, &v, st, room, digit);
+        if shown.text.is_empty() {
+            return;
+        }
+        let color = shown.color.or(c.look.color).map_or(pane.p.ink, |c| pane.p.color(c));
+        let align = look::halign(st, &v, shown.numeric);
+        let indent = st.align.indent as f64 * 9.0 * z;
+        let vertical = |height: f64| match st.align.v {
+            VAlign::Top => y0 + z,
+            VAlign::Center | VAlign::Justify | VAlign::Distributed => y0 + (h - height) / 2.0,
+            VAlign::Bottom => y0 + h - height - 0.5 * z,
+        };
+        let turn = st.align.rotation;
+        if turn == 0 && (st.align.wrap || st.align.h == HAlign::Justify) && display::cell_can_wrap(pane.wb, sh, c.cell, &v) {
+            let mut key = Self::text_key(shown.text, st, z);
+            key.wrap = ((room - indent).max(4.0) * pango::SCALE as f64) as i32;
+            key.align = match align {
+                HAlign::Center | HAlign::CenterAcross => 1,
+                HAlign::Right => 2,
+                _ => 0,
+            };
+            let layout = self.layout(key);
+            let height = layout.pixel_size().1 as f64;
+            // Lo que no cabe se corta por abajo, no por arriba.
+            let y = if height > h { y0 } else { vertical(height) };
+            let x = left + PAD * z + if align == HAlign::Right { 0.0 } else { indent };
+            self.draw_text(s, &layout, x, y, &color, &c.area);
+            return;
+        }
+        let line: String = if turn == 255 {
+            shown.text.chars().map(|c| c.to_string()).collect::<Vec<_>>().join("\n")
+        } else {
+            shown.text.replace(['\n', '\r'], "")
+        };
+        let mut key = Self::text_key(line.clone(), st, z);
+        let mut layout = self.layout(key.clone());
+        let mut width = layout.pixel_size().0 as f64;
+        if turn == 0 && st.align.shrink && width > room {
+            key.size = (key.size as f64 * room.max(1.0) / width * 0.97).max(pango::SCALE as f64) as i32;
+            layout = self.layout(key.clone());
+            width = layout.pixel_size().0 as f64;
+        } else if turn == 0 && (shown.numeric || matches!(v, Value::Number(_))) && width > room + 1.5 && st.align.h != HAlign::Fill {
+            let hash = self.layout(Self::text_key("#".into(), st, z)).pixel_size().0.max(1) as f64;
+            key.text = "#".repeat((room / hash).floor().max(1.0) as usize);
+            layout = self.layout(key.clone());
+            width = layout.pixel_size().0 as f64;
+        } else if let Some((ch, at)) = shown.repeat.filter(|(_, at)| line.is_char_boundary(*at)) {
+            let one = self.layout(Self::text_key(ch.to_string(), st, z)).pixel_size().0.max(1) as f64;
+            let n = (((room - width) / one).floor().max(0.0) as usize).min(400);
+            key.text.insert_str(at, &ch.to_string().repeat(n));
+            layout = self.layout(key.clone());
+            width = layout.pixel_size().0 as f64;
+        }
+        let height = layout.pixel_size().1 as f64;
+        if turn != 0 && turn != 255 {
+            let angle = -(turn as f64);
+            let (sin, cos) = angle.to_radians().sin_cos();
+            let corners = [(0.0, 0.0), (width, 0.0), (0.0, height), (width, height)].map(|(x, y)| (x * cos - y * sin, x * sin + y * cos));
+            let min = corners.iter().fold((f64::MAX, f64::MAX), |m, c| (m.0.min(c.0), m.1.min(c.1)));
+            let max = corners.iter().fold((f64::MIN, f64::MIN), |m, c| (m.0.max(c.0), m.1.max(c.1)));
+            let (tw, th) = (max.0 - min.0, max.1 - min.1);
+            let x = match align {
+                HAlign::Center | HAlign::CenterAcross | HAlign::Distributed => x0 + (w - tw) / 2.0,
+                HAlign::Right => x0 + w - PAD * z - tw - indent,
+                _ => x0 + PAD * z + indent,
+            };
+            let y = match st.align.v {
+                VAlign::Top => y0 + PAD * z,
+                VAlign::Bottom => y0 + h - PAD * z - th,
+                _ => y0 + (h - th) / 2.0,
+            };
+            s.push_clip(&c.area);
+            s.save();
+            s.translate(&gtk::graphene::Point::new((x - min.0) as f32, (y - min.1) as f32));
+            s.rotate(angle as f32);
+            s.append_layout(&layout, &color);
+            s.restore();
+            s.pop();
+            return;
+        }
+        // Un texto que no cabe sigue sobre las celdas vacías de al lado, como en Excel.
+        let (mut from, mut to) = (x0, right);
+        let merged = sh.merge_at(c.cell).is_some();
+        let (row, col) = (c.cell.row, c.cell.col);
+        let mut across = col;
+        if align == HAlign::CenterAcross && !merged {
+            while across + 1 < MAX_COLS && across < pane.cols.1 + OVERFLOW {
+                let next = CellRef::new(row, across + 1);
+                if !empty(next) || pane.wb.styles.get(sh.style_id(next)).align.h != HAlign::CenterAcross {
+                    break;
+                }
+                across += 1;
+            }
+            to = g.x_end(across);
+        }
+        let spills = !merged && across == col && !shown.numeric && matches!(v, Value::Text(_)) && width + PAD * z > to - x0 - indent;
+        if spills {
+            if matches!(align, HAlign::Left | HAlign::Center | HAlign::Justify) {
+                let mut next = col + 1;
+                while to - left < width + indent + 2.0 * PAD * z && next < MAX_COLS && next <= pane.cols.1 + OVERFLOW && empty(CellRef::new(row, next)) {
+                    to = g.x_end(next);
+                    next += 1;
+                }
+            }
+            if matches!(align, HAlign::Right | HAlign::Center) {
+                let mut next = col;
+                while right - from < width + indent + 2.0 * PAD * z && next > 0 && next + OVERFLOW > pane.cols.0 && empty(CellRef::new(row, next - 1)) {
+                    next -= 1;
+                    from = g.x(next);
+                }
+            }
+            // Borra las líneas de la rejilla que atraviesa.
+            if c.look.fill.is_none() && sh.show_gridlines {
+                if to > right {
+                    s.append_color(&pane.p.paper, &rect(right - 1.0, y0, to - right, h - 1.0));
+                }
+                if from < x0 {
+                    s.append_color(&pane.p.paper, &rect(from, y0, x0 - from, h - 1.0));
+                }
+            }
+        }
+        let x = match align {
+            HAlign::CenterAcross => (from + to - width) / 2.0,
+            HAlign::Center | HAlign::Distributed => (left + right - width) / 2.0,
+            HAlign::Right => right - PAD * z - width - indent,
+            _ => left + PAD * z + indent,
+        };
+        let y = vertical(height).max(y0.min(vertical(height) + height));
+        self.draw_text(s, &layout, x, if height > h { y0 + h - height } else { y }, &color, &rect(from, y0, to - from, h));
+    }
+
+    fn draw_text(&self, s: &gtk::Snapshot, layout: &pango::Layout, x: f64, y: f64, color: &gdk::RGBA, clip: &Rect) {
+        s.push_clip(clip);
+        s.save();
+        s.translate(&gtk::graphene::Point::new(x.round() as f32, y.round() as f32));
+        s.append_layout(layout, color);
+        s.restore();
+        s.pop();
+    }
+
+    fn paint_edges(&self, pane: &Pane, c: &Painted, merges: &[RangeRef], cf: &mut CfCache) {
+        let (g, s) = (pane.g, pane.s);
+        let b = c.look.style.borders;
+        let (x0, y0) = (c.area.x() as f64, c.area.y() as f64);
+        let (x1, y1) = (x0 + c.area.width() as f64, y0 + c.area.height() as f64);
+        let edge = |line: BorderLine, x0, y0, x1, y1| {
+            if !line.is_none() {
+                paint_line(s, &pane.p.color(look::border_color(&line, pane.wb)), line.style, x0, y0, x1, y1);
+            }
+        };
+        if let Some(m) = merges.iter().find(|m| m.start == c.cell) {
+            // El contorno de una celda combinada está repartido entre las celdas de su orilla.
+            for col in g.lines.cols.visible(m.start.col.max(pane.cols.0), m.end.col.min(pane.cols.1)) {
+                let mut at = |row| look::look(pane.wb, pane.si, pane.sh, CellRef::new(row, col), cf).style.borders;
+                let (top, bottom) = (at(m.start.row).top, at(m.end.row).bottom);
+                edge(top, g.x(col), y0, g.x_end(col), y0);
+                edge(bottom, g.x(col), y1, g.x_end(col), y1);
+            }
+            for row in g.lines.rows.visible(m.start.row.max(pane.rows.0), m.end.row.min(pane.rows.1)) {
+                let mut at = |col| look::look(pane.wb, pane.si, pane.sh, CellRef::new(row, col), cf).style.borders;
+                let (l, r) = (at(m.start.col).left, at(m.end.col).right);
+                edge(l, x0, g.y(row), x0, g.y_end(row));
+                edge(r, x1, g.y(row), x1, g.y_end(row));
+            }
+        } else {
+            edge(b.top, x0, y0, x1, y0);
+            edge(b.bottom, x0, y1, x1, y1);
+            edge(b.left, x0, y0, x0, y1);
+            edge(b.right, x1, y0, x1, y1);
+        }
+        for (line, from, to) in [(b.diag_down, y0, y1), (b.diag_up, y1, y0)] {
+            if !line.is_none() {
+                let path = gsk::PathBuilder::new();
+                path.move_to(x0 as f32, from as f32);
+                path.line_to(x1 as f32, to as f32);
+                s.append_stroke(&path.to_path(), &gsk::Stroke::new(line.style.width()), &pane.p.color(look::border_color(&line, pane.wb)));
+            }
+        }
+        if let Some(comment) = pane.sh.comments.get(&c.cell) {
+            let size = 6.0 * g.z.max(0.7);
+            let path = gsk::PathBuilder::new();
+            path.move_to((x1 - 1.0 - size) as f32, y0 as f32);
+            path.line_to((x1 - 1.0) as f32, y0 as f32);
+            path.line_to((x1 - 1.0) as f32, (y0 + size) as f32);
+            path.close();
+            let color = if comment.threaded { [0x91, 0x41, 0xac] } else { [0xe0, 0x1b, 0x24] };
+            s.append_fill(&path.to_path(), gsk::FillRule::Winding, &rgba(color, 1.0));
+        }
+    }
+
+    fn paint_filter_button(&self, pane: &Pane, cell: CellRef, active: bool) {
+        let r = filter_button_rect(pane.g, pane.sh, cell);
+        let shape = gsk::RoundedRect::from_rect(r, 4.0);
+        pane.s.push_rounded_clip(&shape);
+        let color = if active { pane.p.accent } else { pane.p.head };
+        pane.s.append_color(&color, &r);
+        pane.s.pop();
+        let path = gsk::PathBuilder::new();
+        let (cx, cy, u) = (r.x() + r.width() / 2.0, r.y() + r.height() / 2.0, r.width() / 5.0);
+        path.move_to(cx - u, cy - u * 0.5);
+        path.line_to(cx, cy + u * 0.6);
+        path.line_to(cx + u, cy - u * 0.5);
+        let ink = if active { pane.p.paper } else { pane.p.ink };
+        pane.s.append_stroke(&path.to_path(), &gsk::Stroke::new(1.5), &ink);
+    }
+
+    fn paint_selection(&self, pane: &Pane, doc: &Document) {
+        let (g, s, p) = (pane.g, pane.s, pane.p);
+        let outline = |r: &Rect, color: &gdk::RGBA, width: f32| {
+            let shape = gsk::RoundedRect::from_rect(rect(r.x() as f64 - 1.0, r.y() as f64 - 1.0, r.width() as f64 + 1.0, r.height() as f64 + 1.0), 2.0);
+            s.append_border(&shape, &[width; 4], &[*color; 4]);
+        };
+        if self.imp().object.get().is_none() {
+            let selection = doc.selection();
+            let active = g.rect(self.merged_in(pane.sh, selection.active));
+            let tint = gdk::RGBA::new(p.accent.red(), p.accent.green(), p.accent.blue(), 0.13);
+            let single = selection.ranges.len() == 1;
+            for range in &selection.ranges {
+                let r = g.rect(*range);
+                if !(single && r == active) {
+                    // Todo menos la celda activa, que se queda con su color.
+                    let hole = range.contains(selection.active).then_some(&active);
+                    for part in around(&r, hole) {
+                        s.append_color(&tint, &part);
+                    }
+                }
+                outline(&r, &p.accent, if single { 2.0 } else { 1.0 });
+            }
+            if !single {
+                outline(&active, &p.accent, 2.0);
+            }
+            if single && self.imp().edit.borrow().is_none() {
+                let handle = handle_rect(g, selection.ranges[0]);
+                let r = gsk::RoundedRect::from_rect(handle, 4.0);
+                s.push_rounded_clip(&r);
+                s.append_color(&p.paper, &handle);
+                s.pop();
+                let inner = rect(handle.x() as f64 + 1.0, handle.y() as f64 + 1.0, handle.width() as f64 - 2.0, handle.height() as f64 - 2.0);
+                s.push_rounded_clip(&gsk::RoundedRect::from_rect(inner, 3.0));
+                s.append_color(&p.accent, &inner);
+                s.pop();
+            }
+        }
+        let dashed = |r: &Rect, color: &gdk::RGBA| {
+            let path = gsk::PathBuilder::new();
+            path.add_rect(&rect(r.x() as f64 - 0.5, r.y() as f64 - 0.5, r.width() as f64, r.height() as f64));
+            let stroke = gsk::Stroke::new(1.5);
+            stroke.set_dash(&[5.0, 4.0]);
+            s.append_stroke(&path.to_path(), &stroke, color);
+        };
+        if let Some((uid, ranges)) = self.imp().copied.borrow().as_ref()
+            && *uid == pane.sh.uid.get()
+        {
+            ranges.iter().for_each(|r| dashed(&g.rect(*r), &p.accent));
+        }
+        if let Some(target) = self.fill_target() {
+            dashed(&g.rect(target), &p.accent);
+        }
+        for (i, range) in self.mentioned(doc) {
+            let color = p.color(REFERENCE_COLORS[i % REFERENCE_COLORS.len()]);
+            let r = g.rect(range);
+            s.append_color(&gdk::RGBA::new(color.red(), color.green(), color.blue(), 0.10), &r);
+            outline(&r, &color, 1.5);
+        }
+    }
+
+    fn merged_in(&self, sh: &Sheet, c: CellRef) -> RangeRef {
+        sh.merge_at(c).unwrap_or(RangeRef::cell(c))
+    }
+
+    fn paint_headings(&self, s: &gtk::Snapshot, g: &Geometry, p: &Palette, doc: &Document) {
+        let (w, h) = g.size;
+        s.append_color(&p.head, &rect(0.0, 0.0, w, g.head.1));
+        s.append_color(&p.head, &rect(0.0, 0.0, g.head.0, h));
+        let ranges = &doc.selection().ranges;
+        let tint = gdk::RGBA::new(p.accent.red(), p.accent.green(), p.accent.blue(), 0.18);
+        let strong = gdk::RGBA::new(p.accent.red(), p.accent.green(), p.accent.blue(), 0.38);
+        let show = self.imp().object.get().is_none();
+        for (area, rows, cols) in g.panes() {
+            let (ax, ay) = (area.x() as f64, area.y() as f64);
+            s.push_clip(&rect(ax, 0.0, area.width() as f64, g.head.1));
+            for col in g.lines.cols.visible(cols.0, cols.1) {
+                let (x0, x1) = (g.x(col), g.x_end(col));
+                let on = show && ranges.iter().any(|r| r.start.col <= col && col <= r.end.col);
+                let whole = on && ranges.iter().any(|r| r.is_full_cols() && r.start.col <= col && col <= r.end.col);
+                if on {
+                    s.append_color(if whole { &strong } else { &tint }, &rect(x0, 0.0, x1 - x0, g.head.1));
+                }
+                s.append_color(&p.head_line, &rect(x1 - 1.0, 5.0, 1.0, g.head.1 - 10.0));
+                let layout = self.heading(col_to_letters(col), on);
+                let (tw, th) = layout.pixel_size();
+                let color = if on { p.ink } else { p.head_text };
+                if x1 - x0 > 6.0 {
+                    self.draw_text(s, &layout, x0 + (x1 - x0 - tw as f64) / 2.0, (g.head.1 - th as f64) / 2.0, &color, &rect(x0, 0.0, x1 - x0, g.head.1));
+                }
+            }
+            s.pop();
+            s.push_clip(&rect(0.0, ay, g.head.0, area.height() as f64));
+            for row in g.lines.rows.visible(rows.0, rows.1) {
+                let (y0, y1) = (g.y(row), g.y_end(row));
+                let on = show && ranges.iter().any(|r| r.start.row <= row && row <= r.end.row);
+                let whole = on && ranges.iter().any(|r| r.is_full_rows() && r.start.row <= row && row <= r.end.row);
+                if on {
+                    s.append_color(if whole { &strong } else { &tint }, &rect(0.0, y0, g.head.0, y1 - y0));
+                }
+                s.append_color(&p.head_line, &rect(8.0, y1 - 1.0, g.head.0 - 16.0, 1.0));
+                let layout = self.heading((row + 1).to_string(), on);
+                let (tw, th) = layout.pixel_size();
+                let color = if on { p.ink } else { p.head_text };
+                if y1 - y0 > 6.0 {
+                    self.draw_text(s, &layout, (g.head.0 - tw as f64) / 2.0, y0 + (y1 - y0 - th as f64) / 2.0, &color, &rect(0.0, y0, g.head.0, y1 - y0));
+                }
+            }
+            s.pop();
+        }
+        s.append_color(&p.head_line, &rect(0.0, g.head.1 - 1.0, w, 1.0));
+        s.append_color(&p.head_line, &rect(g.head.0 - 1.0, 0.0, 1.0, h));
+    }
+}
+
+/// `r` sin el hueco `hole`, en hasta cuatro piezas.
+fn around(r: &Rect, hole: Option<&Rect>) -> Vec<Rect> {
+    let Some(hole) = hole else { return vec![*r] };
+    let (x0, y0, x1, y1) = (r.x(), r.y(), r.x() + r.width(), r.y() + r.height());
+    let (hx0, hy0) = (hole.x().max(x0), hole.y().max(y0));
+    let (hx1, hy1) = ((hole.x() + hole.width()).min(x1), (hole.y() + hole.height()).min(y1));
+    [
+        Rect::new(x0, y0, x1 - x0, hy0 - y0),
+        Rect::new(x0, hy1, x1 - x0, y1 - hy1),
+        Rect::new(x0, hy0, hx0 - x0, hy1 - hy0),
+        Rect::new(hx1, hy0, x1 - hx1, hy1 - hy0),
+    ]
+    .into_iter()
+    .filter(|r| r.width() > 0.0 && r.height() > 0.0)
+    .collect()
+}
+
+/// Un borde horizontal o vertical, centrado en la línea entre dos celdas.
+fn paint_line(s: &gtk::Snapshot, color: &gdk::RGBA, style: BorderStyle, x0: f64, y0: f64, x1: f64, y1: f64) {
+    let horizontal = (y1 - y0).abs() < 0.5;
+    let piece = |from: f64, to: f64, offset: f64, w: f64| {
+        let r = if horizontal { rect(from - 1.0, y0 + offset, to - from + 1.0, w) } else { rect(x0 + offset, from - 1.0, w, to - from + 1.0) };
+        s.append_color(color, &r);
+    };
+    let (from, to) = if horizontal { (x0, x1) } else { (y0, y1) };
+    let w = style.width() as f64;
+    let (on, off) = match style {
+        BorderStyle::Double => {
+            piece(from, to, -2.0, 1.0);
+            piece(from, to, 0.0, 1.0);
+            return;
+        }
+        BorderStyle::Hair | BorderStyle::Dotted => (1.0, 1.0),
+        BorderStyle::Dashed | BorderStyle::MediumDashed => (3.0, 2.0),
+        BorderStyle::DashDot | BorderStyle::MediumDashDot | BorderStyle::DashDotDot | BorderStyle::MediumDashDotDot | BorderStyle::SlantDashDot => (5.0, 2.0),
+        _ => {
+            piece(from, to, -((w + 1.0) / 2.0).floor(), w);
+            return;
+        }
+    };
+    let mut at = from;
+    while at < to {
+        let end = (at + on).min(to);
+        let r = if horizontal { rect(at, y0 - 1.0, end - at, w) } else { rect(x0 - 1.0, at, w, end - at) };
+        s.append_color(color, &r);
+        at += on + off;
+    }
+}
+
+pub(super) fn handle_rect(g: &Geometry, r: RangeRef) -> Rect {
+    let area = g.rect(r);
+    rect((area.x() + area.width()) as f64 - 5.0, (area.y() + area.height()) as f64 - 5.0, 9.0, 9.0)
+}
+
+pub(super) fn filter_buttons(sh: &Sheet) -> Vec<(CellRef, bool)> {
+    let mut out = Vec::new();
+    if let Some(af) = &sh.autofilter {
+        for col in af.range.start.col..=af.range.end.col {
+            let on = af.criteria.iter().any(|(o, _)| af.range.start.col + o == col);
+            out.push((CellRef::new(af.range.start.row, col), on));
+        }
+    }
+    for t in sh.tables.iter().filter(|t| t.filter_button && t.header_row) {
+        for col in t.range.start.col..=t.range.end.col {
+            let cell = CellRef::new(t.range.start.row, col);
+            if !out.iter().any(|(c, _)| *c == cell) {
+                out.push((cell, t.filter.iter().any(|(o, _)| t.range.start.col + o == col)));
+            }
+        }
+    }
+    out
+}
+
+pub(super) fn filter_button_rect(g: &Geometry, sh: &Sheet, cell: CellRef) -> Rect {
+    let r = g.rect(RangeRef::cell(cell));
+    let pad = 2.0 * g.z;
+    let size = (r.height() as f64 - 4.0).clamp(10.0, 18.0).min((sh.filter_button_space(cell) as f64 * g.z - pad).max(0.0));
+    rect((r.x() + r.width()) as f64 - size - pad, (r.y() + r.height()) as f64 - size - pad, size, size)
+}

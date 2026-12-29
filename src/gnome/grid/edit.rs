@@ -1,0 +1,552 @@
+//! Escribir en una celda. El texto está en un solo `TextBuffer`, que comparten el editor de la
+//! celda y la barra de fórmulas.
+use super::paint::REFERENCE_COLORS;
+use super::*;
+use stem::{core::addr::quote_sheet, formula_text};
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Mode {
+    /// Se ha empezado a escribir encima: las flechas confirman y pasan a otra celda.
+    Enter,
+    /// Se está corrigiendo lo que había: las flechas mueven el cursor.
+    Edit,
+}
+
+pub(super) struct Edit {
+    pub sheet: usize,
+    pub cell: CellRef,
+    pub mode: Mode,
+    original: String,
+    point: Option<Point>,
+}
+
+/// La referencia que se está señalando con el ratón o las flechas: qué trozo del texto ocupa.
+struct Point {
+    start: i32,
+    end: i32,
+    anchor: CellRef,
+    cursor: CellRef,
+}
+
+#[derive(Default)]
+pub(super) struct Completion {
+    popover: RefCell<Option<gtk::Popover>>,
+    list: gtk::ListBox,
+    names: RefCell<Vec<String>>,
+    /// Dónde empieza en el texto el nombre que se completa.
+    start: Cell<i32>,
+}
+
+impl Completion {
+    pub fn dispose(&self) {
+        if let Some(popover) = self.popover.take() {
+            popover.unparent();
+        }
+    }
+    pub fn present(&self) {
+        if let Some(popover) = self.popover.borrow().as_ref() {
+            popover.present();
+        }
+    }
+    fn open(&self) -> bool {
+        self.popover.borrow().as_ref().is_some_and(|p| p.is_visible())
+    }
+    fn close(&self) {
+        if let Some(popover) = self.popover.borrow().as_ref() {
+            popover.popdown();
+        }
+    }
+    fn step(&self, by: i32) {
+        let n = self.names.borrow().len() as i32;
+        let at = self.list.selected_row().map_or(0, |r| r.index());
+        if n > 0 {
+            self.list.select_row(self.list.row_at_index((at + by).rem_euclid(n)).as_ref());
+        }
+    }
+}
+
+thread_local! {
+    static EDITOR_CSS: gtk::CssProvider = {
+        let css = gtk::CssProvider::new();
+        if let Some(display) = gdk::Display::default() {
+            gtk::style_context_add_provider_for_display(&display, &css, gtk::STYLE_PROVIDER_PRIORITY_APPLICATION + 1);
+        }
+        css
+    };
+}
+
+impl Grid {
+    pub(super) fn setup_editor(&self) {
+        let imp = self.imp();
+        let editor = &imp.editor;
+        editor.add_css_class("cell-editor");
+        editor.set_visible(false);
+        editor.set_wrap_mode(gtk::WrapMode::WordChar);
+        editor.set_accepts_tab(false);
+        editor.set_parent(self);
+        self.watch_editor(editor);
+        for (i, color) in REFERENCE_COLORS.iter().enumerate() {
+            let tag = gtk::TextTag::new(Some(&format!("ref{i}")));
+            tag.set_foreground_rgba(Some(&super::paint::rgba(*color, 1.0)));
+            imp.buffer.tag_table().add(&tag);
+        }
+        imp.buffer.connect_changed(glib::clone!(
+            #[weak(rename_to = grid)]
+            self,
+            move |_| {
+                if !grid.imp().loading.get() {
+                    grid.typed();
+                }
+            }
+        ));
+        let popover = gtk::Popover::builder().autohide(false).has_arrow(false).can_focus(false).position(gtk::PositionType::Bottom).build();
+        popover.add_css_class("completion");
+        imp.completion.list.set_can_focus(false);
+        imp.completion.list.connect_row_activated(glib::clone!(
+            #[weak(rename_to = grid)]
+            self,
+            move |_, _| grid.accept_completion()
+        ));
+        popover.set_child(Some(&imp.completion.list));
+        popover.set_parent(self);
+        imp.completion.popover.replace(Some(popover));
+    }
+
+    /// Hace que un texto (el de la celda o el de la barra) confirme, cancele y señale celdas.
+    pub fn watch_editor(&self, view: &gtk::TextView) {
+        let keys = gtk::EventControllerKey::new();
+        keys.set_propagation_phase(gtk::PropagationPhase::Capture);
+        keys.connect_key_pressed(glib::clone!(
+            #[weak(rename_to = grid)]
+            self,
+            #[upgrade_or]
+            glib::Propagation::Proceed,
+            move |controller, key, _, state| {
+                let in_cell = controller.widget().is_some_and(|w| w == *grid.imp().editor.upcast_ref::<gtk::Widget>());
+                if grid.editor_key(key, state, in_cell) { glib::Propagation::Stop } else { glib::Propagation::Proceed }
+            }
+        ));
+        view.add_controller(keys);
+    }
+
+    pub fn is_editing(&self) -> bool {
+        self.imp().edit.borrow().is_some()
+    }
+
+    pub(super) fn text(&self) -> String {
+        let (start, end) = self.imp().buffer.bounds();
+        self.imp().buffer.text(&start, &end, true).into()
+    }
+
+    /// Pone en la barra el contenido de la celda activa, si no se está escribiendo.
+    pub(super) fn load_text(&self) {
+        if self.is_editing() {
+            return;
+        }
+        let text = self.read(|d| d.edit_text(d.selection().active)).unwrap_or_default();
+        if text != self.text() {
+            self.replace_text(&text);
+        }
+        self.color_references();
+    }
+
+    fn replace_text(&self, text: &str) {
+        let imp = self.imp();
+        imp.loading.set(true);
+        imp.buffer.begin_irreversible_action();
+        imp.buffer.set_text(text);
+        imp.buffer.end_irreversible_action();
+        imp.loading.set(false);
+    }
+
+    /// Empieza a escribir. `clear` quita lo que había, como al teclear sobre una celda.
+    pub fn start_edit(&self, mode: Mode, clear: bool) {
+        self.begin(mode, clear);
+        let imp = self.imp();
+        imp.editor.grab_focus();
+        imp.buffer.place_cursor(&imp.buffer.end_iter());
+    }
+
+    fn begin(&self, mode: Mode, clear: bool) {
+        let imp = self.imp();
+        if self.is_editing() {
+            return;
+        }
+        let Some((sheet, cell)) = self.read(|d| (d.sheet_index(), d.selection().active)) else { return };
+        imp.object.set(None);
+        self.set_copied(false);
+        let original = self.read(|d| d.edit_text(cell)).unwrap_or_default();
+        imp.edit.replace(Some(Edit { sheet, cell, mode, original, point: None }));
+        if clear {
+            self.replace_text("");
+        }
+        self.scroll_to(cell);
+        self.style_editor(cell);
+        imp.editor.set_visible(true);
+        self.color_references();
+        self.queue_allocate();
+        self.queue_draw();
+    }
+
+    fn style_editor(&self, cell: CellRef) {
+        let palette = self.palette();
+        let css = self.read(|d| {
+            let look = stem::look::look(d.wb(), d.sheet_index(), d.sheet(), cell, &mut self.imp().cf.borrow_mut());
+            let f = &look.style.font;
+            let z = d.sheet().zoom as f32 / 100.0;
+            let ink = look.color.map_or(palette.ink, |c| palette.color(c));
+            let paper = look.fill.map_or(palette.paper, |c| palette.color(c));
+            format!(
+                "textview.cell-editor, textview.cell-editor text {{ font-family: \"{}\"; font-size: {}px; font-weight: {}; font-style: {}; color: {ink}; background: {paper}; }}",
+                f.name.replace(['"', '\\', '\n'], ""),
+                f.size * 96.0 / 72.0 * z,
+                if f.bold { "bold" } else { "normal" },
+                if f.italic { "italic" } else { "normal" },
+            )
+        });
+        if let Some(css) = css {
+            EDITOR_CSS.with(|p| p.load_from_string(&css));
+        }
+    }
+
+    /// Coloca el editor sobre su celda. Crece hacia la derecha y luego hacia abajo.
+    pub(super) fn place_editor(&self) {
+        let imp = self.imp();
+        if !imp.editor.is_visible() {
+            return;
+        }
+        let edit = imp.edit.borrow();
+        let (Some(edit), Some(g)) = (edit.as_ref(), self.geometry()) else { return };
+        let away = self.read(|d| d.sheet_index() != edit.sheet).unwrap_or(true);
+        imp.editor.set_opacity(if away { 0.0 } else { 1.0 });
+        let r = g.rect(self.merged(edit.cell));
+        let layout = imp.editor.create_pango_layout(Some(&self.text()));
+        let natural = layout.pixel_size().0 + 14;
+        let room = (g.size.0 as i32 - r.x() as i32 - 4).max(r.width() as i32);
+        let width = natural.clamp(r.width() as i32 - 1, room).max(20);
+        let (_, height, ..) = imp.editor.measure(gtk::Orientation::Vertical, width);
+        let height = height.max(r.height() as i32 - 1);
+        imp.editor.measure(gtk::Orientation::Horizontal, height);
+        imp.editor.size_allocate(&gtk::Allocation::new(r.x() as i32, r.y() as i32, width, height), -1);
+    }
+
+    fn typed(&self) {
+        if !self.is_editing() {
+            // Se ha escrito en la barra de fórmulas.
+            self.begin(Mode::Edit, false);
+        }
+        if let Some(edit) = self.imp().edit.borrow_mut().as_mut() {
+            edit.point = None;
+        }
+        self.color_references();
+        self.suggest();
+        self.queue_allocate();
+        self.queue_draw();
+    }
+
+    fn color_references(&self) {
+        let buffer = &self.imp().buffer;
+        let (start, end) = buffer.bounds();
+        for i in 0..REFERENCE_COLORS.len() {
+            buffer.remove_tag_by_name(&format!("ref{i}"), &start, &end);
+        }
+        if !self.is_editing() {
+            return;
+        }
+        let text = self.text();
+        let chars = |byte: usize| text[..byte].chars().count() as i32;
+        for (i, m) in formula_text::mentions(&text, Document::locale()).iter().enumerate() {
+            let (from, to) = (buffer.iter_at_offset(chars(m.start)), buffer.iter_at_offset(chars(m.end)));
+            buffer.apply_tag_by_name(&format!("ref{}", i % REFERENCE_COLORS.len()), &from, &to);
+        }
+    }
+
+    /// Los rangos de la fórmula que caen en la hoja a la vista, con su número de color.
+    pub(super) fn mentioned(&self, doc: &Document) -> Vec<(usize, RangeRef)> {
+        let edit = self.imp().edit.borrow();
+        let Some(edit) = edit.as_ref() else { return Vec::new() };
+        formula_text::mentions(&self.text(), Document::locale())
+            .into_iter()
+            .enumerate()
+            .filter(|(_, m)| match &m.sheet {
+                Some(name) => name.eq_ignore_ascii_case(&doc.sheet().name),
+                None => doc.sheet_index() == edit.sheet,
+            })
+            .map(|(i, m)| (i, m.range))
+            .collect()
+    }
+
+    /// Guarda lo escrito. `false` si la fórmula no se entiende: entonces se sigue escribiendo.
+    pub fn commit(&self, fill: bool) -> bool {
+        let imp = self.imp();
+        let Some((sheet, cell, same)) = imp.edit.borrow().as_ref().map(|e| (e.sheet, e.cell, e.original == self.text())) else { return true };
+        let Some(doc) = self.doc() else { return true };
+        self.return_to(sheet);
+        if !same || fill {
+            let result = doc.borrow_mut().enter(sheet, cell, &self.text(), fill);
+            if let Err(e) = result {
+                self.refresh();
+                self.emit(Event::Error(e));
+                return false;
+            }
+        }
+        self.finish();
+        true
+    }
+
+    pub fn cancel(&self) {
+        let sheet = self.imp().edit.borrow().as_ref().map(|e| e.sheet);
+        if let Some(sheet) = sheet {
+            self.return_to(sheet);
+            self.finish();
+        }
+    }
+
+    fn return_to(&self, sheet: usize) {
+        if self.read(|d| d.sheet_index()) != Some(sheet)
+            && let Some(doc) = self.doc()
+        {
+            let _ = doc.borrow_mut().run("sheet.activate", serde_json::json!({"sheet": sheet}));
+        }
+    }
+
+    fn finish(&self) {
+        let imp = self.imp();
+        imp.edit.replace(None);
+        imp.completion.close();
+        self.grab_focus();
+        imp.editor.set_visible(false);
+        self.report(Ok(()));
+    }
+
+    fn editor_key(&self, key: gdk::Key, state: gdk::ModifierType, in_cell: bool) -> bool {
+        use gdk::Key;
+        let imp = self.imp();
+        let (shift, ctrl, alt) =
+            (state.contains(gdk::ModifierType::SHIFT_MASK), state.contains(gdk::ModifierType::CONTROL_MASK), state.contains(gdk::ModifierType::ALT_MASK));
+        let choosing = imp.completion.open();
+        match key {
+            Key::Escape if choosing => imp.completion.close(),
+            Key::Escape => {
+                if self.is_editing() { self.cancel() } else { self.grab_focus(); }
+            }
+            Key::Tab | Key::KP_Tab | Key::ISO_Left_Tab if ctrl => return false,
+            Key::Tab | Key::KP_Tab if choosing => self.accept_completion(),
+            Key::Return | Key::KP_Enter if alt => {
+                imp.buffer.delete_selection(true, true);
+                imp.buffer.insert_at_cursor("\n");
+            }
+            Key::Return | Key::KP_Enter => {
+                if self.commit(ctrl) {
+                    self.grab_focus();
+                    if !ctrl {
+                        self.advance(if shift { -1 } else { 1 }, 0);
+                    }
+                }
+            }
+            Key::Tab | Key::KP_Tab | Key::ISO_Left_Tab => {
+                if self.commit(false) {
+                    self.grab_focus();
+                    self.advance(0, if key == Key::ISO_Left_Tab || shift { -1 } else { 1 });
+                }
+            }
+            Key::F2 => {
+                if let Some(e) = imp.edit.borrow_mut().as_mut() {
+                    e.mode = if e.mode == Mode::Enter { Mode::Edit } else { Mode::Enter };
+                    e.point = None;
+                }
+            }
+            Key::F4 => self.cycle_absolute(),
+            Key::Up | Key::KP_Up if choosing => imp.completion.step(-1),
+            Key::Down | Key::KP_Down if choosing => imp.completion.step(1),
+            Key::Page_Up | Key::Page_Down if ctrl && self.is_editing() && self.text().starts_with('=') => {
+                self.point_sheet(if key == Key::Page_Up { -1 } else { 1 });
+            }
+            _ => {
+                let Some((dr, dc)) = super::input::arrow(key) else { return false };
+                let entering = imp.edit.borrow().as_ref().is_some_and(|e| e.mode == Mode::Enter);
+                if !in_cell || !entering {
+                    return false;
+                }
+                if self.can_point() {
+                    self.point_by(dr, dc, shift, ctrl);
+                } else if self.commit(false) {
+                    self.advance(dr, dc);
+                }
+            }
+        }
+        true
+    }
+
+    /// Si en el cursor puede ir una referencia: tras un operador, o en la que se acaba de señalar.
+    pub(super) fn can_point(&self) -> bool {
+        let edit = self.imp().edit.borrow();
+        let Some(edit) = edit.as_ref() else { return false };
+        let text = self.text();
+        if !text.starts_with('=') {
+            return false;
+        }
+        let cursor = self.imp().buffer.cursor_position();
+        if edit.point.as_ref().is_some_and(|p| p.end == cursor) {
+            return true;
+        }
+        let before: String = text.chars().take(cursor as usize).collect();
+        // Dentro de un texto entre comillas no hay referencias.
+        before.matches('"').count() % 2 == 0 && before.trim_end().ends_with(['=', '(', ';', ',', '+', '-', '*', '/', '^', '&', '<', '>', ':', '{'])
+    }
+
+    /// Escribe en la fórmula la referencia de `anchor` a `cursor`, en lugar de la que se señalaba.
+    pub(super) fn point_to(&self, range: RangeRef, anchor: CellRef, cursor: CellRef) {
+        let imp = self.imp();
+        let Some((home, old)) = imp.edit.borrow().as_ref().map(|e| (e.sheet, e.point.as_ref().map(|p| (p.start, p.end)))) else { return };
+        let mut text = range.a1();
+        let away = self.read(|d| (d.sheet_index() != home).then(|| quote_sheet(&d.sheet().name))).flatten();
+        if let Some(sheet) = away {
+            text = format!("{sheet}!{text}");
+        }
+        let buffer = &imp.buffer;
+        imp.loading.set(true);
+        let start = match old {
+            Some((start, end)) => {
+                buffer.delete(&mut buffer.iter_at_offset(start), &mut buffer.iter_at_offset(end));
+                start
+            }
+            None => {
+                buffer.delete_selection(true, true);
+                buffer.cursor_position()
+            }
+        };
+        let mut at = buffer.iter_at_offset(start);
+        buffer.insert(&mut at, &text);
+        buffer.place_cursor(&at);
+        imp.loading.set(false);
+        if let Some(edit) = imp.edit.borrow_mut().as_mut() {
+            edit.point = Some(Point { start, end: start + text.chars().count() as i32, anchor, cursor });
+        }
+        imp.completion.close();
+        self.color_references();
+        self.queue_allocate();
+        self.queue_draw();
+    }
+
+    fn point_by(&self, dr: i64, dc: i64, extend: bool, jump: bool) {
+        let from = self.imp().edit.borrow().as_ref().map(|e| e.point.as_ref().map_or((e.cell, e.cell), |p| (p.anchor, p.cursor)));
+        let Some((anchor, cursor)) = from else { return };
+        let to = if jump {
+            self.read(|d| stem::engine::selection::jump(d.sheet(), cursor, dr, dc)).unwrap_or(cursor)
+        } else {
+            cursor.offset_clamped(dr, dc)
+        };
+        let anchor = if extend { anchor } else { to };
+        self.point_to(RangeRef::new(anchor, to), anchor, to);
+        self.scroll_to(to);
+    }
+
+    /// Cambia de hoja sin dejar de escribir la fórmula, para señalar celdas de otra.
+    pub fn point_sheet(&self, by: i32) {
+        let to = self.read(|d| {
+            let n = d.wb().sheets.len() as i32;
+            let mut to = d.sheet_index() as i32 + by;
+            while to > 0 && to < n - 1 && d.wb().sheets[to as usize].visibility != stem::model::SheetVisibility::Visible {
+                to += by.signum();
+            }
+            to.clamp(0, n - 1)
+        });
+        if let Some(to) = to {
+            self.run("sheet.activate", serde_json::json!({"sheet": to}));
+        }
+    }
+
+    /// F4: A1, $A$1, A$1, $A1.
+    fn cycle_absolute(&self) {
+        let imp = self.imp();
+        let text = self.text();
+        let cursor = imp.buffer.cursor_position() as usize;
+        let chars = |byte: usize| text[..byte].chars().count();
+        let Some(m) = formula_text::mentions(&text, Document::locale()).into_iter().find(|m| chars(m.start) <= cursor && cursor <= chars(m.end)) else { return };
+        let whole = &text[m.start..m.end];
+        let (sheet, body) = whole.rsplit_once('!').map_or(("", whole), |(s, b)| (s, b));
+        let turned: Vec<String> = body
+            .split(':')
+            .map(|part| {
+                let bare = part.replace('$', "");
+                let digits = bare.find(|c: char| c.is_ascii_digit()).unwrap_or(bare.len());
+                let (col, row) = bare.split_at(digits);
+                let (abs_col, abs_row) = (part.starts_with('$'), part[1.min(part.len())..].contains('$'));
+                let (c, r) = match (abs_col, abs_row) {
+                    (false, false) => ("$", "$"),
+                    (true, true) => ("", "$"),
+                    (false, true) => ("$", ""),
+                    (true, false) => ("", ""),
+                };
+                format!("{}{col}{}{row}", if col.is_empty() { "" } else { c }, if row.is_empty() { "" } else { r })
+            })
+            .collect();
+        let new = format!("{}{}{}", sheet, if sheet.is_empty() { "" } else { "!" }, turned.join(":"));
+        let start = chars(m.start) as i32;
+        imp.buffer.delete(&mut imp.buffer.iter_at_offset(start), &mut imp.buffer.iter_at_offset(chars(m.end) as i32));
+        let mut at = imp.buffer.iter_at_offset(start);
+        imp.buffer.insert(&mut at, &new);
+        imp.buffer.place_cursor(&at);
+        imp.completion.close();
+    }
+
+    /// Ofrece funciones que empiecen por lo que se está escribiendo.
+    fn suggest(&self) {
+        let completion = &self.imp().completion;
+        let text = self.text();
+        let cursor = self.imp().buffer.cursor_position();
+        let before: Vec<char> = text.chars().take(cursor as usize).collect();
+        let word = |c: &char| c.is_alphanumeric() || *c == '.' || *c == '_';
+        let start = before.iter().rposition(|c| !word(c)).map_or(0, |i| i + 1);
+        let prefix: String = before[start..].iter().collect();
+        let quoted = before.iter().filter(|c| **c == '"').count() % 2 == 1;
+        let next_is_word = text.chars().nth(cursor as usize).is_some_and(|c| word(&c) || c == '(');
+        let after_sheet = start > 0 && matches!(before[start - 1], '!' | '$' | '\'');
+        if !text.starts_with('=') || quoted || next_is_word || after_sheet || !prefix.starts_with(char::is_alphabetic) {
+            return completion.close();
+        }
+        let found = formula_text::completions(&prefix, Document::locale());
+        if found.is_empty() {
+            return completion.close();
+        }
+        while let Some(row) = completion.list.row_at_index(0) {
+            completion.list.remove(&row);
+        }
+        for (name, _) in &found {
+            let label = gtk::Label::builder().label(name).xalign(0.0).margin_start(6).margin_end(18).build();
+            completion.list.append(&label);
+        }
+        completion.list.select_row(completion.list.row_at_index(0).as_ref());
+        completion.names.replace(found.into_iter().map(|f| f.0).collect());
+        completion.start.set(start as i32);
+        if let Some(popover) = completion.popover.borrow().as_ref() {
+            popover.set_pointing_to(Some(&self.cursor_rectangle()));
+            popover.popup();
+        }
+    }
+
+    /// El cursor de texto, en coordenadas de la cuadrícula, esté en la celda o en la barra.
+    fn cursor_rectangle(&self) -> gdk::Rectangle {
+        let focus = self.root().and_then(|r| r.focus()).and_downcast::<gtk::TextView>();
+        let view = focus.unwrap_or_else(|| self.imp().editor.clone());
+        let (cursor, _) = view.cursor_locations(None);
+        let (x, y) = view.buffer_to_window_coords(gtk::TextWindowType::Widget, cursor.x(), cursor.y() + cursor.height());
+        let point = view.compute_point(self, &gtk::graphene::Point::new(x as f32, y as f32));
+        let point = point.unwrap_or_else(|| gtk::graphene::Point::new(0.0, 0.0));
+        gdk::Rectangle::new(point.x() as i32, point.y() as i32, 1, 1)
+    }
+
+    fn accept_completion(&self) {
+        let imp = self.imp();
+        let index = imp.completion.list.selected_row().map_or(0, |r| r.index()) as usize;
+        let Some(name) = imp.completion.names.borrow().get(index).cloned() else { return };
+        let buffer = &imp.buffer;
+        let mut start = buffer.iter_at_offset(imp.completion.start.get());
+        let mut end = buffer.iter_at_offset(buffer.cursor_position());
+        buffer.delete(&mut start, &mut end);
+        buffer.insert(&mut start, &format!("{name}("));
+        buffer.place_cursor(&start);
+        imp.completion.close();
+    }
+}

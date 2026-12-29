@@ -1,0 +1,56 @@
+[package]
+name = "stem"
+version = "0.1.0-alpha.1"
+edition = "2024"
+license = "GPL-3.0-or-later"
+publish = false
+description = "Hojas de cálculo para GNOME sobre el motor de GridCraft"
+
+[features]
+default = ["gui"]
+gui = ["dep:gtk", "dep:adw", "dep:base64"]
+
+[[bin]]
+name = "stem"
+path = "src/bin/stem.rs"
+required-features = ["gui"]
+
+[dependencies]
+# Anclado a una revisión concreta para reproducir cada compilación.
+gridcraft-engine = { git = "https://github.com/storytold/gridcraft", rev = "2811faa27d975e29b260fd67b78d9c279d8601a1" }
+gridcraft-calc = { git = "https://github.com/storytold/gridcraft", rev = "2811faa27d975e29b260fd67b78d9c279d8601a1" }
+gridcraft-model = { git = "https://github.com/storytold/gridcraft", rev = "2811faa27d975e29b260fd67b78d9c279d8601a1" }
+gridcraft-core = { git = "https://github.com/storytold/gridcraft", rev = "2811faa27d975e29b260fd67b78d9c279d8601a1" }
+gridcraft-chart = { git = "https://github.com/storytold/gridcraft", rev = "2811faa27d975e29b260fd67b78d9c279d8601a1" }
+serde_json = "1"
+base64 = { version = "0.23", optional = true }
+# Ya fijado por GridCraft: mirar las partes de un libro para saber qué se perdería al guardar.
+zip = { version = "9.8", default-features = false, features = ["deflate-flate2"] }
+gtk = { package = "gtk4", version = "0.10", features = ["v4_14"], optional = true }
+adw = { package = "libadwaita", version = "0.8", features = ["v1_5"], optional = true }
+
+[profile.release]
+opt-level = 3
+strip = "symbols"
+
+[patch.crates-io]
+ecolor = { git = "https://github.com/storytold/egui.git", rev = "2bb73d8a200c75634e547460124e6ed1b280547f" }
+emath = { git = "https://github.com/storytold/egui.git", rev = "2bb73d8a200c75634e547460124e6ed1b280547f" }
+epaint = { git = "https://github.com/storytold/egui.git", rev = "2bb73d8a200c75634e547460124e6ed1b280547f" }
+epaint_default_fonts = { git = "https://github.com/storytold/egui.git", rev = "2bb73d8a200c75634e547460124e6ed1b280547f" }
+egui = { git = "https://github.com/storytold/egui.git", rev = "2bb73d8a200c75634e547460124e6ed1b280547f" }
+egui-winit = { git = "https://github.com/storytold/egui.git", rev = "2bb73d8a200c75634e547460124e6ed1b280547f" }
+egui-wgpu = { git = "https://github.com/storytold/egui.git", rev = "2bb73d8a200c75634e547460124e6ed1b280547f" }
+egui_glow = { git = "https://github.com/storytold/egui.git", rev = "2bb73d8a200c75634e547460124e6ed1b280547f" }
+egui_extras = { git = "https://github.com/storytold/egui.git", rev = "2bb73d8a200c75634e547460124e6ed1b280547f" }
+egui_kittest = { git = "https://github.com/storytold/egui.git", rev = "2bb73d8a200c75634e547460124e6ed1b280547f" }
+egui_system_font_provider = { git = "https://github.com/storytold/egui.git", rev = "2bb73d8a200c75634e547460124e6ed1b280547f" }
+eframe = { git = "https://github.com/storytold/egui.git", rev = "2bb73d8a200c75634e547460124e6ed1b280547f" }
+egui_demo_lib = { git = "https://github.com/storytold/egui.git", rev = "2bb73d8a200c75634e547460124e6ed1b280547f" }
+egui_inspection = { git = "https://github.com/storytold/egui.git", rev = "2bb73d8a200c75634e547460124e6ed1b280547f" }
+winit = { git = "https://github.com/storytold/winit.git", rev = "60d49bec0ab21a0f085dd0f89587771d42fdeda4" }
+# craft-pdf calls into craft-libs' vendored hayro crates (vendor/), which craft-libs selects
+# with its own [patch.crates-io]; a dependency's patches do not apply here, so repeat them.
+# Same revision as every other craft-libs crate.
+hayro-syntax = { git = "https://github.com/storytold/craft-libs", rev = "d525cf04982a102cd219b437c96f4823b831d436", version = "=0.7.2" }
+hayro-jbig2 = { git = "https://github.com/storytold/craft-libs", rev = "d525cf04982a102cd219b437c96f4823b831d436", version = "=0.3.0" }

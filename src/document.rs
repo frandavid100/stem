@@ -1,0 +1,187 @@
+//! Un libro abierto: una sesión del motor, su archivo y lo que se perdería al guardarlo.
+use crate::{formula_text, i18n, risks::{self, Risk}};
+use gridcraft_core::{CellRef, RangeRef, Region, region};
+use gridcraft_engine::{DocState, Selection, Session, Trust, display, formula::FormulaLocale, io};
+use gridcraft_model::{Sheet, Workbook};
+use serde_json::{Value as Json, json};
+use std::{
+    path::{Path, PathBuf},
+    sync::Arc,
+};
+
+pub struct Document {
+    pub session: Session,
+    pub path: Option<PathBuf>,
+    pub risks: Vec<Risk>,
+    title: String,
+}
+
+#[derive(Debug)]
+pub enum OpenError {
+    NeedsPassword,
+    WrongPassword,
+    Other(String),
+}
+
+fn new_session() -> Session {
+    let mut session = Session::new();
+    session.set_region_override(region::find(&i18n::region_tag()).unwrap_or_else(region::default_region));
+    session
+}
+
+impl Document {
+    pub fn blank(title: String) -> Document {
+        let mut session = new_session();
+        session.new_workbook();
+        // El motor nombra la primera hoja en inglés; en un libro nuevo no hay nada que deshacer.
+        let _ = session.execute("sheet.rename", json!({"sheet": 0, "name": crate::t!("Sheet1")}));
+        if let Some(d) = session.active_mut() {
+            d.undo.clear();
+            d.saved = d.wb.clone();
+        }
+        Document { session, path: None, risks: Vec::new(), title }
+    }
+
+    pub fn open(path: &Path, password: Option<&str>) -> Result<Document, OpenError> {
+        let bytes = std::fs::read(path).map_err(|e| OpenError::Other(e.to_string()))?;
+        Self::from_bytes(path, &bytes, password)
+    }
+
+    pub fn from_bytes(path: &Path, bytes: &[u8], password: Option<&str>) -> Result<Document, OpenError> {
+        let name = path.to_string_lossy().into_owned();
+        let (mut wb, _) = io::open_bytes_with_password(&name, bytes, password).map_err(|e| {
+            let text = e.to_string();
+            if text.contains(io::PASSWORD_REQUIRED) {
+                OpenError::NeedsPassword
+            } else if text.contains(io::WRONG_PASSWORD) {
+                OpenError::WrongPassword
+            } else {
+                OpenError::Other(text)
+            }
+        })?;
+        let mut session = new_session();
+        // La región se pone antes de calcular: cambiarla después recalcularía todo y convertiría
+        // en #REF! los resultados que vienen de otros libros.
+        wb.region = session.region();
+        let mut calc = gridcraft_calc::Calc::new();
+        calc.recalc_all_with_saved_unavailable(&mut wb);
+        let title = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+        let mut state = DocState::from_saved(wb, Some(name), title.clone(), Trust::FromFile);
+        state.calc = calc;
+        session.add_document(state);
+        let mut found = risks::find(bytes);
+        if !saves_as_opened(path) {
+            found.push(Risk::ImportOnly);
+        }
+        Ok(Document { session, path: Some(path.to_path_buf()), risks: found, title })
+    }
+
+    pub fn state(&self) -> &DocState {
+        self.session.active().expect("cada documento tiene su libro")
+    }
+    pub fn wb(&self) -> &Arc<Workbook> {
+        &self.state().wb
+    }
+    pub fn sheet_index(&self) -> usize {
+        self.wb().active_sheet()
+    }
+    pub fn sheet(&self) -> &Sheet {
+        self.wb().active().expect("un libro tiene al menos una hoja")
+    }
+    pub fn selection(&self) -> &Selection {
+        &self.state().selection
+    }
+    pub fn title(&self) -> &str {
+        &self.title
+    }
+    pub fn is_dirty(&self) -> bool {
+        self.state().is_dirty()
+    }
+    pub fn region(&self) -> &'static Region {
+        self.session.region()
+    }
+    pub fn locale() -> FormulaLocale {
+        if i18n::is_spanish() { FormulaLocale::Es } else { FormulaLocale::En }
+    }
+
+    pub fn run(&mut self, id: &str, params: Json) -> Result<Json, String> {
+        self.session.execute(id, params).map_err(|e| i18n::tr(&e.to_string()))
+    }
+
+    pub fn select(&mut self, ranges: &[RangeRef], active: CellRef) {
+        let list = ranges.iter().map(RangeRef::a1).collect::<Vec<_>>().join(",");
+        let _ = self.run("selection.set", json!({"range": list, "active": active.a1()}));
+    }
+
+    /// Lo que se edita de una celda, en el idioma y la región de quien escribe.
+    pub fn edit_text(&self, cell: CellRef) -> String {
+        let (wb, sheet) = (self.wb(), self.sheet());
+        if display::formula_hidden(wb, sheet, cell) {
+            return String::new();
+        }
+        formula_text::display(&display::edit_text(wb, sheet, cell), Self::locale(), wb, self.sheet_index())
+    }
+
+    /// Escribe en una celda, o en toda la selección si `fill`.
+    pub fn enter(&mut self, sheet: usize, cell: CellRef, text: &str, fill: bool) -> Result<(), String> {
+        let input = formula_text::canonical(text, Self::locale(), self.region(), self.wb(), sheet, cell)
+            .map_err(|_| crate::t!("There is a problem with this formula"))?;
+        if fill {
+            self.run("range.fill", json!({"input": input}))?;
+        } else {
+            let name = self.wb().sheet(sheet).map(|s| s.name.clone()).unwrap_or_default();
+            self.run("cell.set", json!({"cell": cell.a1(), "sheet": name, "input": input}))?;
+        }
+        Ok(())
+    }
+
+    /// Escribe el libro. `path` pasa a ser su archivo solo si se ha escrito entero.
+    pub fn save(&mut self, path: &Path) -> Result<(), String> {
+        let name = path.to_str().ok_or_else(|| crate::t!("The file name is not valid"))?;
+        let wb = self.wb().clone();
+        let bytes = io::save_file_bytes(&wb, name).map_err(|e| e.to_string())?;
+        write(path, &bytes)?;
+        let other = self.path.as_deref() != Some(path);
+        self.title = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+        self.path = Some(path.to_path_buf());
+        if other {
+            // El archivo nuevo ya no tiene lo que faltaba: no hay nada más que perder.
+            self.risks.clear();
+        }
+        let title = self.title.clone();
+        if let Some(d) = self.session.active_mut() {
+            d.saved = wb;
+            d.path = Some(name.to_string());
+            d.title = title;
+        }
+        Ok(())
+    }
+}
+
+fn saves_as_opened(path: &Path) -> bool {
+    use io::FileKind::*;
+    matches!(path.to_str().and_then(io::FileKind::from_path), Some(Xlsx | Csv | Tsv))
+}
+
+/// Sustituye el archivo de una vez, para que un fallo a medias no lo deje roto. En el portal de
+/// Flatpak la carpeta puede no admitir archivos nuevos: ahí se escribe sobre el que hay.
+fn write(path: &Path, bytes: &[u8]) -> Result<(), String> {
+    let target = std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
+    let temporary = target.with_file_name(format!(
+        ".{}.{}.tmp",
+        target.file_name().map(|n| n.to_string_lossy()).unwrap_or_default(),
+        std::process::id()
+    ));
+    let replaced = std::fs::write(&temporary, bytes).and_then(|()| {
+        if let Ok(meta) = std::fs::metadata(&target) {
+            std::fs::set_permissions(&temporary, meta.permissions())?;
+        }
+        std::fs::File::open(&temporary)?.sync_all()?;
+        std::fs::rename(&temporary, &target)
+    });
+    if replaced.is_ok() {
+        return Ok(());
+    }
+    let _ = std::fs::remove_file(&temporary);
+    std::fs::write(path, bytes).map_err(|e| e.to_string())
+}

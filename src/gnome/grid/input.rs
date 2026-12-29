@@ -1,0 +1,838 @@
+//! Ratón y teclado sobre la cuadrícula.
+use super::objects::{Contains, handles};
+use super::paint::{filter_button_rect, filter_buttons, handle_rect};
+use super::*;
+use serde_json::json;
+use stem::{
+    core::addr::col_to_letters,
+    engine::{Selection, selection::jump},
+};
+
+#[derive(Default)]
+pub(super) enum Drag {
+    #[default]
+    None,
+    Cells,
+    Cols(u32),
+    Rows(u32),
+    ResizeCol { col: u32, grab: f64, at: f64 },
+    ResizeRow { row: u32, grab: f64, at: f64 },
+    Fill { source: RangeRef, target: RangeRef },
+    Point(CellRef),
+    Object { object: ObjRef, side: (i8, i8), from: (f64, f64), start: Rect, now: Rect },
+}
+
+/// Hacia dónde mueve una tecla de flecha.
+pub(super) fn arrow(key: gdk::Key) -> Option<(i64, i64)> {
+    use gdk::Key;
+    Some(match key {
+        Key::Up | Key::KP_Up => (-1, 0),
+        Key::Down | Key::KP_Down => (1, 0),
+        Key::Left | Key::KP_Left => (0, -1),
+        Key::Right | Key::KP_Right => (0, 1),
+        _ => return None,
+    })
+}
+
+/// Qué hay debajo del puntero.
+enum Spot {
+    Corner,
+    Col(u32),
+    Row(u32),
+    ColEdge(u32),
+    RowEdge(u32),
+    FillHandle,
+    Handle(ObjRef, (i8, i8)),
+    Object(ObjRef),
+    Filter(CellRef, Rect),
+    Cell(CellRef),
+}
+
+impl Grid {
+    pub(super) fn resize_guide(&self) -> Option<(f64, f64)> {
+        match *self.imp().drag.borrow() {
+            Drag::ResizeCol { at, .. } => Some((at, 0.0)),
+            Drag::ResizeRow { at, .. } => Some((0.0, at)),
+            _ => None,
+        }
+    }
+    pub(super) fn fill_target(&self) -> Option<RangeRef> {
+        match *self.imp().drag.borrow() {
+            Drag::Fill { target, .. } => Some(target),
+            _ => None,
+        }
+    }
+    pub(super) fn dragged_object(&self) -> Option<Rect> {
+        match *self.imp().drag.borrow() {
+            Drag::Object { now, .. } => Some(now),
+            _ => None,
+        }
+    }
+
+    pub(super) fn setup_input(&self) {
+        let click = gtk::GestureClick::builder().button(gdk::BUTTON_PRIMARY).build();
+        click.connect_pressed(glib::clone!(
+            #[weak(rename_to = grid)]
+            self,
+            move |gesture, n, x, y| grid.press(n, x, y, gesture.current_event_state())
+        ));
+        self.add_controller(click);
+
+        let drag = gtk::GestureDrag::new();
+        drag.connect_drag_update(glib::clone!(
+            #[weak(rename_to = grid)]
+            self,
+            move |gesture, dx, dy| {
+                if let Some((x, y)) = gesture.start_point() {
+                    grid.drag_to(x + dx, y + dy);
+                }
+            }
+        ));
+        drag.connect_drag_end(glib::clone!(
+            #[weak(rename_to = grid)]
+            self,
+            move |_, _, _| grid.drop_drag()
+        ));
+        drag.connect_cancel(glib::clone!(
+            #[weak(rename_to = grid)]
+            self,
+            move |_, _| {
+                grid.imp().drag.take();
+                grid.queue_draw();
+            }
+        ));
+        self.add_controller(drag);
+
+        let menu = gtk::GestureClick::builder().button(gdk::BUTTON_SECONDARY).build();
+        menu.connect_pressed(glib::clone!(
+            #[weak(rename_to = grid)]
+            self,
+            move |gesture, _, x, y| {
+                gesture.set_state(gtk::EventSequenceState::Claimed);
+                grid.open_menu(x, y);
+            }
+        ));
+        self.add_controller(menu);
+        let long = gtk::GestureLongPress::builder().touch_only(true).build();
+        long.connect_pressed(glib::clone!(
+            #[weak(rename_to = grid)]
+            self,
+            move |_, x, y| grid.open_menu(x, y)
+        ));
+        self.add_controller(long);
+
+        let motion = gtk::EventControllerMotion::new();
+        motion.connect_motion(glib::clone!(
+            #[weak(rename_to = grid)]
+            self,
+            move |_, x, y| {
+                grid.imp().pointer.set((x, y));
+                grid.set_cursor_from_name(Some(grid.cursor_name(x, y)));
+            }
+        ));
+        self.add_controller(motion);
+
+        let scroll = gtk::EventControllerScroll::new(gtk::EventControllerScrollFlags::VERTICAL);
+        scroll.set_propagation_phase(gtk::PropagationPhase::Capture);
+        scroll.connect_scroll(glib::clone!(
+            #[weak(rename_to = grid)]
+            self,
+            #[upgrade_or]
+            glib::Propagation::Proceed,
+            move |controller, _, dy| {
+                if !controller.current_event_state().contains(gdk::ModifierType::CONTROL_MASK) {
+                    return glib::Propagation::Proceed;
+                }
+                let zoom = grid.read(|d| d.sheet().zoom).unwrap_or(100) as f64;
+                grid.set_zoom(zoom - dy.signum() * 10.0);
+                glib::Propagation::Stop
+            }
+        ));
+        self.add_controller(scroll);
+
+        let keys = gtk::EventControllerKey::new();
+        keys.connect_key_pressed(glib::clone!(
+            #[weak(rename_to = grid)]
+            self,
+            #[upgrade_or]
+            glib::Propagation::Proceed,
+            move |controller, key, _, state| {
+                if grid.is_editing() {
+                    return glib::Propagation::Proceed;
+                }
+                if grid.key(key, state) {
+                    return glib::Propagation::Stop;
+                }
+                let mods = gdk::ModifierType::CONTROL_MASK | gdk::ModifierType::ALT_MASK | gdk::ModifierType::SUPER_MASK;
+                let dead = key.name().is_some_and(|n| n.starts_with("dead_") || n == "Multi_key");
+                let writes = dead || key.to_unicode().is_some_and(|c| !c.is_control());
+                if !writes || state.intersects(mods) {
+                    return glib::Propagation::Proceed;
+                }
+                // La primera tecla la escribe el propio editor, con su método de entrada.
+                grid.start_edit(Mode::Enter, true);
+                controller.forward(&grid.imp().editor);
+                glib::Propagation::Stop
+            }
+        ));
+        self.add_controller(keys);
+    }
+
+    pub fn set_zoom(&self, percent: f64) {
+        self.run("view.zoom", json!({"percent": percent.clamp(25.0, 400.0).round() as u32}));
+    }
+
+    fn spot(&self, x: f64, y: f64) -> Option<Spot> {
+        let g = self.geometry()?;
+        let near = |a: f64, b: f64| (a - b).abs() <= 4.0;
+        if x < g.head.0 && y < g.head.1 {
+            return Some(Spot::Corner);
+        }
+        if y < g.head.1 {
+            let col = g.col_at(x);
+            return Some(if near(x, g.x_end(col)) {
+                Spot::ColEdge(col)
+            } else if col > 0 && near(x, g.x(col)) && x > g.head.0 + 4.0 {
+                Spot::ColEdge(col - 1)
+            } else {
+                Spot::Col(col)
+            });
+        }
+        if x < g.head.0 {
+            let row = g.row_at(y);
+            return Some(if near(y, g.y_end(row)) {
+                Spot::RowEdge(row)
+            } else if row > 0 && near(y, g.y(row)) && y > g.head.1 + 4.0 {
+                Spot::RowEdge(row - 1)
+            } else {
+                Spot::Row(row)
+            });
+        }
+        if let Some(object) = self.imp().object.get()
+            && let Some(r) = self.object_rect(object)
+            && let Some((side, _)) = handles(&r).into_iter().find(|(_, h)| h.expand_contains(x, y))
+        {
+            return Some(Spot::Handle(object, side));
+        }
+        if let Some((object, _)) = self.object_at(x, y) {
+            return Some(Spot::Object(object));
+        }
+        let cell = g.cell_at(x, y);
+        self.read(|d| {
+            let ranges = &d.selection().ranges;
+            if !self.is_editing() && ranges.len() == 1 && handle_rect(&g, ranges[0]).expand_contains(x, y) {
+                return Spot::FillHandle;
+            }
+            for (c, _) in filter_buttons(d.sheet()) {
+                if c == cell {
+                    let r = filter_button_rect(&g, d.sheet(), c);
+                    if r.expand_contains(x, y) {
+                        return Spot::Filter(c, r);
+                    }
+                }
+            }
+            Spot::Cell(cell)
+        })
+    }
+
+    fn cursor_name(&self, x: f64, y: f64) -> &'static str {
+        match self.spot(x, y) {
+            Some(Spot::ColEdge(_)) => "col-resize",
+            Some(Spot::RowEdge(_)) => "row-resize",
+            Some(Spot::FillHandle) => "crosshair",
+            Some(Spot::Object(_)) => "move",
+            Some(Spot::Handle(_, side)) => match side {
+                (0, _) => "ns-resize",
+                (_, 0) => "ew-resize",
+                (a, b) if a == b => "nwse-resize",
+                _ => "nesw-resize",
+            },
+            Some(Spot::Cell(_)) => "cell",
+            _ => "default",
+        }
+    }
+
+    /// Cambia la selección sin pasar por un comando: ocurre en cada movimiento del ratón.
+    pub(super) fn select(&self, change: impl FnOnce(&mut Selection, &Sheet)) {
+        let Some(doc) = self.doc() else { return };
+        {
+            let mut doc = doc.borrow_mut();
+            let Some(state) = doc.session.active_mut() else { return };
+            let wb = state.wb.clone();
+            let Some(sheet) = wb.active() else { return };
+            let before = state.selection.clone();
+            change(&mut state.selection, sheet);
+            state.selection.expand_merges(sheet);
+            if before == state.selection && self.imp().object.get().is_none() {
+                return;
+            }
+        }
+        self.imp().object.set(None);
+        self.load_text();
+        self.queue_draw();
+        self.emit(Event::Changed);
+    }
+
+    fn press(&self, n: i32, x: f64, y: f64, state: gdk::ModifierType) {
+        let imp = self.imp();
+        if imp.editor.is_visible() && imp.editor.compute_bounds(self).is_some_and(|r| r.contains_point(&gtk::graphene::Point::new(x as f32, y as f32))) {
+            return;
+        }
+        let (shift, ctrl) = (state.contains(gdk::ModifierType::SHIFT_MASK), state.contains(gdk::ModifierType::CONTROL_MASK));
+        let Some(spot) = self.spot(x, y) else { return };
+        if self.is_editing() {
+            if self.can_point() {
+                match spot {
+                    Spot::Cell(c) | Spot::Filter(c, _) => {
+                        self.point_to(self.merged(c), c, c);
+                        imp.drag.replace(Drag::Point(c));
+                        return;
+                    }
+                    Spot::Col(c) => return self.point_to(full_cols(c, c), CellRef::new(0, c), CellRef::new(0, c)),
+                    Spot::Row(r) => return self.point_to(full_rows(r, r), CellRef::new(r, 0), CellRef::new(r, 0)),
+                    _ => {}
+                }
+            }
+            if !self.commit(false) {
+                return;
+            }
+        }
+        self.grab_focus();
+        let drag = match spot {
+            Spot::Corner => {
+                self.run("edit.selectAll", json!({}));
+                Drag::None
+            }
+            Spot::ColEdge(col) if n == 2 => {
+                self.autofit(true, col);
+                Drag::None
+            }
+            Spot::RowEdge(row) if n == 2 => {
+                self.autofit(false, row);
+                Drag::None
+            }
+            Spot::ColEdge(col) => Drag::ResizeCol { col, grab: x, at: x },
+            Spot::RowEdge(row) => Drag::ResizeRow { row, grab: y, at: y },
+            Spot::Col(col) => {
+                let from = if shift { self.read(|d| d.selection().anchor.col).unwrap_or(col) } else { col };
+                self.select_lines(full_cols(from, col), CellRef::new(0, from), ctrl);
+                Drag::Cols(from)
+            }
+            Spot::Row(row) => {
+                let from = if shift { self.read(|d| d.selection().anchor.row).unwrap_or(row) } else { row };
+                self.select_lines(full_rows(from, row), CellRef::new(from, 0), ctrl);
+                Drag::Rows(from)
+            }
+            Spot::FillHandle => {
+                let source = self.read(|d| d.selection().ranges[0]).unwrap_or_default();
+                Drag::Fill { source, target: source }
+            }
+            Spot::Handle(object, side) => {
+                let Some(start) = self.object_rect(object) else { return };
+                Drag::Object { object, side, from: (x, y), start, now: start }
+            }
+            Spot::Object(object) => {
+                imp.object.set(Some(object));
+                self.queue_draw();
+                self.emit(Event::Changed);
+                let Some(start) = self.object_rect(object) else { return };
+                Drag::Object { object, side: (0, 0), from: (x, y), start, now: start }
+            }
+            Spot::Filter(cell, r) => {
+                self.emit(Event::Filter(cell, gdk::Rectangle::new(r.x() as i32, r.y() as i32, r.width() as i32, r.height() as i32)));
+                Drag::None
+            }
+            Spot::Cell(cell) => {
+                let link = self.read(|d| d.sheet().hyperlinks.get(&cell).map(|l| l.target.clone())).flatten();
+                if let Some(link) = link.filter(|_| ctrl) {
+                    self.emit(Event::OpenLink(link));
+                    return;
+                }
+                if n == 2 {
+                    self.start_edit(Mode::Edit, false);
+                    return;
+                }
+                self.select(|s, _| {
+                    if shift {
+                        s.extend_to(cell);
+                    } else if ctrl {
+                        s.ranges.push(RangeRef::cell(cell));
+                        (s.active, s.anchor) = (cell, cell);
+                    } else {
+                        *s = Selection::at(cell);
+                    }
+                });
+                Drag::Cells
+            }
+        };
+        imp.drag.replace(drag);
+    }
+
+    fn select_lines(&self, range: RangeRef, active: CellRef, add: bool) {
+        self.select(|s, _| {
+            if add {
+                s.ranges.push(range);
+            } else {
+                s.ranges = vec![range];
+            }
+            (s.active, s.anchor) = (active, active);
+        });
+    }
+
+    fn autofit(&self, cols: bool, line: u32) {
+        let lines = self.selected_lines(cols, line);
+        if cols {
+            self.run("home.autofitColumnWidth", json!({"cols": lines}));
+        } else {
+            self.run("home.autofitRowHeight", json!({"rows": lines}));
+        }
+    }
+
+    /// Las columnas (o filas) enteras seleccionadas, si `line` es una de ellas; si no, solo ella.
+    fn selected_lines(&self, cols: bool, line: u32) -> String {
+        let name = |a: u32, b: u32| if cols { format!("{}:{}", col_to_letters(a), col_to_letters(b)) } else { format!("{}:{}", a + 1, b + 1) };
+        let ends = |r: &RangeRef| if cols { (r.start.col, r.end.col) } else { (r.start.row, r.end.row) };
+        let ranges = self.read(|d| d.selection().ranges.clone()).unwrap_or_default();
+        let whole = ranges.iter().all(|r| if cols { r.is_full_cols() } else { r.is_full_rows() });
+        if whole && ranges.iter().map(ends).any(|(a, b)| a <= line && line <= b) {
+            return ranges.iter().map(ends).map(|(a, b)| name(a, b)).collect::<Vec<_>>().join(",");
+        }
+        name(line, line)
+    }
+
+    fn drag_to(&self, x: f64, y: f64) {
+        let imp = self.imp();
+        imp.pointer.set((x, y));
+        let Some(g) = self.geometry() else { return };
+        let cell = g.cell_at(x.clamp(g.head.0, g.size.0), y.clamp(g.head.1, g.size.1));
+        let mut scrolls = true;
+        let mut drag = imp.drag.borrow_mut();
+        match &mut *drag {
+            Drag::None => return,
+            Drag::Cells => {
+                drop(drag);
+                self.select(|s, _| s.extend_to(cell));
+            }
+            Drag::Cols(from) => {
+                let range = full_cols(*from, cell.col);
+                drop(drag);
+                self.select(|s, _| if let Some(last) = s.ranges.last_mut() { *last = range });
+            }
+            Drag::Rows(from) => {
+                let range = full_rows(*from, cell.row);
+                drop(drag);
+                self.select(|s, _| if let Some(last) = s.ranges.last_mut() { *last = range });
+            }
+            Drag::Point(anchor) => {
+                let anchor = *anchor;
+                drop(drag);
+                self.point_to(RangeRef::new(anchor, cell), anchor, cell);
+            }
+            Drag::ResizeCol { at, .. } => {
+                *at = x;
+                scrolls = false;
+            }
+            Drag::ResizeRow { at, .. } => {
+                *at = y;
+                scrolls = false;
+            }
+            Drag::Fill { source, target } => *target = stretch(*source, cell),
+            Drag::Object { side, from, start, now, .. } => {
+                scrolls = false;
+                let (dx, dy) = ((x - from.0) as f32, (y - from.1) as f32);
+                let (mut x0, mut y0, mut x1, mut y1) = (start.x(), start.y(), start.x() + start.width(), start.y() + start.height());
+                if *side == (0, 0) {
+                    (x0, x1, y0, y1) = (x0 + dx, x1 + dx, y0 + dy, y1 + dy);
+                    let (over_x, over_y) = ((g.head.0 as f32 - g.scroll.0 as f32 - x0).max(0.0), (g.head.1 as f32 - g.scroll.1 as f32 - y0).max(0.0));
+                    (x0, x1, y0, y1) = (x0 + over_x, x1 + over_x, y0 + over_y, y1 + over_y);
+                }
+                match side.0 {
+                    -1 => x0 = (x0 + dx).min(x1 - 12.0),
+                    1 => x1 = (x1 + dx).max(x0 + 12.0),
+                    _ => {}
+                }
+                match side.1 {
+                    -1 => y0 = (y0 + dy).min(y1 - 12.0),
+                    1 => y1 = (y1 + dy).max(y0 + 12.0),
+                    _ => {}
+                }
+                *now = Rect::new(x0, y0, x1 - x0, y1 - y0);
+            }
+        }
+        self.queue_draw();
+        if scrolls {
+            self.autoscroll();
+        }
+    }
+
+    /// Al arrastrar hasta fuera de la hoja, sigue desplazándola.
+    fn autoscroll(&self) {
+        let imp = self.imp();
+        if imp.autoscroll.borrow().is_some() || self.beyond() == (0.0, 0.0) {
+            return;
+        }
+        let weak = self.downgrade();
+        let source = glib::timeout_add_local(std::time::Duration::from_millis(30), move || {
+            let Some(grid) = weak.upgrade() else { return glib::ControlFlow::Break };
+            let (dx, dy) = grid.beyond();
+            if (dx, dy) == (0.0, 0.0) || matches!(*grid.imp().drag.borrow(), Drag::None) {
+                grid.imp().autoscroll.take();
+                return glib::ControlFlow::Break;
+            }
+            for (a, by) in [(grid.hadj(), dx), (grid.vadj(), dy)] {
+                if let Some(a) = a {
+                    if a.value() + by + a.page_size() > a.upper() {
+                        a.set_upper(a.upper() + by.abs() * 20.0);
+                    }
+                    a.set_value(a.value() + by);
+                }
+            }
+            let (x, y) = grid.imp().pointer.get();
+            grid.drag_to(x, y);
+            glib::ControlFlow::Continue
+        });
+        imp.autoscroll.replace(Some(source));
+    }
+
+    fn beyond(&self) -> (f64, f64) {
+        let Some(g) = self.geometry() else { return (0.0, 0.0) };
+        let (x, y) = self.imp().pointer.get();
+        let over = |v: f64, from: f64, to: f64| (if v < from { v - from } else if v > to { v - to } else { 0.0 } * 0.6).clamp(-60.0, 60.0);
+        (over(x, g.head.0, g.size.0 - 2.0), over(y, g.head.1, g.size.1 - 2.0))
+    }
+
+    fn drop_drag(&self) {
+        let Some(g) = self.geometry() else { return };
+        match self.imp().drag.take() {
+            Drag::ResizeCol { col, grab, at } if (at - grab).abs() > 1.0 => {
+                let width = ((g.x_end(col) - g.x(col) + at - grab) / g.z).max(0.0).round();
+                self.run("home.columnWidth", json!({"cols": self.selected_lines(true, col), "width": width}));
+            }
+            Drag::ResizeRow { row, grab, at } if (at - grab).abs() > 1.0 => {
+                let height = ((g.y_end(row) - g.y(row) + at - grab) / g.z).max(0.0).round();
+                self.run("home.rowHeight", json!({"rows": self.selected_lines(false, row), "height": height}));
+            }
+            Drag::Fill { source, target } if source != target => {
+                self.run("edit.autoFill", json!({"source": source.a1(), "target": target.a1()}));
+            }
+            Drag::Object { object, start, now, .. } if start != now => {
+                let cell = g.cell_at((now.x() as f64).max(g.head.0), (now.y() as f64).max(g.head.1));
+                self.run(
+                    "object.move",
+                    json!({
+                        "kind": object.kind.name(), "id": object.id, "at": cell.a1(),
+                        "dx": (now.x() as f64 - g.x(cell.col)) / g.z, "dy": (now.y() as f64 - g.y(cell.row)) / g.z,
+                        "width": now.width() as f64 / g.z, "height": now.height() as f64 / g.z,
+                    }),
+                );
+            }
+            _ => self.queue_draw(),
+        }
+    }
+
+    fn open_menu(&self, x: f64, y: f64) {
+        if self.is_editing() && !self.commit(false) {
+            return;
+        }
+        self.grab_focus();
+        match self.spot(x, y) {
+            Some(Spot::Object(o) | Spot::Handle(o, _)) => {
+                self.imp().object.set(Some(o));
+                self.queue_draw();
+                self.emit(Event::Changed);
+            }
+            Some(Spot::Cell(c) | Spot::Filter(c, _)) => {
+                if !self.read(|d| d.selection().contains(c)).unwrap_or(true) || self.imp().object.get().is_some() {
+                    self.select(|s, _| *s = Selection::at(c));
+                }
+            }
+            Some(Spot::Col(c) | Spot::ColEdge(c)) => {
+                if !self.read(|d| d.selection().ranges.iter().any(|r| r.is_full_cols() && r.start.col <= c && c <= r.end.col)).unwrap_or(true) {
+                    self.select_lines(full_cols(c, c), CellRef::new(0, c), false);
+                }
+            }
+            Some(Spot::Row(r) | Spot::RowEdge(r)) => {
+                if !self.read(|d| d.selection().ranges.iter().any(|q| q.is_full_rows() && q.start.row <= r && r <= q.end.row)).unwrap_or(true) {
+                    self.select_lines(full_rows(r, r), CellRef::new(r, 0), false);
+                }
+            }
+            _ => {}
+        }
+        self.emit(Event::Context(x, y));
+    }
+
+    /// Pasa a otra celda después de escribir: por dentro de la selección si es de varias.
+    pub(super) fn advance(&self, dr: i64, dc: i64) {
+        self.select(|s, sheet| {
+            if s.is_single_cell() || s.is_one_merged_cell(sheet) {
+                *s = Selection::at(step(sheet, s.active, dr, dc));
+            } else {
+                s.cycle(dr + dc > 0, dc != 0);
+            }
+        });
+        self.show_active();
+    }
+
+    pub fn show_active(&self) {
+        if let Some(c) = self.read(|d| d.selection().active) {
+            self.scroll_to(c);
+        }
+    }
+
+    fn move_to(&self, extend: bool, to: impl FnOnce(&Sheet, CellRef) -> CellRef) {
+        let mut seen = CellRef::default();
+        self.select(|s, sheet| {
+            let from = if extend { s.moving_end() } else { s.active };
+            seen = to(sheet, from);
+            if extend { s.extend_to(seen) } else { *s = Selection::at(seen) }
+        });
+        self.scroll_to(seen);
+    }
+
+    fn key(&self, key: gdk::Key, state: gdk::ModifierType) -> bool {
+        use gdk::Key;
+        let (shift, ctrl, alt) =
+            (state.contains(gdk::ModifierType::SHIFT_MASK), state.contains(gdk::ModifierType::CONTROL_MASK), state.contains(gdk::ModifierType::ALT_MASK));
+        if let Some(object) = self.imp().object.get() {
+            match key {
+                Key::Delete | Key::KP_Delete | Key::BackSpace => {
+                    self.run("object.delete", json!({"kind": object.kind.name(), "id": object.id}));
+                    return true;
+                }
+                Key::Escape => {
+                    self.clear_object();
+                    self.emit(Event::Changed);
+                    return true;
+                }
+                _ => {}
+            }
+            if let (Some((dr, dc)), Some(a)) = (arrow(key), self.read(|d| d.sheet().object_anchor(object)).flatten()) {
+                let by = if ctrl { 1.0 } else { 8.0 };
+                self.run(
+                    "object.move",
+                    json!({"kind": object.kind.name(), "id": object.id, "at": a.cell.a1(), "dx": a.dx + dc as f32 * by, "dy": a.dy + dr as f32 * by}),
+                );
+                return true;
+            }
+        }
+        if let Some((dr, dc)) = arrow(key) {
+            if alt {
+                return self.open_filter_here(dr);
+            }
+            if ctrl {
+                self.move_to(shift, |sheet, c| jump(sheet, c, dr, dc));
+            } else if shift {
+                self.select(|s, sheet| s.extend_by(sheet, dr, dc));
+                if let Some(c) = self.read(|d| d.selection().moving_end()) {
+                    self.scroll_to(c);
+                }
+            } else {
+                self.move_to(false, |sheet, c| step(sheet, c, dr, dc));
+            }
+            return true;
+        }
+        let page = || {
+            let g = self.geometry()?;
+            let v = self.vadj()?;
+            Some(((v.page_size() / (20.0 * g.z)) as i64 - 1).max(1))
+        };
+        match key {
+            Key::Page_Up | Key::Page_Down | Key::KP_Page_Up | Key::KP_Page_Down => {
+                let by = if matches!(key, Key::Page_Up | Key::KP_Page_Up) { -1 } else { 1 };
+                if ctrl {
+                    self.run(if by < 0 { "sheet.previous" } else { "sheet.next" }, json!({}));
+                } else {
+                    let n = page().unwrap_or(20);
+                    self.move_to(shift, |_, c| if alt { c.offset_clamped(0, by * n / 2) } else { c.offset_clamped(by * n, 0) });
+                }
+            }
+            Key::Home | Key::KP_Home => self.move_to(shift, |_, c| if ctrl { CellRef::default() } else { CellRef::new(c.row, 0) }),
+            Key::End | Key::KP_End => self.move_to(shift, |sheet, c| {
+                let used = sheet.used_range().map_or(CellRef::default(), |r| r.end);
+                if ctrl { used } else { CellRef::new(c.row, used.col) }
+            }),
+            Key::Tab | Key::KP_Tab | Key::ISO_Left_Tab if !ctrl => self.advance(0, if shift || key == Key::ISO_Left_Tab { -1 } else { 1 }),
+            Key::Return | Key::KP_Enter if !ctrl && !alt => self.advance(if shift { -1 } else { 1 }, 0),
+            Key::F2 if !shift => self.start_edit(Mode::Edit, false),
+            Key::Delete | Key::KP_Delete if !ctrl => {
+                self.run("edit.clearContents", json!({}));
+            }
+            // Como en Excel: vacía la celda y empieza a escribir.
+            Key::BackSpace if !ctrl => self.start_edit(Mode::Enter, true),
+            Key::Escape => {
+                self.run("edit.clearClipboard", json!({}));
+                self.set_copied(false);
+            }
+            Key::Menu => self.menu_here(),
+            Key::F10 if shift => self.menu_here(),
+            Key::space if ctrl && !shift => self.lines_of_selection(true),
+            Key::space if shift && !ctrl => self.lines_of_selection(false),
+            _ if ctrl && !alt => return self.shortcut(key, shift),
+            _ => return false,
+        }
+        true
+    }
+
+    fn menu_here(&self) {
+        let r = self.active_rectangle();
+        self.emit(Event::Context((r.x() + r.width() / 2) as f64, (r.y() + r.height()) as f64));
+    }
+
+    fn open_filter_here(&self, dr: i64) -> bool {
+        let Some(g) = self.geometry() else { return false };
+        let found = self.read(|d| {
+            let c = d.selection().active;
+            filter_buttons(d.sheet()).iter().any(|(b, _)| *b == c).then(|| (c, filter_button_rect(&g, d.sheet(), c)))
+        });
+        match found.flatten().filter(|_| dr == 1) {
+            Some((c, r)) => {
+                self.emit(Event::Filter(c, gdk::Rectangle::new(r.x() as i32, r.y() as i32, r.width() as i32, r.height() as i32)));
+                true
+            }
+            None => false,
+        }
+    }
+
+    fn lines_of_selection(&self, cols: bool) {
+        self.select(|s, _| {
+            for r in &mut s.ranges {
+                *r = if cols { full_cols(r.start.col, r.end.col) } else { full_rows(r.start.row, r.end.row) };
+            }
+        });
+    }
+
+    fn shortcut(&self, key: gdk::Key, shift: bool) -> bool {
+        use gdk::Key;
+        match key.to_lower() {
+            Key::c | Key::Insert => self.copy(false),
+            Key::x => self.copy(true),
+            Key::v => self.paste(),
+            Key::a => {
+                self.run("edit.selectAll", json!({}));
+            }
+            Key::d => {
+                self.run("edit.fillDown", json!({}));
+            }
+            Key::r => {
+                self.run("edit.fillRight", json!({}));
+            }
+            Key::b => {
+                self.run("home.bold", json!({}));
+            }
+            Key::i => {
+                self.run("home.italic", json!({}));
+            }
+            Key::u => {
+                self.run("home.underline", json!({}));
+            }
+            Key::z if shift => {
+                self.run("edit.redo", json!({}));
+            }
+            Key::z => {
+                self.run("edit.undo", json!({}));
+            }
+            Key::y => {
+                self.run("edit.redo", json!({}));
+            }
+            _ => return false,
+        }
+        true
+    }
+
+    pub fn copy(&self, cut: bool) {
+        let Some(doc) = self.doc() else { return };
+        let result = doc.borrow_mut().run(if cut { "edit.cut" } else { "edit.copy" }, json!({"html": true}));
+        match result {
+            Ok(data) => {
+                let part = |mime: &str, name: &str| data[name].as_str().map(|t| gdk::ContentProvider::for_bytes(mime, &glib::Bytes::from(t.as_bytes())));
+                let text = data["text"].as_str().map(|t| gdk::ContentProvider::for_value(&t.to_value()));
+                let parts: Vec<_> = [part("text/html", "html"), text].into_iter().flatten().collect();
+                let _ = self.clipboard().set_content(Some(&gdk::ContentProvider::new_union(&parts)));
+                self.set_copied(true);
+                self.emit(Event::Changed);
+            }
+            Err(e) => self.emit(Event::Error(e)),
+        }
+    }
+
+    pub fn paste(&self) {
+        let grid = self.clone();
+        glib::spawn_future_local(async move {
+            let clipboard = grid.clipboard();
+            let formats = clipboard.formats();
+            let has_text = formats.contains_type(String::static_type()) || formats.contain_mime_type("text/plain;charset=utf-8");
+            if !has_text && formats.contains_type(gdk::Texture::static_type()) {
+                if let Ok(Some(texture)) = clipboard.read_texture_future().await {
+                    use base64::Engine;
+                    let data = base64::engine::general_purpose::STANDARD.encode(texture.save_to_png_bytes());
+                    grid.run("insert.picture", json!({"base64": data, "mime": "image/png"}));
+                }
+                return;
+            }
+            let text = clipboard.read_text_future().await.ok().flatten();
+            let mut html = None;
+            if formats.contain_mime_type("text/html")
+                && let Ok((stream, _)) = clipboard.read_future(&["text/html"], glib::Priority::DEFAULT).await
+            {
+                let out = gtk::gio::MemoryOutputStream::new_resizable();
+                let flags = gtk::gio::OutputStreamSpliceFlags::CLOSE_SOURCE | gtk::gio::OutputStreamSpliceFlags::CLOSE_TARGET;
+                if out.splice_future(&stream, flags, glib::Priority::DEFAULT).await.is_ok() {
+                    html = String::from_utf8(out.steal_as_bytes().to_vec()).ok();
+                }
+            }
+            let mut params = json!({});
+            if let Some(text) = text {
+                params["text"] = text.as_str().into();
+            }
+            if let Some(html) = html {
+                params["html"] = html.into();
+            }
+            grid.run("edit.paste", params);
+            grid.set_copied(false);
+        });
+    }
+}
+
+fn full_cols(a: u32, b: u32) -> RangeRef {
+    RangeRef::new(CellRef::new(0, a), CellRef::new(MAX_ROWS - 1, b))
+}
+fn full_rows(a: u32, b: u32) -> RangeRef {
+    RangeRef::new(CellRef::new(a, 0), CellRef::new(b, MAX_COLS - 1))
+}
+
+/// La celda siguiente que se ve: se salta lo oculto y sale entera de una celda combinada.
+fn step(sheet: &Sheet, from: CellRef, dr: i64, dc: i64) -> CellRef {
+    let area = sheet.merge_at(from).unwrap_or(RangeRef::cell(from));
+    let edge = CellRef::new(if dr > 0 { area.end.row } else { area.start.row }, if dc > 0 { area.end.col } else { area.start.col });
+    let edge = CellRef::new(if dr == 0 { from.row } else { edge.row }, if dc == 0 { from.col } else { edge.col });
+    let mut at = edge;
+    loop {
+        match at.offset(dr, dc) {
+            None => return from,
+            Some(next) => at = next,
+        }
+        if !(dr != 0 && sheet.is_row_hidden(at.row) || dc != 0 && sheet.is_col_hidden(at.col)) {
+            return sheet.merge_at(at).map_or(at, |m| m.start);
+        }
+    }
+}
+
+/// El rango que resulta de arrastrar el tirador de relleno: crece en una sola dirección.
+fn stretch(source: RangeRef, to: CellRef) -> RangeRef {
+    if source.contains(to) {
+        return source;
+    }
+    let down = to.row as i64 - source.end.row as i64;
+    let up = source.start.row as i64 - to.row as i64;
+    let right = to.col as i64 - source.end.col as i64;
+    let left = source.start.col as i64 - to.col as i64;
+    let mut out = source;
+    if down.max(up) >= right.max(left) {
+        if down > 0 { out.end.row = to.row } else { out.start.row = to.row }
+    } else if right > 0 {
+        out.end.col = to.col;
+    } else {
+        out.start.col = to.col;
+    }
+    out
+}
