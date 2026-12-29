@@ -324,3 +324,27 @@ fn a_password_is_put_changed_and_removed() {
     assert_eq!(Document::open(&path, None).unwrap().edit_text(cell("A1")), "secreto");
     std::fs::remove_file(&path).unwrap();
 }
+
+#[test]
+fn a_formula_knows_the_file_it_is_in() {
+    let folder = std::env::temp_dir().join(format!("stem-nombre-{}", std::process::id()));
+    std::fs::create_dir_all(&folder).unwrap();
+    let (first, second) = (folder.join("uno.xlsx"), folder.join("dos.xlsx"));
+    let name = |doc: &Document| doc.sheet().value(cell("A1")).display();
+    let mut doc = Document::blank("Prueba".into());
+    doc.enter(0, cell("A1"), "=CELL(\"filename\",B1)", false, false).unwrap();
+    assert_eq!(name(&doc), "");
+    doc.save(&first).unwrap();
+    assert!(!doc.is_dirty());
+    let mut back = Document::open(&first, None).unwrap();
+    assert!(!back.is_dirty() && name(&back).contains("[uno.xlsx]"));
+    back.save(&second).unwrap();
+    assert!(!back.is_dirty());
+    back.enter(0, cell("B2"), "1", false, false).unwrap();
+    assert!(name(&back).contains("[dos.xlsx]"));
+    // Una copia de recuperación sigue siendo el libro de donde salió, y no el archivo de la copia.
+    let recovered = Document::recovered(&second, "dos".into(), Some(first.clone()), None).unwrap();
+    assert!(name(&recovered).contains("[uno.xlsx]"));
+    assert_eq!(name(&Document::from_template(&first, "nuevo".into()).unwrap()), "");
+    std::fs::remove_dir_all(&folder).unwrap();
+}

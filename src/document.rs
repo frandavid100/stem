@@ -106,20 +106,25 @@ impl Document {
     }
 
     pub fn open(path: &Path, password: Option<&str>) -> Result<Document, OpenError> {
+        Self::read(path, Some(path), password)
+    }
+
+    /// `source` es el archivo que las fórmulas dicen que es este libro, `CELDA("nombrearchivo")`.
+    fn read(path: &Path, source: Option<&Path>, password: Option<&str>) -> Result<Document, OpenError> {
         let bytes = std::fs::read(path).map_err(|e| OpenError::Other(disk_error(&e)))?;
-        Self::from_bytes(path, &bytes, password)
+        Self::load(path, source, &bytes, password)
     }
 
     /// Un libro nuevo a partir de otro archivo, que no se toca.
     pub fn from_template(path: &Path, title: String) -> Result<Document, OpenError> {
-        let mut doc = Self::open(path, None)?;
+        let mut doc = Self::read(path, None, None)?;
         doc.detach(title);
         Ok(doc)
     }
 
     /// Un libro que se cerró sin guardar: sigue sin estar guardado en ningún sitio.
     pub fn recovered(copy: &Path, title: String, origin: Option<PathBuf>, password: Option<&str>) -> Result<Document, OpenError> {
-        let mut doc = Self::open(copy, password)?;
+        let mut doc = Self::read(copy, origin.as_deref(), password)?;
         doc.detach(title);
         doc.origin = origin;
         if let Some(state) = doc.session.active_mut() {
@@ -138,12 +143,17 @@ impl Document {
     }
 
     pub fn from_bytes(path: &Path, bytes: &[u8], password: Option<&str>) -> Result<Document, OpenError> {
+        Self::load(path, Some(path), bytes, password)
+    }
+
+    fn load(path: &Path, source: Option<&Path>, bytes: &[u8], password: Option<&str>) -> Result<Document, OpenError> {
         let name = path.to_string_lossy().into_owned();
         let (mut wb, warnings) = read(&name, bytes, password)?;
         wb.unnamed_series = crate::t!("Series").into();
         let mut session = new_session();
         let mut calc = gridcraft_calc::Calc::new();
-        calc.recalc_all_with_saved_unavailable(&mut wb);
+        wb.source_path = source.and_then(|p| io::source_path(p.to_str()?));
+        calc.recalc_opened(&mut wb);
         let title = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
         let mut state = DocState::from_saved(wb, Some(name), title.clone(), Trust::FromFile);
         state.calc = calc;
@@ -591,7 +601,12 @@ impl Document {
         self.lost = gridcraft_xlsx::slicers_left_out(&wb);
         let title = self.title.clone();
         if let Some(d) = self.session.active_mut() {
-            d.saved = wb;
+            // Como el motor: antes de anotar lo guardado, para que el libro no conste como cambiado.
+            let source = io::source_path(name);
+            if d.wb.source_path != source {
+                Arc::make_mut(&mut d.wb).source_path = source;
+            }
+            d.saved = d.wb.clone();
             d.path = Some(name.to_string());
             d.title = title;
         }
