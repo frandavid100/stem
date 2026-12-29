@@ -101,11 +101,13 @@ jobs:
   # FlatPark's own checks, with the archive that anyone can download.
   public:
     needs: publish
+    if: ${{ !cancelled() && (needs.publish.result == 'success' || contains(github.event.head_commit.message, '[check-public-archive]')) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     env:
       ID: io.github.frandavid100.stem
       GITHUB_TOKEN: ${{ github.token }}
+      FLATPARK_ALLOW_SHALLOW: 1
     steps:
       - uses: actions/checkout@v4
         with: { persist-credentials: false }
@@ -121,5 +123,5 @@ jobs:
           node scripts/read-descriptor.mjs "registry/$ID/flatpark.yml"
           node scripts/audit-descriptor.mjs "registry/$ID/flatpark.yml"
           (cd "registry/$ID" && ./resolve-update.sh)
-          dbus-run-session -- ./scripts/publish.sh --verify "$ID"
           ./scripts/check-apply-extra.sh "$ID"
+          dbus-run-session -- ./scripts/publish.sh --verify "$ID"
