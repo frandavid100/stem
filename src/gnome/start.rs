@@ -27,7 +27,7 @@ const EVERY: Duration = Duration::from_secs(2);
 const PREVIEW: (f64, f64) = (168.0, 105.0);
 /// Una copia más grande tarda demasiado para enseñar solo una miniatura.
 const PREVIEW_LIMIT: u64 = 8 << 20;
-const TEMPLATES: [&str; 8] = ["xltx", "xltm", "xlt", "xlsx", "xlsm", "xls", "xlsb", "ods"];
+const TEMPLATES: [&str; 9] = ["xltx", "xltm", "xlt", "xlsx", "xlsm", "xls", "xlsb", "ods", "ots"];
 
 /// La copia de recuperación de una pestaña.
 #[derive(Default)]

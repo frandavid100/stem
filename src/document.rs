@@ -410,8 +410,8 @@ impl Document {
     pub fn not_read(&self) -> Option<String> {
         let extension = self.path.as_deref()?.extension()?.to_str()?.to_lowercase();
         match extension.as_str() {
-            "ods" if self.unread.is_empty() => None,
-            "ods" => Some(crate::t!("Some parts of this OpenDocument workbook could not be read.")),
+            "ods" | "ots" if self.unread.is_empty() => None,
+            "ods" | "ots" => Some(crate::t!("Some parts of this OpenDocument workbook could not be read.")),
             "xlsb" => Some(crate::t!("Only the data and formulas of .xlsb workbooks can be read. Formats, charts and images are missing.")),
             _ => None,
         }

@@ -25,7 +25,7 @@ fn filters(list: &[(String, &[&str])]) -> gio::ListStore {
 }
 
 fn spreadsheets() -> [(String, &'static [&'static str]); 1] {
-    [(t!("Spreadsheets"), &["xlsx", "xlsm", "xltx", "xltm", "xls", "xlsb", "ods", "csv", "tsv"])]
+    [(t!("Spreadsheets"), &["xlsx", "xlsm", "xltx", "xltm", "xls", "xlsb", "ods", "ots", "csv", "tsv"])]
 }
 
 pub fn choose(ui: &Rc<Ui>) {

@@ -14,7 +14,7 @@ fidelity to your files behind a simple interface, in English and Spanish.
 | --- | --- | --- |
 | `.xlsx`, `.xlsm`, `.csv`, `.tsv` | Yes | Yes |
 | `.xls` | Yes | No, only as a copy in another format |
-| `.ods` | Yes, with some parts missing | No, only as a copy in another format |
+| `.ods`, `.ots` | Yes, with some parts missing | No, only as a copy in another format |
 | `.xlsb` | Data and formulas only | No, only as a copy in another format |
 
 Stem says so in the header bar when parts of a workbook could not be read, and warns before saving
