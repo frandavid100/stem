@@ -243,7 +243,7 @@ impl Grid {
             let paper = look.fill.map_or(palette.paper, |c| palette.color(c));
             format!(
                 "textview.cell-editor, textview.cell-editor text {{ font-family: \"{}\"; font-size: {}px; font-weight: {}; font-style: {}; color: {ink}; background: {paper}; }}",
-                f.name.replace(['"', '\\', '\n'], ""),
+                super::paint::family(&f.name).replace(['"', '\\', '\n'], ""),
                 f.size * 96.0 / 72.0 * z,
                 if f.bold { "bold" } else { "normal" },
                 if f.italic { "italic" } else { "normal" },

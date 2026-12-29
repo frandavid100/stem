@@ -134,7 +134,12 @@ impl Sidebar {
                 }
                 let index = row.index() as usize;
                 if this.shown.borrow().0.get(index).is_some_and(|e| e.hidden) {
-                    ui.run("sheet.unhide", json!({"sheet": index}));
+                    // Mostrarla rehace la lista, y esta fila todavía está atendiendo el clic.
+                    glib::idle_add_local_once(move || {
+                        ui.run("sheet.unhide", json!({"sheet": index}));
+                        ui.run("sheet.activate", json!({"sheet": index}));
+                    });
+                    return;
                 }
                 if let Some(page) = ui.page().filter(|p| p.doc.borrow().sheet_index() != index) {
                     // Al escribir una fórmula, cambiar de hoja sirve para señalar celdas de otra.
@@ -452,9 +457,11 @@ impl Sidebar {
             move |_, value, _, _| {
                 let Ok(from) = value.get::<u32>() else { return false };
                 if let Some(ui) = this.ui.upgrade() {
-                    ui.run("sheet.move", json!({"sheet": from, "to": index}));
-                    // El arrastre termina de devolver el teclado a la miniatura después.
-                    glib::idle_add_local_once(move || ui.take_keyboard());
+                    // Moverla rehace la lista, y esta fila todavía está atendiendo el arrastre.
+                    glib::idle_add_local_once(move || {
+                        ui.run("sheet.move", json!({"sheet": from, "to": index}));
+                        ui.take_keyboard();
+                    });
                 }
                 true
             }
@@ -547,6 +554,45 @@ impl Sidebar {
         ));
         self.popup(&popover, row, row.width() as f64 / 2.0, row.height() as f64);
         entry.grab_focus();
+    }
+}
+
+/// Para `STEM_CHECK`: hace con las hojas todo lo de su menú mientras el menú sigue abierto, que es
+/// cuando rehacer la lista podía cerrar Stem.
+pub fn check(ui: &Rc<Ui>, settle: impl Fn()) {
+    let Some(this) = ui.sidebar.get() else { return };
+    let count = || this.shown.borrow().0.len();
+    let row = |i: usize| this.list.row_at_index(i as i32).expect("fila");
+    ui.run("home.insertSheet", json!({"before": count(), "name": "Check"}));
+    settle();
+    let at = count() - 1;
+    let steps = [
+        ("sheet.tabColor", json!({"sheet": at, "color": "#33D17A"})),
+        ("sheet.move", json!({"sheet": at, "to": at + 1, "copy": true})),
+        ("sheet.hide", json!({"sheet": at})),
+        ("sheet.unhide", json!({"sheet": at})),
+        ("home.deleteSheet", json!({"sheet": at + 1})),
+        ("sheet.hide", json!({"sheet": at})),
+    ];
+    for (id, params) in steps {
+        this.menu(&row(at), at, 20.0, 20.0);
+        settle();
+        ui.run(id, params);
+        settle();
+    }
+    this.list.select_row(Some(&row(at)));
+    settle();
+    assert!(!this.shown.borrow().0[at].hidden, "la hoja oculta no se ha mostrado");
+    this.rename(&row(at), at);
+    settle();
+    let entry = gtk::prelude::GtkWindowExt::focus(&ui.window).and_then(|f| f.ancestor(gtk::Entry::static_type())).and_downcast::<gtk::Entry>().expect("el nombre");
+    entry.set_text("Otra");
+    entry.emit_activate();
+    settle();
+    assert_eq!(this.shown.borrow().0[at].name, "Otra");
+    for _ in 0..8 {
+        ui.run("edit.undo", json!({}));
+        settle();
     }
 }
 

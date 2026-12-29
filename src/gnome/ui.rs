@@ -85,6 +85,9 @@ pub fn section(menu: &gio::Menu, items: impl IntoIterator<Item = gio::MenuItem>)
     menu.append_section(None, &section);
 }
 
+/// Lo que puede crecer la barra de fórmulas antes de desplazarse.
+const FORMULA_HEIGHT: i32 = 120;
+
 /// Abre un menú o una ventanita en un punto de `parent` y la retira al cerrarse.
 pub fn popup(popover: &impl IsA<gtk::Popover>, parent: &impl IsA<gtk::Widget>, x: f64, y: f64) {
     let popover = popover.as_ref();
@@ -190,10 +193,16 @@ impl Ui {
             .hscrollbar_policy(gtk::PolicyType::Never)
             .vscrollbar_policy(gtk::PolicyType::External)
             .propagate_natural_height(true)
-            .max_content_height(120)
+            .max_content_height(FORMULA_HEIGHT)
             .hexpand(true)
             .build();
         field.add_css_class("formula-field");
+        // Al pasar a otra línea el texto se desplaza antes de que la barra crezca, y cabría entero.
+        field.vadjustment().connect_value_changed(|a| {
+            if a.value() > 0.0 && a.upper() <= f64::from(FORMULA_HEIGHT) {
+                a.set_value(0.0);
+            }
+        });
         for text in [formula.upcast_ref::<gtk::Widget>(), name_box.upcast_ref()] {
             keep_from_header(text);
         }

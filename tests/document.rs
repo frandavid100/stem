@@ -309,7 +309,7 @@ fn a_typed_address_is_a_link_that_one_undo_turns_back_into_text() {
 
 #[test]
 fn a_password_is_put_changed_and_removed() {
-    let path = std::env::temp_dir().join(format!("stem-clave-{}.xlsx", std::process::id()));
+    let path = std::env::temp_dir().join(format!("stem-poner-clave-{}.xlsx", std::process::id()));
     let mut doc = Document::blank("Prueba".into());
     doc.enter(0, cell("A1"), "secreto", false, false).unwrap();
     doc.save(&path).unwrap();

@@ -1,5 +1,7 @@
 //! `STEM_CHECK=lista.txt stem`: abre cada libro de la lista, pinta todas sus hojas, escribe en una
 //! celda, lo deshace y cierra. Para encontrar cierres y lentitud con archivos reales.
+//! Con `STEM_CHECK_SHEETS=1` prueba además el menú de las hojas; GTK no debe quejarse de ningún
+//! `GtkListBoxRow`.
 use super::ui::Ui;
 use gtk::glib;
 use serde_json::json;
@@ -39,6 +41,9 @@ pub fn run(ui: &Rc<Ui>, list: &str) {
             if start.elapsed().as_millis() > 1000 {
                 println!("  LENTA la hoja {index}: {} ms", start.elapsed().as_millis());
             }
+        }
+        if std::env::var_os("STEM_CHECK_SHEETS").is_some() {
+            super::sidebar::check(ui, settle);
         }
         let start = Instant::now();
         let index = page.doc.borrow().sheet_index();

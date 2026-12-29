@@ -97,7 +97,7 @@ fn span_attributes(spans: &[Span]) -> pango::AttrList {
             VertAlign::Superscript => (s.size * 2 / 3, s.size / 3),
             VertAlign::Subscript => (s.size * 2 / 3, -s.size / 7),
         };
-        add(pango::AttrString::new_family(&s.font).into());
+        add(pango::AttrString::new_family(&family(&s.font)).into());
         add(pango::AttrSize::new_size_absolute(size).into());
         add(pango::AttrInt::new_rise(rise).into());
         add(pango::AttrInt::new_weight(if s.bold { pango::Weight::Bold } else { pango::Weight::Normal }).into());
@@ -116,6 +116,8 @@ fn span_attributes(spans: &[Span]) -> pango::AttrList {
 /// Celdas a cada lado que pueden asomar su texto en la zona visible.
 const OVERFLOW: u32 = 20;
 const MAX_SHOWN: usize = 4000;
+/// La sombra que dan los paneles inmovilizados.
+const SHADE: f64 = 6.0;
 const PAD: f64 = 2.5;
 
 /// Colores de los rangos de una fórmula que se está escribiendo.
@@ -180,7 +182,7 @@ impl Grid {
         }
         let layout = self.create_pango_layout(Some(&key.text));
         let mut font = pango::FontDescription::new();
-        font.set_family(&key.font);
+        font.set_family(&family(&key.font));
         font.set_absolute_size(key.size as f64);
         if key.bold {
             font.set_weight(pango::Weight::Bold);
@@ -280,16 +282,23 @@ impl Grid {
             s.pop();
         }
         let (fw, fh) = g.frozen_size();
-        // Una línea más marcada donde acaban los paneles inmovilizados.
-        let edge = gdk::RGBA::new(p.ink.red(), p.ink.green(), p.ink.blue(), 0.35);
-        if g.frozen.1 > 0 {
-            s.append_color(&edge, &rect(g.head.0 + fw - 1.0, g.head.1, 1.0, h));
-        }
-        if g.frozen.0 > 0 {
-            s.append_color(&edge, &rect(g.head.0, g.head.1 + fh - 1.0, w, 1.0));
-        }
         if sh.show_headings {
             self.paint_headings(s, &g, &p, &doc);
+        }
+        // Los paneles inmovilizados acaban en una línea, que cruza las cabeceras, y dan sombra a lo
+        // que pasa por debajo.
+        let edge = gdk::RGBA::new(p.ink.red(), p.ink.green(), p.ink.blue(), 0.45);
+        let stops = [gsk::ColorStop::new(0.0, gdk::RGBA::new(0.0, 0.0, 0.0, if p.dark { 0.5 } else { 0.18 })), gsk::ColorStop::new(1.0, gdk::RGBA::new(0.0, 0.0, 0.0, 0.0))];
+        let point = |x: f64, y: f64| gtk::graphene::Point::new(x as f32, y as f32);
+        if g.frozen.1 > 0 {
+            let x = g.head.0 + fw;
+            s.append_linear_gradient(&rect(x, 0.0, SHADE, h), &point(x, 0.0), &point(x + SHADE, 0.0), &stops);
+            s.append_color(&edge, &rect(x - 1.0, 0.0, 1.0, h));
+        }
+        if g.frozen.0 > 0 {
+            let y = g.head.1 + fh;
+            s.append_linear_gradient(&rect(0.0, y, w, SHADE), &point(0.0, y), &point(0.0, y + SHADE), &stops);
+            s.append_color(&edge, &rect(0.0, y - 1.0, w, 1.0));
         }
     }
 
@@ -421,19 +430,16 @@ impl Grid {
         let (w, h) = (c.area.width() as f64, c.area.height() as f64);
         let mut left = x0;
         if let Some(l) = &c.look.cf {
-            if let Some((part, color, _)) = l.bar {
-                let bar = rect(x0 + 2.0, y0 + 2.0, (w - 5.0) * part.clamp(0.0, 1.0) as f64, h - 5.0);
-                let color = pane.p.color(color);
-                s.append_color(&gdk::RGBA::new(color.red(), color.green(), color.blue(), 0.55), &bar);
+            if let Some(bar) = &l.data_bar {
+                paint_data_bar(s, pane.p, bar, (x0 + 2.0, y0 + 2.0, (w - 5.0).max(0.0), (h - 5.0).max(0.0)));
             }
             if let Some((set, index)) = &l.icon {
-                let steps = cf::icon_count(set).max(2) as f32 - 1.0;
-                let t = *index as f32 / steps;
-                let icon = if t < 0.34 { [0xc0, 0x1c, 0x28] } else if t < 0.67 { [0xe5, 0xa5, 0x0a] } else { [0x2e, 0xc2, 0x7e] };
-                let size = 10.0 * z;
-                let r = gsk::RoundedRect::from_rect(rect(x0 + 3.0, y0 + (h - size) / 2.0, size, size), size as f32 / 2.0);
-                s.push_rounded_clip(&r);
-                s.append_color(&rgba(icon, 1.0), r.bounds());
+                let size = 12.0 * z;
+                s.push_clip(&c.area);
+                s.save();
+                s.translate(&gtk::graphene::Point::new((x0 + 2.0 * z) as f32, (y0 + (h - size) / 2.0) as f32));
+                self.paint_prims(s, pane.p, &cf::icon(set, *index), size as f32 / cf::ICON_SIZE);
+                s.restore();
                 s.pop();
                 left += 15.0 * z;
             }
@@ -693,6 +699,14 @@ impl Grid {
         offset
     }
 
+    /// El editor crece más que su celda y tapa el borde de la selección: lleva el suyo alrededor.
+    pub(super) fn paint_editor_border(&self, s: &gtk::Snapshot) {
+        let editor = &self.imp().editor;
+        let Some(r) = editor.compute_bounds(self).filter(|_| editor.opacity() > 0.0) else { return };
+        let shape = gsk::RoundedRect::from_rect(rect(r.x() as f64 - 1.0, r.y() as f64 - 1.0, r.width() as f64 + 2.0, r.height() as f64 + 2.0), 2.0);
+        s.append_border(&shape, &[2.0; 4], &[self.palette().accent; 4]);
+    }
+
     fn paint_selection(&self, pane: &Pane, doc: &Document, offset: Edges) {
         let (g, s, p) = (pane.g, pane.s, pane.p);
         let (fw, fh) = g.frozen_size();
@@ -843,6 +857,48 @@ fn edges(r: &Rect) -> Edges {
     [r.x(), r.y(), r.x() + r.width(), r.y() + r.height()].map(f64::from)
 }
 
+/// La letra con la que se ve `name`. Si no está ni tiene equivalente, el sistema pone DejaVu Sans,
+/// mucho más ancha que las de Excel: los números dejarían de caber en sus columnas.
+pub(super) fn family(name: &str) -> Rc<str> {
+    thread_local!(static KNOWN: RefCell<HashMap<String, Rc<str>>> = RefCell::default());
+    if let Some(known) = KNOWN.with_borrow(|k| k.get(name).cloned()) {
+        return known;
+    }
+    const LAST: &str = "DejaVu Sans";
+    let context = gtk::Label::new(None).pango_context();
+    let found = |name: &str| {
+        let mut wanted = pango::FontDescription::new();
+        wanted.set_family(name);
+        context.load_font(&wanted).and_then(|f| f.describe().family()).is_some_and(|f| f != LAST)
+    };
+    let shown = if name.starts_with(LAST) || found(name) { name } else { ["Adwaita Sans", "Inter", "Cantarell", "Liberation Sans"].into_iter().find(|f| found(f)).unwrap_or(name) };
+    let shown: Rc<str> = shown.into();
+    KNOWN.with_borrow_mut(|k| k.insert(name.to_string(), shown.clone()));
+    shown
+}
+
+/// La barra de datos de una celda, con su degradado, su borde y el eje de los negativos.
+fn paint_data_bar(s: &gtk::Snapshot, p: &Palette, bar: &cf::DataBar, (x, y, w, h): (f64, f64, f64, f64)) {
+    let (from, long) = (x + w * bar.start as f64, w * (bar.end - bar.start).max(0.0) as f64);
+    if long > 0.0 {
+        let area = rect(from, y, long, h);
+        let stops = [0.0, 0.5, 1.0].map(|t| gsk::ColorStop::new(t, p.color(bar.color_at(t))));
+        let point = |x: f64| gtk::graphene::Point::new(x as f32, y as f32);
+        s.append_linear_gradient(&area, &point(from), &point(from + long), &stops);
+        if let Some(border) = bar.border {
+            s.append_border(&gsk::RoundedRect::from_rect(area, 0.0), &[1.0; 4], &[p.color(border); 4]);
+        }
+    }
+    if let Some((at, color)) = bar.axis {
+        let line = (x + w * at as f64).round();
+        let mut top = y - 1.0;
+        while top < y + h + 1.0 {
+            s.append_color(&p.color(color), &rect(line, top, 1.0, 2.0));
+            top += 4.0;
+        }
+    }
+}
+
 /// Lo que ocupa un texto en la hoja, en píxeles sin zoom: con esto ajusta el motor los anchos.
 pub fn text_width(text: &str, font: &Font, exact: bool) -> f32 {
     thread_local!(static LAYOUT: pango::Layout = gtk::Label::new(None).create_pango_layout(None));
@@ -856,7 +912,7 @@ pub fn text_width(text: &str, font: &Font, exact: bool) -> f32 {
     }
     LAYOUT.with(|layout| {
         let mut description = pango::FontDescription::new();
-        description.set_family(&font.name);
+        description.set_family(&family(&font.name));
         description.set_absolute_size(font.size as f64 * 96.0 / 72.0 * pango::SCALE as f64);
         description.set_weight(if font.bold { pango::Weight::Bold } else { pango::Weight::Normal });
         description.set_style(if font.italic { pango::Style::Italic } else { pango::Style::Normal });

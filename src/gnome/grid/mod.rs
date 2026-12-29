@@ -341,6 +341,7 @@ mod imp {
                 let head = grid.geometry().map_or((0.0, 0.0), |g| g.head);
                 snapshot.push_clip(&rect(head.0, head.1, grid.width() as f64 - head.0, grid.height() as f64 - head.1));
                 grid.snapshot_child(&self.editor, snapshot);
+                grid.paint_editor_border(snapshot);
                 snapshot.pop();
             }
         }
