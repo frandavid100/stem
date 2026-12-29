@@ -2,6 +2,8 @@
 use super::paint::{Palette, TextKey, rgba};
 use super::*;
 use gridcraft_chart::{HAlign, Measure, Prim, VAlign};
+use gridcraft_xlsx::{Figure, FigureGradientShape, FigurePaint, PictureFrame, Segment};
+use gtk::graphene::Point;
 use stem::model::{Anchor, Color, ObjKind, Shape, ShapeKind, ShapeTextAlign, ShapeTextAnchor};
 
 #[derive(Clone, PartialEq, Eq, Hash)]
@@ -36,6 +38,12 @@ pub(super) fn handles(r: &Rect) -> [((i8, i8), Rect); 8] {
     })
 }
 
+/// `color` mezclado con blanco (`shade` positivo) o con negro (negativo), como las caras de un cubo.
+fn shaded(color: [u8; 3], shade: f32) -> [u8; 3] {
+    let to = if shade > 0.0 { 255.0 } else { 0.0 };
+    color.map(|v| (f32::from(v) + (to - f32::from(v)) * shade.abs()).round() as u8)
+}
+
 impl Grid {
     fn chart_layout(&self, text: &str, size: f32, bold: bool) -> pango::Layout {
         self.layout(TextKey::plain(text.to_string(), (size * pango::SCALE as f32) as i32, bold))
@@ -66,10 +74,12 @@ impl Grid {
 
     #[allow(clippy::too_many_arguments)]
     pub(super) fn paint_objects(&self, s: &gtk::Snapshot, g: &Geometry, p: &Palette, wb: &Workbook, si: usize, sh: &Sheet, area: &Rect) {
-        let visible = |r: &Rect| r.intersection(area).is_some();
+        // Una línea horizontal o vertical no tiene alto o ancho.
+        let visible = |r: &Rect| r.inset_r(-1.0, -1.0).intersection(area).is_some();
         for image in &sh.images {
             let r = anchor_rect(g, &image.anchor);
-            if !visible(&r) {
+            let frame = gridcraft_xlsx::picture_frame(image);
+            if !visible(&r) && frame.is_none_or(|f| f.rotation == 0.0) {
                 continue;
             }
             let key = Arc::as_ptr(&image.data) as usize;
@@ -81,6 +91,7 @@ impl Grid {
                 .or_insert_with(|| gdk::Texture::from_bytes(&glib::Bytes::from(image.data.as_slice())).ok())
                 .clone();
             match texture {
+                Some(t) if let Some(frame) = &frame => paint_framed(s, &t, frame, &r, g.z as f32),
                 Some(t) => s.append_scaled_texture(&t, gsk::ScalingFilter::Trilinear, &r),
                 None => self.placeholder(s, p, &r, &image.alt),
             }
@@ -209,19 +220,23 @@ impl Grid {
             }
             ShapeKind::Icon | ShapeKind::WordArt | ShapeKind::Equation => closed = false,
         }
+        let figure = gridcraft_xlsx::figure(shape);
         let path = path.to_path();
-        if closed && !f.no_fill && let Some(fill) = color(&shape.fill) {
+        if figure.is_none() && closed && !f.no_fill && let Some(fill) = color(&shape.fill) {
             s.append_fill(&path, gsk::FillRule::Winding, &fill);
         }
         let width = f.stroke_width_pt().map_or(1.0, |w| w as f32 * 4.0 / 3.0) * g.z as f32;
         let drawn = !matches!(shape.kind, ShapeKind::Icon | ShapeKind::WordArt | ShapeKind::Equation);
-        if drawn && !f.no_line && width > 0.0 {
+        if let Some(figure) = &figure {
+            self.paint_figure(s, g.z as f32, p, wb, shape, figure, width);
+        } else if drawn && !f.no_line && width > 0.0 {
             s.append_stroke(&path, &gsk::Stroke::new(width), &color(&shape.line).unwrap_or(p.ink));
         }
         if !matches!(shape.kind, ShapeKind::Ink | ShapeKind::Icon) && !shape.text.is_empty() {
             let boxed = shape.kind == ShapeKind::TextBox;
             let size = f.font_size.unwrap_or(if shape.kind == ShapeKind::WordArt { 36.0 } else { 11.0 }) * 4.0 / 3.0 * g.z as f32;
             let pad = 6.0 * g.z as f32;
+            let [left, top, w, h] = figure.as_ref().map_or([0.0, 0.0, w, h], |f| f.text.map(|v| v * g.z as f32));
             let mut key = TextKey::plain(shape.text.clone(), (size * pango::SCALE as f32) as i32, f.bold);
             key.family(f.font.as_deref().unwrap_or("Calibri"), f.italic);
             key.wrapped(
@@ -244,12 +259,77 @@ impl Grid {
             };
             s.push_clip(&local);
             s.save();
-            s.translate(&gtk::graphene::Point::new(pad, y.max(0.0)));
+            s.translate(&gtk::graphene::Point::new(left + pad, top + y.max(0.0)));
             s.append_layout(&layout, &f.text_color.as_ref().and_then(color).unwrap_or(p.ink));
             s.restore();
             s.pop();
         }
         s.restore();
+    }
+
+    /// Una forma como la dibuja su archivo, sin el texto. Ya está puesta en su sitio y girada.
+    #[allow(clippy::too_many_arguments)]
+    fn paint_figure(&self, s: &gtk::Snapshot, z: f32, p: &Palette, wb: &Workbook, shape: &Shape, figure: &Figure, width: f32) {
+        let color = |c: [u8; 3], alpha: f32| p.color(c).with_alpha(alpha.clamp(0.0, 1.0));
+        let at = |[x, y]: [f32; 2]| Point::new(x * z, y * z);
+        let line_like = figure.parts.iter().all(|part| matches!(part.paint, FigurePaint::None | FigurePaint::Line));
+        let line = shape.line.resolve(&wb.theme).map(|c| color(c, figure.line_alpha)).or(line_like.then_some(p.ink)).filter(|_| !shape.format.no_line && width > 0.0);
+        let fill = shape.fill.resolve(&wb.theme).filter(|_| !shape.format.no_fill);
+        let stroke = gsk::Stroke::new(width);
+        let dash: Vec<f32> = figure.dash.iter().map(|v| v * z).collect();
+        // Con trazos de menos de un píxel no se vería más que una línea seguida, y tardaría mucho.
+        if dash.iter().sum::<f32>() > 1.0 && dash.iter().all(|v| *v >= 0.0) {
+            stroke.set_dash(&dash);
+        }
+        for part in &figure.parts {
+            let path = gsk::PathBuilder::new();
+            for step in &part.path {
+                match step {
+                    Segment::Move([x, y]) => path.move_to(x * z, y * z),
+                    Segment::Line([x, y]) => path.line_to(x * z, y * z),
+                    Segment::Cubic(a, b, c) => path.cubic_to(a[0] * z, a[1] * z, b[0] * z, b[1] * z, c[0] * z, c[1] * z),
+                    Segment::Close => path.close(),
+                }
+            }
+            let path = path.to_path();
+            let rule = if part.even_odd { gsk::FillRule::EvenOdd } else { gsk::FillRule::Winding };
+            match (part.paint, &figure.gradient) {
+                (FigurePaint::None, _) => {}
+                (FigurePaint::Line, _) => {
+                    if let Some(line) = &line {
+                        s.append_fill(&path, rule, line);
+                    }
+                }
+                (FigurePaint::Fill(shade), None) => {
+                    if let Some(fill) = fill {
+                        s.append_fill(&path, rule, &color(shaded(fill, shade), figure.fill_alpha));
+                    }
+                }
+                (FigurePaint::Fill(shade), Some(gradient)) => {
+                    let mut stops: Vec<gsk::ColorStop> = gradient
+                        .stops
+                        .iter()
+                        .filter_map(|(at, c, alpha)| Some(gsk::ColorStop::new(at.clamp(0.0, 1.0), color(shaded(c.resolve(&wb.theme)?, shade), *alpha))))
+                        .collect();
+                    stops.sort_by(|a, b| a.offset().total_cmp(&b.offset()));
+                    let (Some(last), Some(bounds)) = (stops.last().cloned(), path.bounds()) else { continue };
+                    s.push_fill(&path, rule);
+                    match gradient.shape {
+                        FigureGradientShape::Linear { from, to } if stops.len() > 1 && from != to => {
+                            s.append_linear_gradient(&bounds, &at(from), &at(to), &stops);
+                        }
+                        FigureGradientShape::Radial { center, radius: [rx, ry] } if stops.len() > 1 && rx > 0.0 && ry > 0.0 => {
+                            s.append_radial_gradient(&bounds, &at(center), rx * z, ry * z, 0.0, 1.0, &stops);
+                        }
+                        _ => s.append_color(last.color(), &bounds),
+                    }
+                    s.pop();
+                }
+            }
+            if part.stroke && let Some(line) = &line {
+                s.append_stroke(&path, &stroke, line);
+            }
+        }
     }
 
     /// Pinta lo que devuelve el motor de gráficos, multiplicado por `z`.
@@ -348,6 +428,25 @@ impl Grid {
             }
         }
     }
+}
+
+/// Una imagen recortada, girada, volteada o transparente, en el sitio `r` de su ancla.
+fn paint_framed(s: &gtk::Snapshot, texture: &gdk::Texture, frame: &PictureFrame, r: &Rect, z: f32) {
+    let center = (r.x() + r.width() / 2.0, r.y() + r.height() / 2.0);
+    s.save();
+    s.translate(&Point::new(center.0, center.1));
+    s.rotate(frame.rotation);
+    s.scale(if frame.flip_h { -1.0 } else { 1.0 }, if frame.flip_v { -1.0 } else { 1.0 });
+    s.translate(&Point::new(-r.width() / 2.0, -r.height() / 2.0));
+    let [x, y, w, h] = frame.place.map(|v| v * z);
+    let [left, top, right, bottom] = frame.shown;
+    let (whole_w, whole_h) = (w / (right - left), h / (bottom - top));
+    s.push_opacity(f64::from(frame.alpha));
+    s.push_clip(&Rect::new(x, y, w, h));
+    s.append_scaled_texture(texture, gsk::ScalingFilter::Trilinear, &Rect::new(x - left * whole_w, y - top * whole_h, whole_w, whole_h));
+    s.pop();
+    s.pop();
+    s.restore();
 }
 
 /// El motor de gráficos escribe los números de los ejes a la inglesa: aquí toman los separadores

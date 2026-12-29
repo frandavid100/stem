@@ -204,6 +204,10 @@ impl Grid {
         if key.wrap >= 0 {
             layout.set_width(key.wrap);
             layout.set_wrap(pango::WrapMode::WordChar);
+            // Una palabra partida no lleva guion: parecería que está escrito en la celda.
+            let attrs = layout.attributes().unwrap_or_default();
+            attrs.insert(pango::AttrInt::new_insert_hyphens(false));
+            layout.set_attributes(Some(&attrs));
         }
         layout.set_alignment(match key.align {
             1 => pango::Alignment::Center,
