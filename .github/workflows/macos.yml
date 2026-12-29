@@ -64,6 +64,10 @@ jobs:
           name: Stem-Mac
           path: dist/macos
       - run: tools/test_macos.sh
+      - name: Images
+        if: always()
+        shell: pwsh
+        run: ./tools/show_images.ps1 dist/macos/logs/opened.png dist/macos/logs/typed.png 'dist/macos/logs/es ñ/ventana.png'
       - uses: actions/upload-artifact@v4
         if: always()
         with:

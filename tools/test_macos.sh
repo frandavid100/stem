@@ -41,6 +41,7 @@ before=$(shasum "$book")
 osascript -e 'tell application "System Events"' -e 'keystroke "=6*7"' -e 'key code 36' -e 'delay 1' -e 'keystroke "s" using command down' -e 'end tell' && typed=yes || typed=no
 sleep 3
 screencapture -x "$logs/typed.png" || true
+sips -Z 1400 "$logs/opened.png" "$logs/typed.png" >/dev/null || true
 echo "typed=$typed"
 if [ $typed = yes ] && [ "$(shasum "$book")" = "$before" ]; then echo 'Typing and Command+S did not change the file'; exit 1; fi
 osascript -e 'tell application "Stem" to quit' || true

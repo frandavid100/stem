@@ -23,6 +23,8 @@ Add-Type -Namespace Win -Name Api -MemberDefinition @'
 [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr window);
 [DllImport("user32.dll")] public static extern void keybd_event(byte key, byte scan, uint flags, UIntPtr extra);
 [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
+[DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr LoadKeyboardLayout(string id, uint flags);
+[DllImport("user32.dll")] public static extern bool PostMessage(IntPtr window, uint message, IntPtr w, IntPtr l);
 '@
 [Win.Api]::SetProcessDPIAware() | Out-Null
 function Save-Screen([string]$Name) {
@@ -67,6 +69,17 @@ Save-Screen 'window'
 # Teclas de verdad: una fórmula en A1, y Ctrl+S sobre el libro que ha abierto la comprobación.
 [System.Windows.Forms.SendKeys]::SendWait('=6*7{ENTER}')
 Start-Sleep 1
+# Con el teclado español, AltGr y E escriben un euro en A2: no es un atajo con Control y Alt.
+$spanish = [Win.Api]::LoadKeyboardLayout('0000040a', 0)
+[Win.Api]::PostMessage($p.MainWindowHandle, 0x50, [IntPtr]::Zero, $spanish) | Out-Null
+Start-Sleep 1
+[Win.Api]::keybd_event(0xA5, 0x38, 1, [UIntPtr]::Zero)
+[Win.Api]::keybd_event(0x45, 0x12, 0, [UIntPtr]::Zero)
+[Win.Api]::keybd_event(0x45, 0x12, 2, [UIntPtr]::Zero)
+[Win.Api]::keybd_event(0xA5, 0x38, 3, [UIntPtr]::Zero)
+Start-Sleep 1
+[System.Windows.Forms.SendKeys]::SendWait('{ENTER}')
+Start-Sleep 1
 Save-Screen 'typed'
 $book = (Get-ChildItem "$logs/system/*.xlsx").FullName
 $before = (Get-FileHash $book).Hash
@@ -74,7 +87,16 @@ $before = (Get-FileHash $book).Hash
 Start-Sleep 2
 Save-Screen 'saved'
 if ((Get-FileHash $book).Hash -eq $before) { throw 'Typing and Ctrl+S did not change the file' }
+Copy-Item $book "$env:RUNNER_TEMP/$kind.zip"
+Expand-Archive "$env:RUNNER_TEMP/$kind.zip" "$env:RUNNER_TEMP/$kind-book"
+$inside = Get-ChildItem "$env:RUNNER_TEMP/$kind-book/xl" -Recurse -Filter '*.xml' | Get-Content -Raw -Encoding utf8
+if (!($inside -match '>6\*7<')) { throw 'The formula is not in the saved file' }
+if (!($inside -match '>€<')) { throw 'AltGr+E did not write a euro sign' }
 if (Get-ChildItem "$logs/system" -Force -Filter '*.tmp') { throw 'A temporary file was left behind' }
+[System.Windows.Forms.SendKeys]::SendWait('^p')
+Start-Sleep 5
+Save-Screen 'print'
+if (!(Get-ChildItem "$env:TEMP/stem-print" -Recurse -Filter '*.pdf')) { throw 'Print did not prepare the PDF' }
 if ($p.HasExited) { throw 'Stem closed by itself' }
 $p.CloseMainWindow() | Out-Null
 if (!$p.WaitForExit(20000)) { Save-Screen 'not-closed'; $p.Kill(); throw 'Stem did not close its window' }

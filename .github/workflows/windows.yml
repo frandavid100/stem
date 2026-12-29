@@ -100,6 +100,9 @@ jobs:
         run: ./tools/test_windows.ps1
       - name: Installer
         run: ./tools/test_windows.ps1 -Installer
+      - name: Images
+        if: always() && matrix.os == 'windows-2022'
+        run: ./tools/show_images.ps1 dist/windows/logs/portable/window.png dist/windows/logs/portable/typed.png dist/windows/logs/portable/print.png 'dist/windows/logs/portable/es_ES ñ/ventana.png'
       - uses: actions/upload-artifact@v4
         if: always()
         with:
