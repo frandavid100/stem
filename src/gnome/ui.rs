@@ -131,8 +131,6 @@ impl Ui {
     }
 
     pub fn open_window(app: &adw::Application) -> Rc<Ui> {
-        // Prueba para decidir dónde van las hojas del libro: panel lateral o pestañas.
-        let sheet_tabs = std::env::var("STEM_HOJAS").is_ok_and(|v| v == "pestañas");
         let window = adw::ApplicationWindow::builder().application(app).default_width(1180).default_height(780).title("Stem").build();
         window.set_size_request(360, 294);
         let tabs = adw::TabView::new();
@@ -205,15 +203,8 @@ impl Ui {
             sidebar: OnceCell::new(),
             bar: OnceCell::new(),
         });
-        let sidebar = Sidebar::new(Rc::downgrade(&ui), sheet_tabs);
-        if let Some(strip) = &sidebar.strip {
-            ui.split.set_show_sidebar(false);
-            sidebar_button.set_visible(false);
-            header.pack_end(&sidebar.search_button);
-            view.add_bottom_bar(strip);
-        } else {
-            ui.split.set_sidebar(Some(&sidebar.root));
-        }
+        let sidebar = Sidebar::new(Rc::downgrade(&ui));
+        ui.split.set_sidebar(Some(&sidebar.root));
         let _ = ui.sidebar.set(sidebar);
         ui.add_actions();
         let bar = Bar::new(&ui);
@@ -286,6 +277,11 @@ impl Ui {
                 glib::Propagation::Stop
             }
         ));
+        self.split.connect_show_sidebar_notify(glib::clone!(
+            #[weak(rename_to = ui)]
+            self,
+            move |_| ui.update()
+        ));
         self.name_box.connect_activate(glib::clone!(
             #[weak(rename_to = ui)]
             self,
@@ -355,9 +351,7 @@ impl Ui {
                 }
             }),
             ("find", |ui| {
-                if ui.sidebar.get().is_some_and(|s| s.strip.is_none()) {
-                    ui.split.set_show_sidebar(true);
-                }
+                ui.split.set_show_sidebar(true);
                 if let Some(sidebar) = ui.sidebar.get() {
                     sidebar.search_button.set_active(true);
                 }
@@ -585,8 +579,7 @@ impl Ui {
             }
         }
         self.title.set_title(&page.tab.title());
-        let tabs = self.sidebar.get().is_some_and(|s| s.strip.is_some());
-        self.title.set_subtitle(if tabs || self.split.shows_sidebar() && !self.split.is_collapsed() { "" } else { &doc.sheet().name });
+        self.title.set_subtitle(if self.split.shows_sidebar() && !self.split.is_collapsed() { "" } else { &doc.sheet().name });
         self.window.set_title(Some(&format!("{} - Stem", doc.title())));
         let sheet = doc.sheet();
         let selection = doc.selection();
