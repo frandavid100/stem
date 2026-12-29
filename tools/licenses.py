@@ -36,6 +36,6 @@ def collect(target, folder):
         # Las de un repositorio con varias bibliotecas están en su raíz: basta una vez.
         for parent in home.parents if (package['source'] or '').startswith('git+') else []:
             if (parent / '.git').exists():
-                copy(parent, folder / 'rust' / package['repository'].rstrip('/').rsplit('/', 1)[-1])
+                copy(parent, folder / 'rust' / package['source'].split('?')[0].split('#')[0].rsplit('/', 1)[-1])
     (folder / 'rust').mkdir(exist_ok=True)
     (folder / 'rust/INDEX.txt').write_text('\n'.join(index) + '\n', encoding='utf-8')
