@@ -7,7 +7,6 @@ mod grid;
 mod palette;
 mod recent;
 mod sidebar;
-mod tools;
 mod ui;
 
 use adw::prelude::*;

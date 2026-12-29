@@ -1721,7 +1721,7 @@ dependencies = [
 [[package]]
 name = "posy-ui"
 version = "0.1.0"
-source = "git+https://github.com/frandavid100/posy-ui?rev=a70d1840a9a57b5c98e40c180164cf058d8ff52e#a70d1840a9a57b5c98e40c180164cf058d8ff52e"
+source = "git+https://github.com/frandavid100/posy-ui?rev=2b7b196be415abb2e3c282f3cc6be7958bcfca99#2b7b196be415abb2e3c282f3cc6be7958bcfca99"
 dependencies = [
  "gtk4",
 ]
