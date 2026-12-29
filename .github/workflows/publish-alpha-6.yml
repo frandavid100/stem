@@ -1,0 +1,40 @@
+name: Publish Stem 0.1.0-alpha.6
+# Publishes the package that was tested by hand, without building it again.
+# It only runs when a maintainer pushes the branch that carries that package.
+on:
+  push:
+    branches: [publish/v0.1.0-alpha.6]
+permissions:
+  contents: read
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      VERSION: 0.1.0-alpha.6
+      TESTED_SOURCE: 23726549eae5650a2af43e2d83d4e76e8477688e
+      TESTED_SHA256: e9db99ca4113709c59765fbffd07280b76964b42f9af827bd81ec13d58770bb6
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check the package and its source
+        run: |
+          source=$(git rev-parse HEAD~1)
+          git merge-base --is-ancestor "$source" origin/main
+          # Only documents and this workflow may differ from the code that was packaged.
+          git diff --quiet "$TESTED_SOURCE" "$source" -- . ':!docs' ':!packaging/INSTALL.md' ':!.github'
+          grep -q "^version = \"$VERSION\"" Cargo.toml
+          echo "$TESTED_SHA256  Stem-$VERSION-x86_64.flatpak" | sha256sum --check
+          mkdir assets
+          cp "Stem-$VERSION-x86_64.flatpak" packaging/INSTALL.md assets/
+          (cd assets && sha256sum Stem-* INSTALL.md > SHA256SUMS && cat SHA256SUMS)
+          echo "SOURCE=$source" >> "$GITHUB_ENV"
+      - name: Publish the tested package
+        run: |
+          gh release create "v$VERSION" assets/* --repo "$GITHUB_REPOSITORY" --target "$SOURCE" \
+            --title "Stem $VERSION" --notes-file "docs/releases/v$VERSION.md" --prerelease
