@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Paquete Flatpak de prueba a partir del ejecutable ya compilado y probado. Como el de Leaf, usa
-# el entorno de GNOME 49; aquí no hace falta tenerlo instalado, porque nada se compila dentro.
+# el entorno de GNOME 51; aquí no hace falta tenerlo instalado, porque nada se compila dentro.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 id=io.github.frandavid100.stem
@@ -15,8 +15,8 @@ mkdir -p "$app/files" "$app/var" "$out"
 cat > "$app/metadata" <<META
 [Application]
 name=$id
-runtime=org.gnome.Platform/$arch/49
-sdk=org.gnome.Platform/$arch/49
+runtime=org.gnome.Platform/$arch/51
+sdk=org.gnome.Platform/$arch/51
 META
 install -Dm0755 "$binary" "$app/files/bin/stem"
 install -Dm0644 data/$id.desktop "$app/files/share/applications/$id.desktop"

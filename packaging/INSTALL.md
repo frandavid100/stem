@@ -1,6 +1,6 @@
 # Install Stem
 
-Stem is an experimental build for x86_64, not a Flathub release. Work on copies of important files.
+Stem is an experimental build, not a Flathub release. Work on copies of important files.
 
 The easiest way is [FlatPark](https://flatpark.org/apps/io.github.frandavid100.stem/), which also brings the
 updates. The rest of this page is for the package you download from GitHub.
@@ -14,7 +14,7 @@ flatpak install --user ./Stem-0.1.0-alpha.7-x86_64.flatpak
 flatpak run --user --branch=alpha io.github.frandavid100.stem
 ```
 
-Stem needs the GNOME 49 runtime from Flathub. If you don't have it, it is downloaded the first time and
+Stem needs the GNOME 51 runtime from Flathub. If you don't have it, it is downloaded the first time and
 is much larger than Stem itself.
 
 Stem has no access to your home folder: it opens the files you choose, and can read your Templates
