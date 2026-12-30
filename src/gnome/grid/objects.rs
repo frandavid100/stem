@@ -4,13 +4,13 @@ use super::*;
 use gridcraft_chart::{HAlign, Measure, Prim, VAlign};
 use gridcraft_xlsx::{Figure, FigureGradientShape, FigurePaint, LineSpacing, MetafileDrawing, MetafileShape, MetafileText, PictureFrame, Segment, ShapeFont, ShapeRun, ShapeText};
 use gtk::graphene::Point;
-use stem::model::{Anchor, Chart, Color, GroupPart, Image, ObjKind, Shape, ShapeKind, ShapeTextAlign, ShapeTextAnchor, VertAlign};
+use stem::model::{Anchor, Chart, Color, GroupPart, Image, KeptObject, ObjKind, Shape, ShapeKind, ShapeTextAlign, ShapeTextAnchor, VertAlign, sheet::StackedAt};
 
 #[derive(Clone, PartialEq, Eq, Hash)]
 pub(super) struct ChartKey {
     sheet: u64,
     id: u32,
-    part: Option<usize>,
+    part: Option<(usize, usize)>,
     size: (u32, u32),
     zoom: u32,
     dark: bool,
@@ -74,9 +74,12 @@ impl Grid {
         self.read(|d| {
             let sh = d.sheet();
             let mut all: Vec<(ObjRef, Anchor)> = Vec::new();
-            all.extend(sh.images.iter().map(|o| (ObjRef::new(ObjKind::Image, o.id), o.anchor)));
-            all.extend(sh.shapes.iter().filter_map(|o| Some((sh.object_ref(o.id)?, o.anchor))));
-            all.extend(sh.charts.iter().map(|o| (ObjRef::new(ObjKind::Chart, o.id), o.anchor)));
+            all.extend(sh.stacked().into_iter().filter_map(|at| match at {
+                StackedAt::Image(i) => sh.images.get(i).map(|o| (ObjRef::new(ObjKind::Image, o.id), o.anchor)),
+                StackedAt::Shape(i) => sh.shapes.get(i).and_then(|o| Some((sh.object_ref(o.id)?, o.anchor))),
+                StackedAt::Chart(i) => sh.charts.get(i).map(|o| (ObjRef::new(ObjKind::Chart, o.id), o.anchor)),
+                StackedAt::Kept(_) => None,
+            }));
             all.extend(sh.slicers.iter().map(|o| (ObjRef::new(ObjKind::Slicer, o.id), o.anchor)));
             all.into_iter().rev().map(|(o, a)| (o, anchor_rect(&g, &a))).find(|(_, r)| r.expand_contains(x, y))
         })
@@ -92,26 +95,31 @@ impl Grid {
     pub(super) fn paint_objects(&self, s: &gtk::Snapshot, g: &Geometry, p: &Palette, wb: &Workbook, si: usize, sh: &Sheet, area: &Rect) {
         // Los grupos, los objetos incrustados y los controles del archivo se ven, pero no se pueden
         // seleccionar ni pulsar.
-        let kept = |over: bool| {
-            for (i, (part, _)) in sh.kept_objects.iter().flat_map(|o| o.placed().map(|part| (part, o.over))).enumerate().filter(|(_, (_, o))| *o == over) {
+        let kept = |index: usize, object: &KeptObject| {
+            for (i, part) in object.placed().enumerate() {
                 match part.as_ref() {
                     GroupPart::Image(o) => self.paint_image(s, g, p, o, area),
-                    GroupPart::Shape(o) => self.paint_shape(s, g, p, wb, o, if over { CONTROL_PAD } else { PAD }, area),
-                    GroupPart::Chart(o) => self.paint_chart(s, g, p, wb, si, o, Some(i), area),
+                    GroupPart::Shape(o) => self.paint_shape(s, g, p, wb, o, if object.over { CONTROL_PAD } else { PAD }, area),
+                    GroupPart::Chart(o) => self.paint_chart(s, g, p, wb, si, o, Some((index, i)), area),
                 }
             }
         };
-        kept(false);
-        sh.images.iter().for_each(|o| self.paint_image(s, g, p, o, area));
-        sh.shapes.iter().for_each(|o| self.paint_shape(s, g, p, wb, o, PAD, area));
-        sh.charts.iter().for_each(|o| self.paint_chart(s, g, p, wb, si, o, None, area));
+        // De abajo arriba, como están puestos unos sobre otros.
+        for at in sh.stacked() {
+            match at {
+                StackedAt::Image(i) => self.paint_image(s, g, p, &sh.images[i], area),
+                StackedAt::Shape(i) => self.paint_shape(s, g, p, wb, &sh.shapes[i], PAD, area),
+                StackedAt::Chart(i) => self.paint_chart(s, g, p, wb, si, &sh.charts[i], None, area),
+                StackedAt::Kept(i) => kept(i, &sh.kept_objects[i]),
+            }
+        }
         for slicer in &sh.slicers {
             self.placeholder(s, p, &anchor_rect(g, &slicer.anchor), &slicer.caption);
         }
         for control in &sh.controls {
             stem::engine::control_look::shapes(control).iter().for_each(|o| self.paint_shape(s, g, p, wb, o, CONTROL_PAD, area));
         }
-        kept(true);
+        sh.kept_objects.iter().enumerate().filter(|(_, o)| o.over).for_each(|(i, o)| kept(i, o));
         if let Some(object) = self.imp().object.get()
             && let Some(anchor) = sh.object_anchor(object)
         {
@@ -168,7 +176,7 @@ impl Grid {
 
     /// `part` es el lugar de un gráfico que está en un grupo: ahí los números se pueden repetir.
     #[allow(clippy::too_many_arguments)]
-    fn paint_chart(&self, s: &gtk::Snapshot, g: &Geometry, p: &Palette, wb: &Workbook, si: usize, chart: &Chart, part: Option<usize>, area: &Rect) {
+    fn paint_chart(&self, s: &gtk::Snapshot, g: &Geometry, p: &Palette, wb: &Workbook, si: usize, chart: &Chart, part: Option<(usize, usize)>, area: &Rect) {
         let r = anchor_rect(g, &chart.anchor);
         let Some(sh) = wb.sheet(si).filter(|_| visible(&r, area)) else { return };
         let key = ChartKey {
