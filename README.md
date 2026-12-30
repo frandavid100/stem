@@ -10,9 +10,9 @@ fidelity to your files behind a simple interface, in English and Spanish.
 
 ## Try Stem
 
-[Download the Flatpak](https://github.com/frandavid100/stem/releases/tag/v0.1.0-alpha.6) (x86_64) and
+[Download the Flatpak](https://github.com/frandavid100/stem/releases/tag/v0.1.0-alpha.7) (x86_64) and
 open it with GNOME Software. [Installation](packaging/INSTALL.md) ·
-[What is new and what is missing](docs/releases/v0.1.0-alpha.6.md)
+[What is new and what is missing](docs/releases/v0.1.0-alpha.7.md)
 
 ## Files
 
