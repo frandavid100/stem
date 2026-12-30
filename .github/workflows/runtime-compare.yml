@@ -21,3 +21,4 @@ jobs:
           flatpak --user install -y --noninteractive dist/*.flatpak >/dev/null
           echo "== 51"; bash packaging/flatpak-smoke.sh shots/51
 # (segunda vuelta)
+# (tercera vuelta)
