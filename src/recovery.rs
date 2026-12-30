@@ -33,6 +33,8 @@ pub struct Record {
     pub saved_at: i64,
     /// Hace falta su contraseña para abrirla.
     pub locked: bool,
+    /// Lo que le falta de su archivo, porque no cabía.
+    cut: Vec<String>,
     file: PathBuf,
 }
 
@@ -89,7 +91,7 @@ impl Copy {
 
     /// Guarda el libro. Se puede llamar desde otro hilo, y si falla queda la copia anterior.
     /// La de un libro con contraseña se cifra con ella.
-    pub fn write(&self, wb: &Workbook, name: &str, origin: Option<&Path>, password: Option<&io::Password>) -> Result<(), String> {
+    pub fn write(&self, wb: &Workbook, name: &str, origin: Option<&Path>, password: Option<&io::Password>, cut: &[String]) -> Result<(), String> {
         let _one = self.writing.lock().unwrap_or_else(PoisonError::into_inner);
         if self.gone.load(Ordering::SeqCst) {
             return Ok(());
@@ -104,7 +106,7 @@ impl Copy {
             bytes = io::encrypt(&bytes, password).map_err(|e| e.to_string())?;
         }
         let time = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_secs();
-        let info = json!({"name": name, "origin": origin.map(|p| p.to_string_lossy()), "saved_at": time});
+        let info = json!({"name": name, "origin": origin.map(|p| p.to_string_lossy()), "saved_at": time, "cut": cut});
         disk::write(&self.folder.join(INFO), info.to_string().as_bytes()).and_then(|()| disk::write(&file, &bytes)).map_err(|e| e.to_string())
     }
 
@@ -159,6 +161,7 @@ fn read(folder: &Path, file: PathBuf) -> Option<Record> {
         origin: info["origin"].as_str().map(PathBuf::from),
         saved_at: info["saved_at"].as_i64().unwrap_or_default(),
         locked: encrypted(&file),
+        cut: info["cut"].as_array().into_iter().flatten().filter_map(|part| Some(part.as_str()?.to_string())).collect(),
         file,
     })
 }
@@ -191,7 +194,8 @@ fn take(root: &Path, id: &str) -> Option<(Record, Copy)> {
 /// abierto, así que otro cierre de golpe tampoco lo pierde.
 pub fn recover(root: &Path, id: &str, password: Option<&str>) -> Result<(Document, Copy), OpenError> {
     let (record, copy) = take(root, id).ok_or_else(|| OpenError::Other(crate::t!("It is open in another window or no longer exists.")))?;
-    let doc = Document::recovered(&record.file, record.name, record.origin, password)?;
+    let mut doc = Document::recovered(&record.file, record.name, record.origin, password)?;
+    doc.cut = record.cut;
     Ok((doc, copy))
 }
 

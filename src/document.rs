@@ -20,6 +20,8 @@ pub struct Document {
     password: Option<io::Password>,
     /// Lo que no se pudo leer al abrirlo, ya traducido.
     pub unread: Vec<String>,
+    /// Lo que no cabía en una hoja al abrir un archivo de texto, si todavía falta en el archivo.
+    pub cut: Vec<String>,
     /// Se ha puesto o quitado la contraseña y aún no se ha guardado.
     relocked: bool,
     /// Segmentaciones que ya faltan en el archivo guardado.
@@ -102,7 +104,7 @@ impl Document {
             d.undo.clear();
             d.saved = d.wb.clone();
         }
-        Document { session, path: None, origin: None, password: None, relocked: false, lost: Vec::new(), unread: Vec::new(), title, recent: Vec::new() }
+        Document { session, path: None, origin: None, password: None, relocked: false, lost: Vec::new(), unread: Vec::new(), cut: Vec::new(), title, recent: Vec::new() }
     }
 
     pub fn open(path: &Path, password: Option<&str>) -> Result<Document, OpenError> {
@@ -158,7 +160,7 @@ impl Document {
         let mut state = DocState::from_saved(wb, Some(name), title.clone(), Trust::FromFile);
         state.calc = calc;
         session.add_document(state);
-        Ok(Document { session, path: Some(path.to_path_buf()), origin: None, password: password.and_then(|p| io::Password::new(p).ok()), relocked: false, lost: Vec::new(), unread: unread(&warnings), title, recent: Vec::new() })
+        Ok(Document { session, path: Some(path.to_path_buf()), origin: None, password: password.and_then(|p| io::Password::new(p).ok()), relocked: false, lost: Vec::new(), unread: unread(&warnings), cut: cut(&warnings), title, recent: Vec::new() })
     }
 
     /// Los formatos de datos no guardan el ancho de las columnas: se ensanchan las que enseñarían
@@ -458,6 +460,9 @@ impl Document {
 
     /// Qué no lee el motor de los libros de este formato, si no lo lee todo.
     pub fn not_read(&self) -> Option<String> {
+        if !self.cut.is_empty() {
+            return Some(self.loss_reason());
+        }
         let extension = self.path.as_deref()?.extension()?.to_str()?.to_lowercase();
         match extension.as_str() {
             "ods" | "ots" if self.unread.is_empty() => None,
@@ -496,10 +501,28 @@ impl Document {
         }
     }
 
-    /// Segmentaciones de datos y escalas de tiempo que no se guardarían, porque ha cambiado la
-    /// tabla dinámica que filtran. Es lo único que el motor no conserva.
+    /// Qué se perdería al guardar encima del original: lo que no cabía al abrirlo, o las
+    /// segmentaciones de datos y escalas de tiempo cuya tabla dinámica ha cambiado. Es lo único
+    /// que no se conserva.
     pub fn losses(&self) -> Vec<String> {
+        if !self.cut.is_empty() {
+            return self.cut.clone();
+        }
         gridcraft_xlsx::slicers_left_out(self.wb()).into_iter().filter(|name| !self.lost.contains(name)).collect()
+    }
+
+    /// Por qué se perdería lo que dice `losses`.
+    pub fn loss_reason(&self) -> String {
+        if self.cut.is_empty() {
+            crate::t!("These slicers filter a pivot table or a table that has changed or is gone.")
+        } else {
+            crate::t!("This file has more data than a sheet can hold. What does not fit is missing here.")
+        }
+    }
+
+    /// El archivo del que sale el libro, aunque sea por una copia de recuperación.
+    pub fn original(&self) -> Option<&Path> {
+        self.path.as_deref().or(self.origin.as_deref())
     }
 
     /// Escribe en una celda, o en toda la selección si `fill`. Con `kept`, el texto es el que
@@ -639,6 +662,7 @@ impl Document {
         self.password = password;
         self.relocked = false;
         self.lost = gridcraft_xlsx::slicers_left_out(&wb);
+        self.cut.clear();
         let title = self.title.clone();
         if let Some(d) = self.session.active_mut() {
             // Como el motor: antes de anotar lo guardado, para que el libro no conste como cambiado.
@@ -699,8 +723,19 @@ fn read(name: &str, bytes: &[u8], password: Option<&str>) -> Result<(Workbook, V
 
 /// Lo que no se ha podido leer, según los avisos del motor.
 fn unread(warnings: &[String]) -> Vec<String> {
+    name_parts(io::LeftOut::counts(warnings))
+}
+
+/// Lo que un archivo de texto tiene de más para una hoja: guardar encima lo borraría.
+fn cut(warnings: &[String]) -> Vec<String> {
+    use io::LeftOut::{Columns, LongTexts, Rows};
+    let mut counts = io::LeftOut::counts(warnings);
+    counts.retain(|what, _| matches!(what, Rows | Columns | LongTexts));
+    name_parts(counts)
+}
+
+fn name_parts(mut counts: BTreeMap<io::LeftOut, u32>) -> Vec<String> {
     use io::LeftOut;
-    let mut counts = LeftOut::counts(warnings);
     // Para quien abre el archivo es lo mismo: una fórmula que ya no se recalcula.
     if let Some(pivots) = counts.remove(&LeftOut::PivotFormulas) {
         *counts.entry(LeftOut::Formulas).or_default() += pivots;
@@ -724,6 +759,9 @@ fn unread(warnings: &[String]) -> Vec<String> {
             LeftOut::Controls => crate::t!("Form controls: {n}", n = n),
             LeftOut::Objects => crate::t!("Embedded objects: {n}", n = n),
             LeftOut::Sparklines => crate::t!("Sparklines: {n}", n = n),
+            LeftOut::Rows => crate::t!("Rows that do not fit: {n}", n = n),
+            LeftOut::Columns => crate::t!("Rows with columns that do not fit: {n}", n = n),
+            LeftOut::LongTexts => crate::t!("Texts cut for being too long: {n}", n = n),
             _ => return None,
         })
     };

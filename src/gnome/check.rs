@@ -111,7 +111,7 @@ pub fn package(ui: &Rc<Ui>, folder: &Path) {
 
     let root = recovery::root();
     let copy = recovery::Copy::new(&root).unwrap();
-    copy.write(doc.wb(), doc.title(), Some(&path), None).unwrap();
+    copy.write(doc.wb(), doc.title(), Some(&path), None, &[]).unwrap();
     drop(copy);
     let found = recovery::list(&root).into_iter().find(|r| r.origin.as_deref() == Some(&path)).expect("la copia se ofrece");
     let (_, copy) = recovery::recover(&root, &found.id, None).unwrap();

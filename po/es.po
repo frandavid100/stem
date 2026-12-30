@@ -1410,6 +1410,18 @@ msgstr "Objetos incrustados: {n}"
 msgid "Sparklines: {n}"
 msgstr "Minigráficos: {n}"
 
+msgid "Rows that do not fit: {n}"
+msgstr "Filas que no caben: {n}"
+
+msgid "Rows with columns that do not fit: {n}"
+msgstr "Filas con columnas que no caben: {n}"
+
+msgid "Texts cut for being too long: {n}"
+msgstr "Textos cortados por ser demasiado largos: {n}"
+
+msgid "This file has more data than a sheet can hold. What does not fit is missing here."
+msgstr "Este archivo tiene más datos de los que caben en una hoja. Aquí falta lo que no cabe."
+
 msgid "Print it from the app that has opened"
 msgstr "Imprímelo desde la aplicación que se ha abierto"
 
