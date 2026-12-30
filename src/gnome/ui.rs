@@ -79,7 +79,7 @@ pub struct Ui {
     history: Rc<History>,
     losses: LossesButton,
     /// El libro y el estado con los que se miró si se pierde algo al guardar.
-    weighed: Cell<(usize, bool, bool)>,
+    weighed: Cell<(usize, bool, bool, bool)>,
     name_box: gtk::Entry,
     formula: gtk::TextView,
     zoom: Zoom,
@@ -1057,17 +1057,17 @@ impl Ui {
 
     /// Avisa en la cabecera de las partes del archivo que faltarían al guardar encima.
     fn weigh(&self, doc: &Document) {
-        let now = (std::sync::Arc::as_ptr(doc.wb()) as usize, doc.is_dirty(), doc.import_only());
+        let now = (std::sync::Arc::as_ptr(doc.wb()) as usize, doc.is_dirty(), doc.import_only(), doc.cut.is_empty());
         if self.weighed.replace(now) == now {
             return;
         }
         let parts = doc.losses();
         if let Some(reason) = doc.not_read() {
-            self.losses.show(&reason, &doc.unread);
+            self.losses.show(&reason, if doc.cut.is_empty() { &doc.unread } else { &doc.cut });
         } else if doc.path.is_none() || parts.is_empty() {
             self.losses.hide();
         } else {
-            self.losses.show(&files::loss_reason(&parts), &parts);
+            self.losses.show(&doc.loss_reason(), &parts);
         }
     }
 

@@ -84,13 +84,13 @@ fn back_up(ui: &Rc<Ui>, page: &Rc<Page>) {
         },
     };
     let (name, origin) = (doc.title().to_string(), doc.path.clone().or(doc.origin.clone()));
-    let password = doc.password().cloned();
+    let (password, cut) = (doc.password().cloned(), doc.cut.clone());
     backup.writing.set(true);
     let state = Arc::downgrade(&wb);
     let (ui, page) = (Rc::downgrade(ui), page.clone());
     glib::spawn_future_local(async move {
         let start = Instant::now();
-        let result = gio::spawn_blocking(move || copy.write(&wb, &name, origin.as_deref(), password.as_ref())).await;
+        let result = gio::spawn_blocking(move || copy.write(&wb, &name, origin.as_deref(), password.as_ref(), &cut)).await;
         page.backup.writing.set(false);
         page.backup.next.set(Some(Instant::now() + start.elapsed() * 5));
         page.backup.copied.replace(state);

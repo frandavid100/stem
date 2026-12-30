@@ -178,9 +178,13 @@ pub fn save_as(ui: &Rc<Ui>) {
     }
 }
 
-/// Qué se perdería al guardar encima, o nada.
-pub fn loss_reason(slicers: &[String]) -> String {
-    if slicers.is_empty() { String::new() } else { t!("These slicers filter a pivot table or a table that has changed or is gone.") }
+/// Pregunta antes de guardar encima del original, si se fuera a perder algo de él.
+async fn may_lose(ui: &Rc<Ui>, page: &Rc<Page>) -> Losses {
+    let (reason, losses) = {
+        let doc = page.doc.borrow();
+        (doc.loss_reason(), doc.losses())
+    };
+    if losses.is_empty() { Losses::Overwrite } else { dialogs::ask_losses(&ui.window, &reason, &losses, true).await }
 }
 
 /// Guarda en su sitio; si se fuera a perder algo del original, lo pregunta antes.
@@ -188,18 +192,15 @@ async fn save_page(ui: &Rc<Ui>, page: &Rc<Page>) -> bool {
     if !page.grid.commit(false) {
         return false;
     }
-    let (path, losses) = {
+    let path = {
         let doc = page.doc.borrow();
-        (doc.path.clone().filter(|_| !doc.import_only()), doc.losses())
+        doc.path.clone().filter(|_| !doc.import_only())
     };
     let Some(path) = path else { return save_copy(ui, page).await };
-    let reason = loss_reason(&losses);
-    if !reason.is_empty() {
-        match dialogs::ask_losses(&ui.window, &reason, &losses, true).await {
-            Losses::Copy => return save_copy(ui, page).await,
-            Losses::Overwrite => {}
-            Losses::Cancel => return false,
-        }
+    match may_lose(ui, page).await {
+        Losses::Copy => return save_copy(ui, page).await,
+        Losses::Overwrite => {}
+        Losses::Cancel => return false,
     }
     match write(ui, page, &path).await {
         Some(saved) => saved,
@@ -210,7 +211,7 @@ async fn save_page(ui: &Rc<Ui>, page: &Rc<Page>) -> bool {
 async fn save_copy(ui: &Rc<Ui>, page: &Rc<Page>) -> bool {
     let (path, losses, import_only) = {
         let doc = page.doc.borrow();
-        (doc.path.clone().or(doc.origin.clone()).unwrap_or_else(|| PathBuf::from(doc.title())), doc.path.is_some() && !doc.losses().is_empty(), doc.import_only())
+        (doc.path.clone().or(doc.origin.clone()).unwrap_or_else(|| PathBuf::from(doc.title())), doc.original().is_some() && !doc.losses().is_empty(), doc.import_only())
     };
     let keep = path.extension().and_then(|e| e.to_str()).filter(|e| ["xlsx", "xlsm", "csv", "tsv"].contains(&e.to_lowercase().as_str()));
     let stem = path.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
@@ -232,6 +233,14 @@ async fn save_copy(ui: &Rc<Ui>, page: &Rc<Page>) -> bool {
         // «Informe v1.2» no tiene extensión, aunque lo parezca.
         if !to.extension().and_then(|e| e.to_str()).is_some_and(|e| ["xlsx", "xlsm", "csv", "tsv"].contains(&e.to_lowercase().as_str())) {
             to = to.with_file_name(format!("{}.{}", file_name(&to), keep.unwrap_or("xlsx")));
+        }
+        let original = page.doc.borrow().original() == Some(&*to);
+        if original {
+            match may_lose(ui, page).await {
+                Losses::Copy => continue,
+                Losses::Overwrite => {}
+                Losses::Cancel => return false,
+            }
         }
         if let Some(saved) = write(ui, page, &to).await {
             return saved;
