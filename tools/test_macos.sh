@@ -56,6 +56,21 @@ try_open() {
   cat "$logs/$name.log"
   if [ "$before" = "$after" ]; then echo "$name: typing and Command+S did not change the file"; sample stem 1 2>/dev/null | head -70; pkill -x stem; sleep 1; return 1; fi
   unzip -p "$book" xl/worksheets/sheet1.xml | grep -q '<f>6\*7</f>' || { echo "$name: the formula is not in the file"; unzip -p "$book" xl/worksheets/sheet1.xml | head -c 3000; return 1; }
+  # Con otro libro abierto, Comando y 1 abre el formato de número y Mayús, Comando y H reemplaza.
+  if [ "$name" = cairo ]; then
+    cp "$book" "$logs/otro.xlsx"
+    open -a "$app" "$logs/otro.xlsx"
+    sleep 4
+    osascript -e 'tell application "System Events" to keystroke "1" using command down'
+    sleep 2
+    screencapture -x "$logs/format.png" || true
+    osascript -e 'tell application "System Events" to key code 53'
+    sleep 1
+    osascript -e 'tell application "System Events" to keystroke "h" using {command down, shift down}'
+    sleep 2
+    screencapture -x "$logs/replace.png" || true
+    osascript -e 'tell application "System Events" to key code 53'
+  fi
   osascript -e 'tell application "Stem" to quit' || true
   sleep 3
   if pgrep -x stem; then echo "$name: Stem did not quit"; return 1; fi

@@ -16,7 +16,7 @@ any file. There are no automatic updates, and Mac versions don't come out with e
 ## Differences from Linux
 
 - **Print** opens a PDF of the sheet in your PDF app, and you print it from there.
-- Shortcuts use Command. They also work with Control.
+- Shortcuts use Command. They also work with Control. Replace is Shift+Command+H.
 - Settings are in `~/.config/stem` and recovery copies in `~/.local/state/stem/recovery`.
 - Without the font of a workbook, such as Calibri, Stem shows Helvetica Neue. The file keeps its font.
 - The language and the number format are those of macOS.

@@ -178,7 +178,11 @@ impl Ui {
         window.set_size_request(360, 294);
         let tabs = adw::TabView::new();
         tabs.remove_shortcuts(adw::TabViewShortcuts::ALL_SHORTCUTS);
-        tabs.add_shortcuts(adw::TabViewShortcuts::CONTROL_TAB | adw::TabViewShortcuts::CONTROL_SHIFT_TAB | adw::TabViewShortcuts::ALT_DIGITS);
+        tabs.add_shortcuts(adw::TabViewShortcuts::CONTROL_TAB | adw::TabViewShortcuts::CONTROL_SHIFT_TAB);
+        // En un Mac serían Comando y número, y Comando y 1 es el formato de número.
+        if !super::MAC {
+            tabs.add_shortcuts(adw::TabViewShortcuts::ALT_DIGITS);
+        }
         let title = adw::WindowTitle::new("Stem", "");
 
         let header = adw::HeaderBar::new();

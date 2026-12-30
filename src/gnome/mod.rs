@@ -19,8 +19,12 @@ pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 
 const MAC: bool = cfg!(target_os = "macos");
 
-/// El atajo que se enseña: en un Mac, con Comando en vez de Control.
+/// El atajo que se enseña: en un Mac, con Comando en vez de Control. Allí Comando y H oculta la
+/// aplicación, así que Reemplazar lleva también Mayúsculas.
 fn for_system(keys: &str) -> String {
+    if MAC && keys == "<Control>h" {
+        return "<Shift><Meta>h".into();
+    }
     if MAC { keys.replace("<Control>", "<Meta>") } else { keys.to_string() }
 }
 
