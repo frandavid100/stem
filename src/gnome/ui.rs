@@ -803,7 +803,7 @@ impl Ui {
                     gdk::Key::Page_Down | gdk::Key::KP_Page_Down => 1,
                     _ => return glib::Propagation::Proceed,
                 };
-                if !state.contains(gdk::ModifierType::CONTROL_MASK) {
+                if !super::control(state) {
                     return glib::Propagation::Proceed;
                 }
                 ui.turn(by);

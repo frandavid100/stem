@@ -5,7 +5,7 @@ on:
   # Only a build of main can be published: see publish-desktop.yml.
   push:
     branches: [main]
-    paths: ['.github/workflows/windows.yml', 'packaging/windows/**', 'tools/*windows*']
+    paths: ['.github/workflows/windows.yml', 'Cargo.toml', 'packaging/windows/**', 'tools/*windows*']
   pull_request:
     paths:
       - '.github/workflows/windows.yml'
