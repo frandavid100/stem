@@ -1,22 +1,23 @@
-name: Publish Stem 0.1.0-alpha.6
-# Publishes the package that was tested by hand, without building it again.
+name: Publish Stem 0.1.0-alpha.7
+# Publishes the package that was tested by hand, without building it again, and the archive that
+# FlatPark installs, taken out of that same package.
 # It only runs when a maintainer pushes the branch that carries that package.
 on:
   push:
-    branches: [publish/v0.1.0-alpha.6]
+    branches: [publish/v0.1.0-alpha.7]
 permissions:
   contents: read
 jobs:
   publish:
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 15
     permissions:
       contents: write
     env:
       GH_TOKEN: ${{ github.token }}
-      VERSION: 0.1.0-alpha.6
-      TESTED_SOURCE: 23726549eae5650a2af43e2d83d4e76e8477688e
-      TESTED_SHA256: e9db99ca4113709c59765fbffd07280b76964b42f9af827bd81ec13d58770bb6
+      VERSION: 0.1.0-alpha.7
+      TESTED_SOURCE: 0fc75d9f166fa2751a68450ef90a25e87e394949
+      TESTED_SHA256: 508d31ff7c873f1892bc62be445269202413cecac60d9b1242b94c3d0070c077
     steps:
       - uses: actions/checkout@v4
         with:
@@ -26,14 +27,19 @@ jobs:
         run: |
           source=$(git rev-parse HEAD~1)
           git merge-base --is-ancestor "$source" origin/main
-          # Only documents and this workflow may differ from the code that was packaged.
-          git diff --quiet "$TESTED_SOURCE" "$source" -- . ':!docs' ':!packaging/INSTALL.md' ':!.github'
+          # Only documents and workflows may differ from the code that was packaged.
+          git diff --quiet "$TESTED_SOURCE" "$source" -- . ':!docs' ':!packaging/INSTALL.md' ':!.github' ':!packaging/desktop-release.json'
           grep -q "^version = \"$VERSION\"" Cargo.toml
           echo "$TESTED_SHA256  Stem-$VERSION-x86_64.flatpak" | sha256sum --check
           mkdir assets
           cp "Stem-$VERSION-x86_64.flatpak" packaging/INSTALL.md assets/
-          (cd assets && sha256sum Stem-* INSTALL.md > SHA256SUMS && cat SHA256SUMS)
           echo "SOURCE=$source" >> "$GITHUB_ENV"
+      - name: Take out the archive for FlatPark
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ostree
+          bash packaging/flatpark-tree.sh "assets/Stem-$VERSION-x86_64.flatpak" assets
+          test -s "assets/Stem-$VERSION-flatpark-x86_64.tar.xz"
+          (cd assets && sha256sum Stem-* INSTALL.md > SHA256SUMS && cat SHA256SUMS)
       - name: Publish the tested package
         run: |
           gh release create "v$VERSION" assets/* --repo "$GITHUB_REPOSITORY" --target "$SOURCE" \
