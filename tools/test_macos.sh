@@ -33,9 +33,16 @@ if grep -h '/opt/homebrew' "$logs"/*.log; then echo 'It looks for Homebrew files
 # Como al hacer doble clic en un libro: el sistema se lo pasa a la aplicación.
 book="$logs/libro ñ.xlsx"
 cp "$logs/es ñ/"*.xlsx "$book"
-open -a "$app" "$book"
+open --stdout "$logs/open.log" --stderr "$logs/open.log" -a "$app" "$book"
 sleep 8
-pgrep -f "$app/Contents/MacOS/stem" >/dev/null || { echo 'Stem closed by itself'; exit 1; }
+cat "$logs/open.log" || true
+if ! pgrep -x stem; then
+  echo 'Stem closed by itself'
+  screencapture -x "$logs/opened.png" && sips -Z 1400 "$logs/opened.png" >/dev/null || true
+  ps ax | grep -i '[s]tem.app' || true
+  for report in ~/Library/Logs/DiagnosticReports/stem*; do echo "$report"; head -c 12000 "$report"; done
+  exit 1
+fi
 screencapture -x "$logs/opened.png" || true
 before=$(shasum "$book")
 osascript -e 'tell application "System Events"' -e 'keystroke "=6*7"' -e 'key code 36' -e 'delay 1' -e 'keystroke "s" using command down' -e 'end tell' && typed=yes || typed=no
@@ -45,4 +52,6 @@ sips -Z 1400 "$logs/opened.png" "$logs/typed.png" >/dev/null || true
 echo "typed=$typed"
 if [ $typed = yes ] && [ "$(shasum "$book")" = "$before" ]; then echo 'Typing and Command+S did not change the file'; exit 1; fi
 osascript -e 'tell application "Stem" to quit' || true
+sleep 3
+if pgrep -x stem; then echo 'Stem did not quit'; screencapture -x "$logs/not-closed.png" || true; exit 1; fi
 echo MACOS_OK
