@@ -67,6 +67,6 @@ https://github.com/msys2/MINGW-packages
 $package = Join-Path $Output "Stem-$stem-x86_64.msix"
 Invoke-Kit makeappx.exe @('pack', '/o', '/h', 'SHA256', '/d', $stage, '/p', $package)
 Set-Content "$Output/package.json" (@{ stem = $stem; version = $version; source = $revision
-    identityName = $id.identityName; publisher = $id.publisher; file = (Split-Path $package -Stem) } | ConvertTo-Json)
+    identityName = $id.identityName; publisher = $id.publisher; file = (Split-Path $package -Leaf) } | ConvertTo-Json)
 Remove-Item $work -Recurse -Force
 Write-Output "MSIX_PACKAGE_OK $package version=$version bytes=$((Get-Item $package).Length)"
