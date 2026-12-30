@@ -16,10 +16,10 @@ pub(super) struct ChartKey {
     dark: bool,
 }
 
-struct PangoMeasure<'a>(&'a Grid);
+struct PangoMeasure<'a>(&'a Grid, &'a str);
 impl Measure for PangoMeasure<'_> {
     fn text_width(&self, text: &str, size: f32, bold: bool) -> f32 {
-        let (_, r) = self.0.chart_layout(text, size, bold).pixel_extents();
+        let (_, r) = self.0.text_in(self.1, text, size, bold).pixel_extents();
         r.width() as f32
     }
 }
@@ -56,6 +56,13 @@ fn shaded(color: [u8; 3], shade: f32) -> [u8; 3] {
 impl Grid {
     fn chart_layout(&self, text: &str, size: f32, bold: bool) -> pango::Layout {
         self.layout(TextKey::plain(text.to_string(), (size * pango::SCALE as f32) as i32, bold))
+    }
+
+    /// Como `chart_layout`, con la letra que pide el archivo.
+    fn text_in(&self, font: &str, text: &str, size: f32, bold: bool) -> pango::Layout {
+        let mut key = TextKey::plain(text.to_string(), (size * pango::SCALE as f32) as i32, bold);
+        key.family(font, false);
+        self.layout(key)
     }
 
     /// El objeto que hay en un punto, el de más arriba primero.
@@ -182,11 +189,28 @@ impl Grid {
         };
         let cached = self.imp().charts.borrow().get(&key).cloned();
         let node = cached.or_else(|| {
-            let data = gridcraft_chart::resolve(wb, si, chart);
-            let mut prims = gridcraft_chart::render(chart, &data, chart.anchor.width, chart.anchor.height, &PangoMeasure(self));
-            localize(&mut prims, &data, wb.region);
+            let font = stem::engine::chart_font(wb, si, chart);
+            let size = (chart.anchor.width, chart.anchor.height);
+            // Con el aspecto que trae el archivo, mientras no se edite.
+            let mut prims = stem::engine::chart_prims(wb, si, chart, size, &PangoMeasure(self, &font));
+            if wb.region.decimal != '.' {
+                localize(&mut prims, &gridcraft_chart::resolve(wb, si, chart), wb.region);
+            }
             let inner = gtk::Snapshot::new();
-            self.paint_prims(&inner, p, &prims, g.z as f32);
+            self.paint_prims(&inner, p, &prims, g.z as f32, Some(&font));
+            let over = gridcraft_xlsx::chart_shapes(sh, chart);
+            if !over.is_empty() {
+                // Los textos, flechas e imágenes que lleva encima, desde su esquina.
+                inner.translate(&Point::new(-g.x(0) as f32, -g.y(0) as f32));
+                let all = Rect::new(-1e6, -1e6, 2e6, 2e6);
+                for part in over.iter() {
+                    match part {
+                        GroupPart::Image(o) => self.paint_image(&inner, g, p, o, &all),
+                        GroupPart::Shape(o) => self.paint_shape(&inner, g, p, wb, o, PAD, &all),
+                        GroupPart::Chart(_) => {}
+                    }
+                }
+            }
             let node = inner.to_node()?;
             self.imp().charts.borrow_mut().insert(key, node.clone());
             Some(node)
@@ -556,7 +580,7 @@ impl Grid {
     }
 
     /// Pinta lo que devuelve el motor de gráficos, multiplicado por `z`.
-    pub(super) fn paint_prims(&self, s: &gtk::Snapshot, p: &Palette, prims: &[Prim], z: f32) {
+    pub(super) fn paint_prims(&self, s: &gtk::Snapshot, p: &Palette, prims: &[Prim], z: f32, font: Option<&str>) {
         let color = |c: &[u8; 4]| {
             let base = if p.dark { stem::look::darken([c[0], c[1], c[2]]) } else { [c[0], c[1], c[2]] };
             rgba(base, c[3] as f32 / 255.0)
@@ -627,7 +651,7 @@ impl Grid {
                     draw(&path.to_path(), fill.as_ref(), stroke);
                 }
                 Prim::Text { x, y, text, size, color: c, bold, align, valign, rotation } => {
-                    let layout = self.chart_layout(text, size * z, *bold);
+                    let layout = font.map_or_else(|| self.chart_layout(text, size * z, *bold), |font| self.text_in(font, text, size * z, *bold));
                     let (w, h) = layout.pixel_size();
                     let dx = match align {
                         HAlign::Left => 0.0,

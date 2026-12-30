@@ -312,6 +312,9 @@ msgstr "Mostrar #### si un número no cabe"
 msgid "Header Row"
 msgstr "Fila de encabezado"
 
+msgid "This sheet is only a chart"
+msgstr "Esta hoja es solo un gráfico"
+
 msgid "Hidden sheet"
 msgstr "Hoja oculta"
 

@@ -42,6 +42,16 @@ pub fn run(ui: &Rc<Ui>, list: &str) {
                 println!("  LENTA la hoja {index}: {} ms", start.elapsed().as_millis());
             }
         }
+        let charts = page.grid.chart_sheets(&page.doc.borrow()).list.len();
+        for index in 0..charts {
+            ui.show_chart(index);
+            settle();
+            assert!(ui.try_run("edit.clearAll", json!({})).is_err(), "se cambian celdas que no se ven");
+        }
+        if charts > 0 {
+            println!("  GRÁFICOS EN SU HOJA {charts}");
+            ui.run("sheet.activate", json!({"sheet": 0}));
+        }
         if std::env::var_os("STEM_CHECK_SHEETS").is_some() {
             super::sidebar::check(ui, settle);
         }
