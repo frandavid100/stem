@@ -24,7 +24,7 @@ any file. There are no automatic updates, and Mac versions don't come out with e
 ## If the window is black
 
 The Macs that check Stem have no graphics card, so drawing with a real one is not checked. Start
-Stem from Terminal without it, and please tell us:
+Stem from Terminal without it, and please tell us. Some letters lose a pixel at the top that way:
 
 ```sh
 GSK_RENDERER=cairo /Applications/Stem.app/Contents/MacOS/stem
