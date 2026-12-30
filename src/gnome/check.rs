@@ -116,14 +116,20 @@ pub fn package(ui: &Rc<Ui>, folder: &Path) {
     ui.window.present();
     settle();
     settle();
-    let shot = || {
+    let shot = |name: &str| {
         let (w, h) = (ui.window.width(), ui.window.height());
         let snapshot = gtk::Snapshot::new();
         gtk::WidgetPaintable::new(Some(&ui.window)).snapshot(&snapshot, w.into(), h.into());
         let texture = ui.window.renderer()?.render_texture(snapshot.to_node()?, None);
-        texture.save_to_png(folder.join("ventana.png")).ok()
+        texture.save_to_png(folder.join(name)).ok()
     };
-    shot().expect("la ventana se pinta");
+    shot("ventana.png").expect("la ventana se pinta");
+    if let Some(page) = ui.page() {
+        page.grid.select_cell(CellRef::parse("A2").unwrap());
+        settle();
+        settle();
+        shot("ventana-A2.png");
+    }
     // Para saber qué ha llegado de cada tecla que se prueba.
     let keys = gtk::EventControllerKey::builder().propagation_phase(gtk::PropagationPhase::Capture).build();
     keys.connect_key_pressed(|_, key, code, state| {

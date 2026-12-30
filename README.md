@@ -14,6 +14,9 @@ fidelity to your files behind a simple interface, in English and Spanish.
 open it with GNOME Software. [Installation](packaging/INSTALL.md) ·
 [What is new and what is missing](docs/releases/v0.1.0-alpha.6.md)
 
+There are also experimental builds [for Windows](docs/WINDOWS.md) and [for Mac](docs/MACOS.md), which
+nobody has tried by hand.
+
 ## Files
 
 | Format | Open | Save |

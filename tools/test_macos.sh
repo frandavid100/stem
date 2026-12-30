@@ -47,14 +47,15 @@ try_open() {
   fi
   local before after
   before=$(shasum "$book")
-  osascript -e 'tell application "System Events"' -e 'keystroke "=6*7"' -e 'key code 36' -e 'delay 1' -e 'keystroke "s" using command down' -e 'end tell'
+  # Una a una: GTK reconoce cada tecla por su milisegundo, y de golpe `=6*7` se queda en `=666`.
+  osascript -e 'tell application "System Events"' -e 'repeat with letter in characters of "=6*7"' -e 'keystroke letter' -e 'delay 0.2' -e 'end repeat' \
+    -e 'key code 36' -e 'delay 1' -e 'keystroke "s" using command down' -e 'end tell'
   sleep 3
   screencapture -x "$logs/$name-typed.png" || true
   after=$(shasum "$book")
-  sips -Z 1400 "$logs/$name"-*.png >/dev/null || true
   cat "$logs/$name.log"
   if [ "$before" = "$after" ]; then echo "$name: typing and Command+S did not change the file"; sample stem 1 2>/dev/null | head -70; pkill -x stem; sleep 1; return 1; fi
-  unzip -p "$book" xl/worksheets/sheet1.xml | grep -q '<f>6\*7</f>' || { echo "$name: the formula is not in the file"; return 1; }
+  unzip -p "$book" xl/worksheets/sheet1.xml | grep -q '<f>6\*7</f>' || { echo "$name: the formula is not in the file"; unzip -p "$book" xl/worksheets/sheet1.xml | head -c 3000; return 1; }
   osascript -e 'tell application "Stem" to quit' || true
   sleep 3
   if pgrep -x stem; then echo "$name: Stem did not quit"; return 1; fi
