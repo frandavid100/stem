@@ -2,27 +2,33 @@
 use super::paint::{Palette, Para, Span, TextKey, in_font, rgba};
 use super::*;
 use gridcraft_chart::{HAlign, Measure, Prim, VAlign};
-use gridcraft_xlsx::{Figure, FigureGradientShape, FigurePaint, LineSpacing, MetafileDrawing, MetafileShape, MetafileText, PictureFrame, Segment, ShapeFont, ShapeRun, ShapeText};
+use gridcraft_xlsx::{Figure, FigureGradientShape, FigurePaint, LineSpacing, MetafileDrawing, MetafileShape, MetafileText, PictureFrame, Segment, ShadowImage, ShapeFont, ShapeRun, ShapeText};
 use gtk::graphene::Point;
-use stem::model::{Anchor, Chart, Color, GroupPart, Image, ObjKind, Shape, ShapeKind, ShapeTextAlign, ShapeTextAnchor, VertAlign};
+use stem::model::{Anchor, Chart, Color, GroupPart, Image, KeptObject, ObjKind, Shape, ShapeKind, ShapeTextAlign, ShapeTextAnchor, VertAlign, sheet::StackedAt};
 
 #[derive(Clone, PartialEq, Eq, Hash)]
 pub(super) struct ChartKey {
     sheet: u64,
     id: u32,
-    part: Option<usize>,
+    part: Option<(usize, usize)>,
     size: (u32, u32),
     zoom: u32,
     dark: bool,
 }
 
-struct PangoMeasure<'a>(&'a Grid);
+struct PangoMeasure<'a>(&'a Grid, &'a str);
 impl Measure for PangoMeasure<'_> {
     fn text_width(&self, text: &str, size: f32, bold: bool) -> f32 {
-        let (_, r) = self.0.chart_layout(text, size, bold).pixel_extents();
+        let (_, r) = self.0.text_in(self.1, text, size, bold).pixel_extents();
         r.width() as f32
     }
 }
+
+/// Los puntos RGBA de una imagen, con su ancho y su alto.
+pub type Pixels = (Vec<u8>, [u32; 2]);
+
+/// Hasta dónde se busca la sombra de un objeto que no se ve, en píxeles.
+const SHADOW_REACH: f32 = 60.0;
 
 pub(super) const HANDLE: f64 = 9.0;
 /// Lo que deja libre a los lados el texto de una forma, y el de un control.
@@ -58,6 +64,13 @@ impl Grid {
         self.layout(TextKey::plain(text.to_string(), (size * pango::SCALE as f32) as i32, bold))
     }
 
+    /// Como `chart_layout`, con la letra que pide el archivo.
+    fn text_in(&self, font: &str, text: &str, size: f32, bold: bool) -> pango::Layout {
+        let mut key = TextKey::plain(text.to_string(), (size * pango::SCALE as f32) as i32, bold);
+        key.family(font, false);
+        self.layout(key)
+    }
+
     /// El objeto que hay en un punto, el de más arriba primero.
     pub(super) fn object_at(&self, x: f64, y: f64) -> Option<(ObjRef, Rect)> {
         let g = self.geometry()?;
@@ -67,9 +80,12 @@ impl Grid {
         self.read(|d| {
             let sh = d.sheet();
             let mut all: Vec<(ObjRef, Anchor)> = Vec::new();
-            all.extend(sh.images.iter().map(|o| (ObjRef::new(ObjKind::Image, o.id), o.anchor)));
-            all.extend(sh.shapes.iter().filter_map(|o| Some((sh.object_ref(o.id)?, o.anchor))));
-            all.extend(sh.charts.iter().map(|o| (ObjRef::new(ObjKind::Chart, o.id), o.anchor)));
+            all.extend(sh.stacked().into_iter().filter_map(|at| match at {
+                StackedAt::Image(i) => sh.images.get(i).map(|o| (ObjRef::new(ObjKind::Image, o.id), o.anchor)),
+                StackedAt::Shape(i) => sh.shapes.get(i).and_then(|o| Some((sh.object_ref(o.id)?, o.anchor))),
+                StackedAt::Chart(i) => sh.charts.get(i).map(|o| (ObjRef::new(ObjKind::Chart, o.id), o.anchor)),
+                StackedAt::Kept(_) => None,
+            }));
             all.extend(sh.slicers.iter().map(|o| (ObjRef::new(ObjKind::Slicer, o.id), o.anchor)));
             all.into_iter().rev().map(|(o, a)| (o, anchor_rect(&g, &a))).find(|(_, r)| r.expand_contains(x, y))
         })
@@ -85,26 +101,31 @@ impl Grid {
     pub(super) fn paint_objects(&self, s: &gtk::Snapshot, g: &Geometry, p: &Palette, wb: &Workbook, si: usize, sh: &Sheet, area: &Rect) {
         // Los grupos, los objetos incrustados y los controles del archivo se ven, pero no se pueden
         // seleccionar ni pulsar.
-        let kept = |over: bool| {
-            for (i, (part, _)) in sh.kept_objects.iter().flat_map(|o| o.placed().map(|part| (part, o.over))).enumerate().filter(|(_, (_, o))| *o == over) {
+        let kept = |index: usize, object: &KeptObject| {
+            for (i, part) in object.placed().enumerate() {
                 match part.as_ref() {
-                    GroupPart::Image(o) => self.paint_image(s, g, p, o, area),
-                    GroupPart::Shape(o) => self.paint_shape(s, g, p, wb, o, if over { CONTROL_PAD } else { PAD }, area),
-                    GroupPart::Chart(o) => self.paint_chart(s, g, p, wb, si, o, Some(i), area),
+                    GroupPart::Image(o) => self.paint_image(s, g, p, wb, o, area),
+                    GroupPart::Shape(o) => self.paint_shape(s, g, p, wb, o, if object.over { CONTROL_PAD } else { PAD }, area),
+                    GroupPart::Chart(o) => self.paint_chart(s, g, p, wb, si, o, Some((index, i)), area),
                 }
             }
         };
-        kept(false);
-        sh.images.iter().for_each(|o| self.paint_image(s, g, p, o, area));
-        sh.shapes.iter().for_each(|o| self.paint_shape(s, g, p, wb, o, PAD, area));
-        sh.charts.iter().for_each(|o| self.paint_chart(s, g, p, wb, si, o, None, area));
+        // De abajo arriba, como están puestos unos sobre otros.
+        for at in sh.stacked() {
+            match at {
+                StackedAt::Image(i) => self.paint_image(s, g, p, wb, &sh.images[i], area),
+                StackedAt::Shape(i) => self.paint_shape(s, g, p, wb, &sh.shapes[i], PAD, area),
+                StackedAt::Chart(i) => self.paint_chart(s, g, p, wb, si, &sh.charts[i], None, area),
+                StackedAt::Kept(i) => kept(i, &sh.kept_objects[i]),
+            }
+        }
         for slicer in &sh.slicers {
             self.placeholder(s, p, &anchor_rect(g, &slicer.anchor), &slicer.caption);
         }
         for control in &sh.controls {
             stem::engine::control_look::shapes(control).iter().for_each(|o| self.paint_shape(s, g, p, wb, o, CONTROL_PAD, area));
         }
-        kept(true);
+        sh.kept_objects.iter().enumerate().filter(|(_, o)| o.over).for_each(|(i, o)| kept(i, o));
         if let Some(object) = self.imp().object.get()
             && let Some(anchor) = sh.object_anchor(object)
         {
@@ -120,15 +141,30 @@ impl Grid {
         }
     }
 
-    fn paint_image(&self, s: &gtk::Snapshot, g: &Geometry, p: &Palette, image: &Image, area: &Rect) {
+    fn paint_image(&self, s: &gtk::Snapshot, g: &Geometry, p: &Palette, wb: &Workbook, image: &Image, area: &Rect) {
         let r = anchor_rect(g, &image.anchor);
         let frame = gridcraft_xlsx::picture_frame(image);
-        if !visible(&r, area) && frame.is_none_or(|f| f.rotation == 0.0) {
+        let reach = -SHADOW_REACH * g.z as f32;
+        if !visible(&r.inset_r(reach, reach), area) && frame.is_none_or(|f| f.rotation == 0.0) {
             return;
         }
         let key = Arc::as_ptr(&image.data) as usize;
         let read = || (Arc::downgrade(&image.data), gdk::Texture::from_bytes(&glib::Bytes::from(image.data.as_slice())).ok());
         let texture = self.imp().textures.borrow_mut().entry(key).or_insert_with(read).1.clone();
+        // Sin sombra, que es lo normal, no hace falta mirar si la imagen tiene partes transparentes.
+        if let Some(shadow) = gridcraft_xlsx::picture_shadow(&wb.theme, image, None) {
+            let mut pixels = self.imp().pixels.borrow_mut();
+            pixels.retain(|_, (data, _)| data.strong_count() > 0);
+            let made = || (Arc::downgrade(&image.data), texture.as_ref().and_then(transparent));
+            let clear = pixels.entry(key).or_insert_with(made).1.as_ref();
+            let shadow = clear.and_then(|(rgba, size)| gridcraft_xlsx::picture_shadow(&wb.theme, image, Some((rgba, *size)))).unwrap_or(shadow);
+            s.save();
+            s.translate(&Point::new(r.x() + r.width() / 2.0, r.y() + r.height() / 2.0));
+            s.rotate(frame.as_ref().map_or(0.0, |f| f.rotation));
+            s.translate(&Point::new(-r.width() / 2.0, -r.height() / 2.0));
+            self.paint_shadow(s, g.z as f32, wb, &shadow);
+            s.restore();
+        }
         let place = |draw: &dyn Fn(&Rect)| match &frame {
             Some(frame) => paint_framed(s, frame, &r, g.z as f32, draw),
             None => draw(&r),
@@ -159,9 +195,26 @@ impl Grid {
         }
     }
 
+    /// La sombra de un objeto cuya esquina ya es el origen, antes de pintarlo a él.
+    fn paint_shadow(&self, s: &gtk::Snapshot, z: f32, wb: &Workbook, shadow: &Rc<ShadowImage>) {
+        let Some([r, g, b]) = shadow.color.resolve(&wb.theme) else { return };
+        let mut shadows = self.imp().shadows.borrow_mut();
+        shadows.retain(|_, (shadow, _)| shadow.strong_count() > 0);
+        let texture = &shadows
+            .entry(Rc::as_ptr(shadow) as usize)
+            .or_insert_with(|| {
+                let points: Vec<u8> = shadow.alpha.iter().flat_map(|a| [r, g, b, *a]).collect();
+                let (w, h) = (shadow.width as i32, shadow.height as i32);
+                (Rc::downgrade(shadow), gdk::MemoryTexture::new(w, h, gdk::MemoryFormat::R8g8b8a8, &glib::Bytes::from_owned(points), shadow.width as usize * 4))
+            })
+            .1;
+        let [x, y, w, h] = shadow.place.map(|v| v * z);
+        s.append_scaled_texture(texture, gsk::ScalingFilter::Linear, &Rect::new(x, y, w, h));
+    }
+
     /// `part` es el lugar de un gráfico que está en un grupo: ahí los números se pueden repetir.
     #[allow(clippy::too_many_arguments)]
-    fn paint_chart(&self, s: &gtk::Snapshot, g: &Geometry, p: &Palette, wb: &Workbook, si: usize, chart: &Chart, part: Option<usize>, area: &Rect) {
+    fn paint_chart(&self, s: &gtk::Snapshot, g: &Geometry, p: &Palette, wb: &Workbook, si: usize, chart: &Chart, part: Option<(usize, usize)>, area: &Rect) {
         let r = anchor_rect(g, &chart.anchor);
         let Some(sh) = wb.sheet(si).filter(|_| visible(&r, area)) else { return };
         let key = ChartKey {
@@ -174,11 +227,28 @@ impl Grid {
         };
         let cached = self.imp().charts.borrow().get(&key).cloned();
         let node = cached.or_else(|| {
-            let data = gridcraft_chart::resolve(wb, si, chart);
-            let mut prims = gridcraft_chart::render(chart, &data, chart.anchor.width, chart.anchor.height, &PangoMeasure(self));
-            localize(&mut prims, &data, wb.region);
+            let font = stem::engine::chart_font(wb, si, chart);
+            let size = (chart.anchor.width, chart.anchor.height);
+            // Con el aspecto que trae el archivo, mientras no se edite.
+            let mut prims = stem::engine::chart_prims(wb, si, chart, size, &PangoMeasure(self, &font));
+            if wb.region.decimal != '.' {
+                localize(&mut prims, &gridcraft_chart::resolve(wb, si, chart), wb.region);
+            }
             let inner = gtk::Snapshot::new();
-            self.paint_prims(&inner, p, &prims, g.z as f32);
+            self.paint_prims(&inner, p, &prims, g.z as f32, Some(&font));
+            let over = gridcraft_xlsx::chart_shapes(sh, chart);
+            if !over.is_empty() {
+                // Los textos, flechas e imágenes que lleva encima, desde su esquina.
+                inner.translate(&Point::new(-g.x(0) as f32, -g.y(0) as f32));
+                let all = Rect::new(-1e6, -1e6, 2e6, 2e6);
+                for part in over.iter() {
+                    match part {
+                        GroupPart::Image(o) => self.paint_image(&inner, g, p, wb, o, &all),
+                        GroupPart::Shape(o) => self.paint_shape(&inner, g, p, wb, o, PAD, &all),
+                        GroupPart::Chart(_) => {}
+                    }
+                }
+            }
             let node = inner.to_node()?;
             self.imp().charts.borrow_mut().insert(key, node.clone());
             Some(node)
@@ -290,7 +360,8 @@ impl Grid {
     #[allow(clippy::too_many_arguments)]
     fn paint_shape(&self, s: &gtk::Snapshot, g: &Geometry, p: &Palette, wb: &Workbook, shape: &Shape, pad: f32, area: &Rect) {
         let r = anchor_rect(g, &shape.anchor);
-        if !visible(&r, area) && shape.rotation == 0.0 {
+        let reach = -SHADOW_REACH * g.z as f32;
+        if !visible(&r.inset_r(reach, reach), area) && shape.rotation == 0.0 {
             return;
         }
         let f = &shape.format;
@@ -300,6 +371,9 @@ impl Grid {
         s.translate(&gtk::graphene::Point::new(r.x() + w / 2.0, r.y() + h / 2.0));
         s.rotate(shape.rotation);
         s.translate(&gtk::graphene::Point::new(-w / 2.0, -h / 2.0));
+        if let Some(shadow) = gridcraft_xlsx::shape_shadow(&wb.theme, shape) {
+            self.paint_shadow(s, g.z as f32, wb, &shadow);
+        }
         let path = gsk::PathBuilder::new();
         let local = Rect::new(0.0, 0.0, w, h);
         let mut closed = true;
@@ -360,7 +434,14 @@ impl Grid {
         }
         if !matches!(shape.kind, ShapeKind::Ink | ShapeKind::Icon) && let Some(text) = gridcraft_xlsx::shape_text(shape) {
             let inside = figure.as_ref().map_or([0.0, 0.0, w, h], |f| f.text.map(|v| v * g.z as f32));
-            self.paint_shape_text(s, g.z as f32, p, wb, &text, inside);
+            // El texto puede ir de lado, o derecho en una figura girada.
+            let [x, y, w, h] = inside;
+            s.save();
+            s.translate(&Point::new(x + w / 2.0, y + h / 2.0));
+            s.rotate(text.turn);
+            let (w, h) = if text.sideways { (h, w) } else { (w, h) };
+            self.paint_shape_text(s, g.z as f32, p, wb, &text, [-w / 2.0, -h / 2.0, w, h]);
+            s.restore();
         } else if !matches!(shape.kind, ShapeKind::Ink | ShapeKind::Icon) && !shape.text.is_empty() {
             let boxed = shape.kind == ShapeKind::TextBox;
             let size = f.font_size.unwrap_or(if shape.kind == ShapeKind::WordArt { 36.0 } else { 11.0 }) * 4.0 / 3.0 * g.z as f32;
@@ -548,7 +629,7 @@ impl Grid {
     }
 
     /// Pinta lo que devuelve el motor de gráficos, multiplicado por `z`.
-    pub(super) fn paint_prims(&self, s: &gtk::Snapshot, p: &Palette, prims: &[Prim], z: f32) {
+    pub(super) fn paint_prims(&self, s: &gtk::Snapshot, p: &Palette, prims: &[Prim], z: f32, font: Option<&str>) {
         let color = |c: &[u8; 4]| {
             let base = if p.dark { stem::look::darken([c[0], c[1], c[2]]) } else { [c[0], c[1], c[2]] };
             rgba(base, c[3] as f32 / 255.0)
@@ -619,7 +700,7 @@ impl Grid {
                     draw(&path.to_path(), fill.as_ref(), stroke);
                 }
                 Prim::Text { x, y, text, size, color: c, bold, align, valign, rotation } => {
-                    let layout = self.chart_layout(text, size * z, *bold);
+                    let layout = font.map_or_else(|| self.chart_layout(text, size * z, *bold), |font| self.text_in(font, text, size * z, *bold));
                     let (w, h) = layout.pixel_size();
                     let dx = match align {
                         HAlign::Left => 0.0,
@@ -677,6 +758,17 @@ fn outline(steps: &[Segment], z: f32) -> gsk::Path {
         }
     }
     path.to_path()
+}
+
+/// Los puntos de una imagen, si deja ver algo de lo que tiene detrás.
+fn transparent(texture: &gdk::Texture) -> Option<Pixels> {
+    let size = [texture.width() as u32, texture.height() as u32];
+    let mut downloader = gdk::TextureDownloader::new(texture);
+    downloader.set_format(gdk::MemoryFormat::R8g8b8a8);
+    let (bytes, stride) = downloader.download_bytes();
+    let row = size[0] as usize * 4;
+    let points: Vec<u8> = bytes.chunks(stride).take(size[1] as usize).flat_map(|line| &line[..row]).copied().collect();
+    points.chunks_exact(4).any(|p| p[3] < 250).then_some((points, size))
 }
 
 /// Una imagen recortada, girada, volteada o transparente, en el sitio `r` de su ancla.

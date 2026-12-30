@@ -448,7 +448,7 @@ impl Grid {
             let prims = gridcraft_chart::render_sparkline(spark.kind, &values, [c[0], c[1], c[2], 255], spark.markers, w, h);
             s.save();
             s.translate(&gtk::graphene::Point::new(r.x() + 3.0, r.y() + 3.0));
-            self.paint_prims(s, pane.p, &prims, 1.0);
+            self.paint_prims(s, pane.p, &prims, 1.0, None);
             s.restore();
         }
         for (cell, active) in filter_buttons(sh) {

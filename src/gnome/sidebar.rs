@@ -1,7 +1,7 @@
 //! El panel lateral: la pieza común, con las hojas y la búsqueda de Stem.
 use super::{
     review, start,
-    ui::{Ui, item, main_menu, run_item},
+    ui::{Page, Place, Ui, item, main_menu, run_item},
 };
 use adw::prelude::*;
 use gtk::{gdk, gio, glib};
@@ -16,6 +16,7 @@ use stem::{model::sheet::Visibility, search::{self, Found}, t};
 /// Lo que se ve de una hoja en la lista.
 #[derive(PartialEq, Clone)]
 struct Entry {
+    place: Place,
     name: String,
     color: Option<[u8; 3]>,
     hidden: bool,
@@ -29,7 +30,7 @@ pub struct Sidebar {
     list: gtk::ListBox,
     search: Search,
     pub search_button: gtk::ToggleButton,
-    shown: RefCell<(Vec<Entry>, usize)>,
+    shown: RefCell<(Vec<Entry>, Option<Place>)>,
     /// La búsqueda que se ve, con lo encontrado.
     found: RefCell<(search::Query, Vec<Found>)>,
     /// Las búsquedas pedidas: solo vale la respuesta de la última.
@@ -132,8 +133,16 @@ impl Sidebar {
                 if this.updating.get() {
                     return;
                 }
-                let index = row.index() as usize;
-                if this.shown.borrow().0.get(index).is_some_and(|e| e.hidden) {
+                let Some((place, hidden)) = this.shown.borrow().0.get(row.index() as usize).map(|e| (e.place, e.hidden)) else { return };
+                let index = match place {
+                    Place::Sheet(index) => index,
+                    Place::Chart(index) => {
+                        ui.show_chart(index);
+                        // Con una celda a medias que no se puede dejar, sigue la hoja de antes.
+                        return this.select(ui.page().map(|p| p.place()));
+                    }
+                };
+                if hidden {
                     // Mostrarla rehace la lista, y esta fila todavía está atendiendo el clic.
                     glib::idle_add_local_once(move || {
                         ui.run("sheet.unhide", json!({"sheet": index}));
@@ -141,7 +150,7 @@ impl Sidebar {
                     });
                     return;
                 }
-                if let Some(page) = ui.page().filter(|p| p.doc.borrow().sheet_index() != index) {
+                if let Some(page) = ui.page().filter(|p| p.place() != place) {
                     // Al escribir una fórmula, cambiar de hoja sirve para señalar celdas de otra.
                     if page.grid.is_editing() && !page.grid.buffer_is_formula() && !page.grid.commit(false) {
                         return;
@@ -226,18 +235,39 @@ impl Sidebar {
         self.search.refresh();
     }
 
-    pub fn update(self: &Rc<Self>, doc: &stem::document::Document) {
-        let entries: Vec<Entry> = doc
-            .wb()
-            .sheets
-            .iter()
-            .map(|s| Entry {
-                name: s.name.clone(),
-                color: s.tab_color.as_ref().and_then(|c| c.resolve(&doc.wb().theme)),
-                hidden: s.visibility != Visibility::Visible,
-            })
-            .collect();
-        let active = doc.sheet_index();
+    fn select(&self, place: Option<Place>) {
+        let row = self.shown.borrow().0.iter().position(|e| Some(e.place) == place).and_then(|i| self.list.row_at_index(i as i32));
+        let updating = self.updating.replace(true);
+        self.list.select_row(row.as_ref());
+        self.updating.set(updating);
+    }
+
+    /// La hoja en la lista, que puede tener por medio las que son solo un gráfico.
+    fn sheet(&self, index: usize) -> Option<(gtk::ListBoxRow, Entry)> {
+        let shown = self.shown.borrow();
+        let at = shown.0.iter().position(|e| e.place == Place::Sheet(index))?;
+        Some((self.list.row_at_index(at as i32)?, shown.0[at].clone()))
+    }
+
+    pub fn update(self: &Rc<Self>, doc: &stem::document::Document, page: &Page) {
+        let charts = page.grid.chart_sheets(doc);
+        let entry = |place| match place {
+            Place::Sheet(i) => {
+                let s = &doc.wb().sheets[i];
+                Entry {
+                    place,
+                    name: s.name.clone(),
+                    color: s.tab_color.as_ref().and_then(|c| c.resolve(&doc.wb().theme)),
+                    hidden: s.visibility != Visibility::Visible,
+                }
+            }
+            Place::Chart(i) => {
+                let c = &charts.list[i];
+                Entry { place, name: c.name.clone(), color: c.color, hidden: c.hidden }
+            }
+        };
+        let entries: Vec<Entry> = page.places(doc).into_iter().map(entry).collect();
+        let active = Some(page.place());
         let state = doc.state();
         let drawn = (std::sync::Arc::as_ptr(doc.wb()) as usize, state.undo.len() + state.redo.len(), adw::StyleManager::default().is_dark());
         if self.drawn.replace(drawn) != drawn || self.shown.borrow().0 != entries {
@@ -254,14 +284,14 @@ impl Sidebar {
         if before.0 != entries || self.list.first_child().is_none() {
             self.list.remove_all();
             self.pictures.borrow_mut().clear();
-            for (i, entry) in entries.iter().enumerate() {
-                self.list.append(&self.row(i, entry));
+            for entry in &entries {
+                self.list.append(&self.row(entry));
             }
         }
-        self.list.select_row(self.list.row_at_index(active as i32).as_ref());
+        self.select(active);
         self.updating.set(false);
         // Al rehacer la lista se pierde el sitio en el que estaba.
-        self.reveal((before.1 != active || before.0.len() != entries.len()).then_some(active), place);
+        self.reveal((before.1 != active || before.0.len() != entries.len()).then(|| entries.iter().position(|e| Some(e.place) == active)).flatten(), place);
     }
 
     /// Deja la lista donde estaba y trae a la vista la miniatura de la hoja activa, si ha cambiado.
@@ -346,14 +376,19 @@ impl Sidebar {
             this.waiting.take();
             let Some(page) = this.ui.upgrade().and_then(|ui| ui.page()) else { return };
             this.fill();
-            for (index, picture) in this.pictures.borrow().iter().enumerate() {
-                picture.set_paintable(page.grid.thumbnail(index, THUMBNAIL.0 as f64, THUMBNAIL.1 as f64).as_ref());
+            let (w, h) = (THUMBNAIL.0 as f64, THUMBNAIL.1 as f64);
+            for (entry, picture) in this.shown.borrow().0.iter().zip(this.pictures.borrow().iter()) {
+                let paintable = match entry.place {
+                    Place::Sheet(index) => page.grid.thumbnail(index, w, h),
+                    Place::Chart(index) => page.doc.try_borrow().ok().and_then(|doc| page.grid.chart_sheet_picture(&doc, index, Some((w, h)))),
+                };
+                picture.set_paintable(paintable.as_ref());
             }
         });
         self.waiting.replace(Some(source));
     }
 
-    fn row(self: &Rc<Self>, index: usize, entry: &Entry) -> gtk::ListBoxRow {
+    fn row(self: &Rc<Self>, entry: &Entry) -> gtk::ListBoxRow {
         let content = gtk::Box::new(gtk::Orientation::Vertical, 6);
         let picture = gtk::Picture::builder().can_shrink(false).halign(gtk::Align::Center).overflow(gtk::Overflow::Hidden).css_classes(["posy-thumbnail"]).build();
         picture.set_size_request(THUMBNAIL.0, THUMBNAIL.1);
@@ -379,6 +414,11 @@ impl Sidebar {
             line.append(&gtk::Image::builder().icon_name("view-conceal-symbolic").tooltip_text(t!("Hidden sheet")).css_classes(["dim-label"]).build());
         }
         let row = gtk::ListBoxRow::builder().child(&content).build();
+        // Una hoja que es solo un gráfico se ve, pero no se mueve ni cambia de nombre.
+        let Place::Sheet(index) = entry.place else {
+            row.add_controller(self.after_click());
+            return row;
+        };
 
         let open = glib::clone!(
             #[weak(rename_to = this)]
@@ -409,18 +449,8 @@ impl Sidebar {
                 }
             }
         ));
-        double.connect_released(glib::clone!(
-            #[weak(rename_to = this)]
-            self,
-            move |_, n, _, _| {
-                // Elegida una hoja, lo que se teclea va a ella.
-                if let Some(ui) = this.ui.upgrade().filter(|_| n == 1) {
-                    // La lista se queda con el teclado después de esto.
-                    glib::idle_add_local_once(move || ui.take_keyboard());
-                }
-            }
-        ));
         row.add_controller(double);
+        row.add_controller(self.after_click());
 
         let drag = gtk::DragSource::builder().actions(gdk::DragAction::MOVE).build();
         drag.connect_prepare(move |_, _, _| Some(gdk::ContentProvider::for_value(&(index as u32).to_value())));
@@ -470,9 +500,25 @@ impl Sidebar {
         row
     }
 
+    /// Elegida una hoja, lo que se teclea va a ella.
+    fn after_click(self: &Rc<Self>) -> gtk::GestureClick {
+        let click = gtk::GestureClick::new();
+        click.connect_released(glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            move |_, n, _, _| {
+                if let Some(ui) = this.ui.upgrade().filter(|_| n == 1) {
+                    // La lista se queda con el teclado después de esto.
+                    glib::idle_add_local_once(move || ui.take_keyboard());
+                }
+            }
+        ));
+        click
+    }
+
     fn menu(self: &Rc<Self>, row: &gtk::ListBoxRow, index: usize, x: f64, y: f64) {
-        let entries = self.shown.borrow().0.clone();
-        let visible = entries.iter().filter(|e| !e.hidden).count();
+        let Some((_, entry)) = self.sheet(index) else { return };
+        let visible = self.shown.borrow().0.iter().filter(|e| !e.hidden && matches!(e.place, Place::Sheet(_))).count();
         let menu = gio::Menu::new();
         let first = gio::Menu::new();
         first.append_item(&item(t!("Rename…"), "sheet.rename"));
@@ -492,12 +538,12 @@ impl Sidebar {
         first.append_submenu(Some(&t!("Color")), &colors);
         menu.append_section(None, &first);
         let last = gio::Menu::new();
-        if entries[index].hidden {
+        if entry.hidden {
             last.append_item(&run_item(t!("Show"), "run", "sheet.unhide", json!({"sheet": index})));
         } else {
             last.append_item(&run_item(t!("Hide"), if visible > 1 { "run" } else { "run-never" }, "sheet.hide", json!({"sheet": index})));
         }
-        last.append_item(&run_item(t!("Delete"), if visible > 1 || entries[index].hidden { "run" } else { "run-never" }, "home.deleteSheet", json!({"sheet": index})));
+        last.append_item(&run_item(t!("Delete"), if visible > 1 || entry.hidden { "run" } else { "run-never" }, "home.deleteSheet", json!({"sheet": index})));
         menu.append_section(None, &last);
 
         let popover = gtk::PopoverMenu::from_model(Some(&menu));
@@ -537,7 +583,8 @@ impl Sidebar {
     }
 
     fn rename(self: &Rc<Self>, row: &gtk::ListBoxRow, index: usize) {
-        let entry = gtk::Entry::builder().text(&self.shown.borrow().0[index].name).max_length(31).activates_default(false).build();
+        let Some((_, Entry { name, .. })) = self.sheet(index) else { return };
+        let entry = gtk::Entry::builder().text(&name).max_length(31).activates_default(false).build();
         let popover = gtk::Popover::builder().child(&entry).build();
         entry.connect_activate(glib::clone!(
             #[weak(rename_to = this)]
@@ -561,8 +608,9 @@ impl Sidebar {
 /// cuando rehacer la lista podía cerrar Stem.
 pub fn check(ui: &Rc<Ui>, settle: impl Fn()) {
     let Some(this) = ui.sidebar.get() else { return };
-    let count = || this.shown.borrow().0.len();
-    let row = |i: usize| this.list.row_at_index(i as i32).expect("fila");
+    let count = || this.shown.borrow().0.iter().filter(|e| matches!(e.place, Place::Sheet(_))).count();
+    let row = |i: usize| this.sheet(i).expect("fila").0;
+    let shown = |i: usize| this.sheet(i).expect("fila").1;
     ui.run("home.insertSheet", json!({"before": count(), "name": "Check"}));
     settle();
     let at = count() - 1;
@@ -582,14 +630,14 @@ pub fn check(ui: &Rc<Ui>, settle: impl Fn()) {
     }
     this.list.select_row(Some(&row(at)));
     settle();
-    assert!(!this.shown.borrow().0[at].hidden, "la hoja oculta no se ha mostrado");
+    assert!(!shown(at).hidden, "la hoja oculta no se ha mostrado");
     this.rename(&row(at), at);
     settle();
     let entry = gtk::prelude::GtkWindowExt::focus(&ui.window).and_then(|f| f.ancestor(gtk::Entry::static_type())).and_downcast::<gtk::Entry>().expect("el nombre");
     entry.set_text("Otra");
     entry.emit_activate();
     settle();
-    assert_eq!(this.shown.borrow().0[at].name, "Otra");
+    assert_eq!(shown(at).name, "Otra");
     for _ in 0..8 {
         ui.run("edit.undo", json!({}));
         settle();

@@ -24,6 +24,10 @@ pub struct Page {
     touched: Cell<bool>,
     /// Por qué no se han podido recuperar algunas diferencias con otra versión.
     pub problems: RefCell<HashMap<String, String>>,
+    /// La hoja que es solo un gráfico que se está viendo en lugar de la activa.
+    chart: Cell<Option<usize>>,
+    stack: gtk::Stack,
+    picture: gtk::Picture,
 }
 
 impl Page {
@@ -34,6 +38,33 @@ impl Page {
         }
         !self.touched.get()
     }
+
+    /// Lo que se está viendo.
+    pub fn place(&self) -> Place {
+        self.chart.get().map_or_else(|| Place::Sheet(self.doc.borrow().sheet_index()), Place::Chart)
+    }
+
+    /// Las hojas y los gráficos que ocupan una hoja, en su orden.
+    pub fn places(&self, doc: &Document) -> Vec<Place> {
+        let charts = self.grid.chart_sheets(doc);
+        let at = |before: usize| charts.list.iter().enumerate().filter(move |(_, c)| c.before == before).map(|(i, _)| Place::Chart(i));
+        let n = doc.wb().sheets.len();
+        let mut all: Vec<Place> = (0..n).flat_map(|i| at(i).chain([Place::Sheet(i)])).collect();
+        all.extend(charts.list.iter().enumerate().filter(|(_, c)| c.before >= n).map(|(i, _)| Place::Chart(i)));
+        all
+    }
+
+    /// El teclado, para lo que se está viendo.
+    pub fn focus(&self) -> bool {
+        if self.chart.get().is_some() { self.picture.grab_focus() } else { self.grid.grab_focus() }
+    }
+}
+
+/// Una hoja del libro, o una de las que son solo un gráfico, que van aparte.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Place {
+    Sheet(usize),
+    Chart(usize),
 }
 
 pub struct Ui {
@@ -292,9 +323,8 @@ impl Ui {
             self,
             move |_| {
                 if let Some(page) = ui.page() {
-                    ui.formula.set_buffer(Some(&page.grid.buffer()));
-                    page.grid.grab_focus();
                     ui.update();
+                    page.focus();
                 }
             }
         ));
@@ -607,6 +637,15 @@ impl Ui {
     /// Lo mismo, para quien enseña el error en otro sitio.
     pub fn try_run(&self, id: &str, params: Json) -> Result<Json, String> {
         let Some(page) = self.page() else { return Err(String::new()) };
+        if page.chart.get().is_some() {
+            match id {
+                "sheet.activate" | "sheet.next" | "sheet.previous" | "home.insertSheet" | "edit.goTo" | "edit.undo" | "edit.redo" => page.chart.set(None),
+                "home.deleteSheet" => {}
+                _ if id.starts_with("sheet.") => {}
+                // Lo demás cambiaría celdas que no se ven.
+                _ => return Err(t!("This sheet is only a chart")),
+            }
+        }
         if page.grid.is_editing() && id != "sheet.activate" && !page.grid.commit(false) {
             return Err(t!("Finish editing the cell first"));
         }
@@ -687,7 +726,7 @@ impl Ui {
     /// La siguiente tecla es para la hoja, o para la fórmula que se está escribiendo.
     pub fn take_keyboard(&self) {
         if let Some(page) = self.page()
-            && !page.grid.take_keyboard()
+            && !(if page.chart.get().is_some() { page.focus() } else { page.grid.take_keyboard() })
         {
             self.formula.grab_focus();
         }
@@ -696,14 +735,14 @@ impl Ui {
     /// Después de usar la barra o el menú del libro se sigue en la hoja: lo siguiente que se teclee es para ella.
     pub fn back_to_sheet(&self) {
         let (window, bar) = (self.window.clone(), self.bar.get().map(|b| b.toolbar.root.clone()));
-        let (Some(bar), Some(grid)) = (bar, self.page().map(|p| p.grid.clone())) else { return };
+        let (Some(bar), Some(page)) = (bar, self.page()) else { return };
         // Los menús terminan de cerrarse antes.
         glib::idle_add_local_once(move || {
             let Some(focus) = gtk::prelude::GtkWindowExt::focus(&window) else { return };
             let button = focus.ancestor(gtk::MenuButton::static_type()).and_downcast::<gtk::MenuButton>();
             let open = button.as_ref().is_some_and(|b| b.is_active());
             if (focus.is_ancestor(&bar) || button.is_some()) && !open && !focus.is::<gtk::Text>() && focus.ancestor(gtk::Popover::static_type()).is_none_or(|p| !p.is_visible()) {
-                grid.grab_focus();
+                page.focus();
             }
         });
     }
@@ -751,13 +790,37 @@ impl Ui {
         let grid = Grid::default();
         let doc = Rc::new(RefCell::new(doc));
         let scrolled = gtk::ScrolledWindow::builder().child(&grid).build();
-        let tab = self.tabs.append(&scrolled);
+        let picture = gtk::Picture::builder().focusable(true).margin_top(12).margin_bottom(12).margin_start(12).margin_end(12).build();
+        let keys = gtk::EventControllerKey::new();
+        keys.connect_key_pressed(glib::clone!(
+            #[weak(rename_to = ui)]
+            self,
+            #[upgrade_or]
+            glib::Propagation::Proceed,
+            move |_, key, _, state| {
+                let by = match key {
+                    gdk::Key::Page_Up | gdk::Key::KP_Page_Up => -1,
+                    gdk::Key::Page_Down | gdk::Key::KP_Page_Down => 1,
+                    _ => return glib::Propagation::Proceed,
+                };
+                if !state.contains(gdk::ModifierType::CONTROL_MASK) {
+                    return glib::Propagation::Proceed;
+                }
+                ui.turn(by);
+                glib::Propagation::Stop
+            }
+        ));
+        picture.add_controller(keys);
+        let stack = gtk::Stack::new();
+        stack.add_child(&scrolled);
+        stack.add_child(&picture);
+        let tab = self.tabs.append(&stack);
         grid.connect(glib::clone!(
             #[weak(rename_to = ui)]
             self,
             move |event| ui.event(event)
         ));
-        let page = Rc::new(Page { grid: grid.clone(), doc: doc.clone(), tab: tab.clone(), backup: Backup::new(copy), touched: Cell::new(touched), problems: RefCell::default() });
+        let page = Rc::new(Page { grid: grid.clone(), doc: doc.clone(), tab: tab.clone(), backup: Backup::new(copy), touched: Cell::new(touched), problems: RefCell::default(), chart: Cell::default(), stack, picture });
         self.pages.borrow_mut().push(page);
         grid.set_document(doc);
         self.tabs.set_selected_page(&tab);
@@ -777,6 +840,48 @@ impl Ui {
             Event::Filter(cell, at) => dialogs::filter(self, cell, at),
             Event::OpenLink(target) => self.follow(target),
             Event::Overwrite(from, to) => dialogs::overwrite(self, from, to),
+            Event::Turn(by) => self.turn(by),
+        }
+    }
+
+    /// Enseña una hoja que es solo un gráfico.
+    pub fn show_chart(&self, index: usize) {
+        let Some(page) = self.page().filter(|p| p.grid.commit(false)) else { return };
+        page.chart.set(Some(index));
+        self.update();
+        page.focus();
+    }
+
+    /// Ctrl+Re Pág y Ctrl+Av Pág: la hoja de al lado de las que se ven.
+    fn turn(&self, by: i32) {
+        let Some(page) = self.page() else { return };
+        let to = {
+            let doc = page.doc.borrow();
+            let charts = page.grid.chart_sheets(&doc);
+            if charts.list.is_empty() {
+                None
+            } else {
+                let now = page.place();
+                let hidden = |place: &Place| match *place {
+                    Place::Sheet(i) => doc.wb().sheets[i].visibility != stem::model::sheet::Visibility::Visible,
+                    Place::Chart(i) => charts.list[i].hidden,
+                };
+                let all: Vec<Place> = page.places(&doc).into_iter().filter(|p| *p == now || !hidden(p)).collect();
+                let at = all.iter().position(|p| *p == now).unwrap_or_default() as i32 + by;
+                Some(usize::try_from(at).ok().and_then(|at| all.get(at).copied()))
+            }
+        };
+        match to {
+            None => {
+                self.run(if by < 0 { "sheet.previous" } else { "sheet.next" }, json!({}));
+            }
+            Some(Some(Place::Sheet(sheet))) => {
+                if self.run("sheet.activate", json!({"sheet": sheet})).is_some() {
+                    page.focus();
+                }
+            }
+            Some(Some(Place::Chart(chart))) => self.show_chart(chart),
+            Some(None) => {}
         }
     }
 
@@ -831,19 +936,26 @@ impl Ui {
                 p.tab.set_indicator_tooltip(&t!("Unsaved Changes"));
             }
         }
+        let charts = page.grid.chart_sheets(&doc);
+        if page.chart.get().is_some_and(|i| i >= charts.list.len()) {
+            page.chart.set(None);
+        }
+        let shown = page.chart.get();
+        self.show_place(&page, &doc);
         self.title.set_title(doc.title());
         self.modified.set_visible(doc.is_dirty());
-        self.title.set_subtitle(if self.split.shows_sidebar() && !self.split.is_collapsed() { "" } else { &doc.sheet().name });
+        self.title.set_subtitle(if self.split.shows_sidebar() && !self.split.is_collapsed() { "" } else { shown.map_or(&doc.sheet().name, |i| &charts.list[i].name) });
         self.window.set_title(Some(&format!("{} - Stem", doc.title())));
         let sheet = doc.sheet();
         let selection = doc.selection();
         let object = page.grid.selected_object();
-        self.formula.set_editable(object.is_none());
+        self.formula.set_editable(object.is_none() && shown.is_none());
         if self.name_box.focus_child().is_none() {
             self.name_box.set_text(&match object.map(|o| o.kind) {
                 Some(ObjKind::Chart) => t!("Chart"),
                 Some(ObjKind::Image) => t!("Image"),
                 Some(_) => t!("Object"),
+                None if shown.is_some() => t!("Chart"),
                 None => selection.active.a1(),
             });
         }
@@ -852,7 +964,7 @@ impl Ui {
         self.enable("zoom-out", sheet.zoom > 25);
         if let Some(sidebar) = self.sidebar.get() {
             sidebar.set_starting(page.is_untouched());
-            sidebar.update(&doc);
+            sidebar.update(&doc, &page);
         }
         if let Some(bar) = self.bar.get() {
             bar.update(&doc, object);
@@ -897,6 +1009,44 @@ impl Ui {
         self.check("freeze", Some(sheet.freeze.is_some()));
         self.check("gridlines", Some(sheet.show_gridlines));
         self.check("filter", object.is_none().then_some(sheet.autofilter.is_some()));
+        // Viendo un gráfico que ocupa la hoja, lo que cambiaría celdas queda en gris.
+        for name in ["cut", "copy", "paste", "zoom", "zoom-reset", "note", "link", "picture", "number-format"] {
+            self.enable(name, shown.is_none());
+        }
+        if shown.is_some() {
+            for name in ["zoom-in", "zoom-out", "repeat", "run-table", "run-no-table", "run-object", "run-image", "run-chart", "chart-title", "run-cells"] {
+                self.enable(name, false);
+            }
+            for name in ["run-note", "note-edit", "note-add", "run-link", "link-edit", "link-add"].into_iter().chain(TOGGLES.map(|(name, ..)| name)) {
+                self.enable(name, false);
+            }
+            self.history.show_repeat(false);
+        }
+    }
+
+    /// La cuadrícula, o el gráfico que ocupa la hoja entera.
+    fn show_place(&self, page: &Page, doc: &Document) {
+        let shown = page.chart.get();
+        let buffer = if let Some(index) = shown {
+            page.picture.set_paintable(page.grid.chart_sheet_picture(doc, index, None).as_ref());
+            page.stack.set_visible_child(&page.picture);
+            gtk::TextBuffer::new(None)
+        } else {
+            if let Some(grid) = page.grid.parent() {
+                page.stack.set_visible_child(&grid);
+            }
+            page.picture.set_paintable(gdk::Paintable::NONE);
+            page.grid.buffer()
+        };
+        if self.formula.buffer() != buffer {
+            self.formula.set_buffer(Some(&buffer));
+        }
+        // Lo que se teclee no puede acabar en la hoja que queda debajo.
+        page.grid.set_can_focus(shown.is_none());
+        self.formula.set_sensitive(shown.is_none());
+        if let Some(bar) = self.bar.get() {
+            bar.toolbar.root.set_sensitive(shown.is_none());
+        }
     }
 
     /// Avisa en la cabecera de las partes del archivo que faltarían al guardar encima.

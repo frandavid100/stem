@@ -792,7 +792,7 @@ impl Grid {
             Key::Page_Up | Key::Page_Down | Key::KP_Page_Up | Key::KP_Page_Down => {
                 let by = if matches!(key, Key::Page_Up | Key::KP_Page_Up) { -1 } else { 1 };
                 if ctrl {
-                    self.run(if by < 0 { "sheet.previous" } else { "sheet.next" }, json!({}));
+                    self.emit(Event::Turn(by as i32));
                 } else {
                     let n = page().unwrap_or(20);
                     self.move_to(shift, |_, c| if alt { c.offset_clamped(0, by * n / 2) } else { c.offset_clamped(by * n, 0) });
