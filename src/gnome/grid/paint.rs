@@ -531,7 +531,9 @@ impl Grid {
             layout = self.layout(key.clone());
             width = layout.pixel_size().0 as f64;
         } else if let Some((ch, at)) = shown.repeat.filter(|(_, at)| line.is_char_boundary(*at)) {
-            let one = self.layout(Self::text_key(ch.to_string(), st, z)).pixel_size().0.max(1) as f64;
+            // Se mide una tira: el ancho de un solo espacio, redondeado a píxeles, dejaba el símbolo de
+            // la moneda a distinta distancia del borde en cada fila.
+            let one = self.layout(Self::text_key(ch.to_string().repeat(50), st, z)).pixel_size().0.max(1) as f64 / 50.0;
             let n = (((room - width) / one).floor().max(0.0) as usize).min(400);
             key.text.insert_str(at, &ch.to_string().repeat(n));
             layout = self.layout(key.clone());
