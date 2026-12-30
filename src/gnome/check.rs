@@ -133,7 +133,12 @@ pub fn package(ui: &Rc<Ui>, folder: &Path) {
         let texture = ui.window.renderer()?.render_texture(snapshot.to_node()?, None);
         texture.save_to_png(folder.join(name)).ok()
     };
-    shot("ventana.png").expect("la ventana se pinta");
+    // Sin tarjeta gráfica, el primer dibujo puede tardar varios segundos.
+    let start = Instant::now();
+    while shot("ventana.png").is_none() {
+        assert!(start.elapsed().as_secs() < 20, "la ventana no se pinta");
+        settle();
+    }
     if let Some(page) = ui.page() {
         page.grid.select_cell(CellRef::parse("A2").unwrap());
         settle();
