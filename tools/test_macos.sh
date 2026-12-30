@@ -80,8 +80,8 @@ try_open() {
     # «Acerca de», en el menú de la aplicación: al abrirlo, macOS mira si está activado.
     osascript -e 'tell application "System Events" to tell (first process whose frontmost is true)' \
       -e 'click menu bar item 2 of menu bar 1' -e 'delay 1' \
-      -e 'set about to menu item 1 of menu 1 of menu bar item 2 of menu bar 1' \
-      -e 'if not (enabled of about) then error "About Stem is disabled"' -e 'click about' -e 'end tell' \
+      -e 'set aboutItem to menu item 1 of menu 1 of menu bar item 2 of menu bar 1' \
+      -e 'if not (enabled of aboutItem) then error "About Stem is disabled"' -e 'click aboutItem' -e 'end tell' \
       || { screencapture -x "$logs/about.png"; return 1; }
     sleep 2
     screencapture -x "$logs/about.png" || true
@@ -92,7 +92,7 @@ try_open() {
     other=$(shasum "$logs/otro.xlsx")
     osascript -e 'tell application "System Events"' -e 'keystroke "7"' -e 'delay 1' -e 'key code 36' -e 'delay 1' \
       -e 'tell process "Dock"' -e 'perform action "AXShowMenu" of UI element "Stem" of list 1' -e 'delay 2' \
-      -e 'click menu item "Quit" of menu 1 of UI element "Stem" of list 1' -e 'end tell' -e 'end tell' \
+      -e 'click last menu item of menu 1 of UI element "Stem" of list 1' -e 'end tell' -e 'end tell' \
       || { screencapture -x "$logs/dock.png"; echo "$name: could not quit from the Dock"; return 1; }
     sleep 5
     screencapture -x "$logs/dock.png" || true
