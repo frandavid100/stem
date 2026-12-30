@@ -50,7 +50,8 @@ try_open() {
   before=$(shasum "$book")
   # Una a una: GTK reconoce cada tecla por su milisegundo, y de golpe `=6*7` se queda en `=666`.
   osascript -e 'tell application "System Events"' -e 'repeat with letter in characters of "=6*7"' -e 'keystroke letter' -e 'delay 0.2' -e 'end repeat' \
-    -e 'key code 36' -e 'delay 1' -e 'keystroke "s" using command down' -e 'end tell'
+    -e 'key code 36' -e 'delay 1' -e 'key code 19 using option down' -e 'delay 1' -e 'key code 36' -e 'delay 1' \
+    -e 'keystroke "s" using command down' -e 'end tell'
   for _ in $(seq 60); do
     sleep 2
     after=$(shasum "$book")
@@ -76,6 +77,8 @@ try_open() {
     screencapture -x "$logs/replace.png" || true
     osascript -e 'tell application "System Events" to key code 53'
   fi
+  # Opción escribe: con el teclado de Estados Unidos, Opción y 2 es ™, como la arroba en el español.
+  unzip -p "$book" 'xl/*.xml' | grep -q '™' || { echo "$name: Option did not write"; return 1; }
   osascript -e 'tell application "Stem" to quit' || true
   for _ in $(seq 30); do pgrep -x stem >/dev/null || break; sleep 1; done
   if pgrep -x stem; then echo "$name: Stem did not quit"; return 1; fi

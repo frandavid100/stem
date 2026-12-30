@@ -456,8 +456,5 @@ pub fn shortcuts(ui: &Rc<Ui>) {
             ],
         ),
     ];
-    // En un Mac, Comando y espacio es del sistema: ahí se queda Control.
-    let keys = |keys: &'static str| -> &'static str { if keys.contains("space") { keys } else { super::for_system(keys).leak() } };
-    let groups = groups.map(|(title, items)| (title, items.into_iter().map(|(name, k)| (name, keys(k))).collect::<Vec<_>>()));
     posy_ui::shortcuts::show(&ui.window, &groups);
 }
