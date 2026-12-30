@@ -93,6 +93,15 @@ pub fn run() -> glib::ExitCode {
             })
             .build();
         app.add_action_entries([quit]);
+        // El menú que GTK pone en la barra de un Mac busca «Acerca de» en la aplicación.
+        #[cfg(target_os = "macos")]
+        app.add_action_entries([gio::ActionEntry::builder("about")
+            .activate(|app: &adw::Application, _, _| {
+                if let Some(window) = app.active_window() {
+                    let _ = WidgetExt::activate_action(&window, "win.about", None);
+                }
+            })
+            .build()]);
         // La preferencia vale para todos los libros, no se guarda en ellos.
         let hashes = recent::setting("hashes") != "off";
         grid::HASHES.set(hashes);

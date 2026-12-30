@@ -76,6 +76,16 @@ try_open() {
     sleep 2
     screencapture -x "$logs/replace.png" || true
     osascript -e 'tell application "System Events" to key code 53'
+    sleep 1
+    # «Acerca de», en el menú de la aplicación: al abrirlo, macOS mira si está activado.
+    osascript -e 'tell application "System Events" to tell (first process whose frontmost is true)' \
+      -e 'click menu bar item 2 of menu bar 1' -e 'delay 1' \
+      -e 'set about to menu item 1 of menu 1 of menu bar item 2 of menu bar 1' \
+      -e 'if not (enabled of about) then error "About Stem is disabled"' -e 'click about' -e 'end tell' \
+      || { screencapture -x "$logs/about.png"; return 1; }
+    sleep 2
+    screencapture -x "$logs/about.png" || true
+    osascript -e 'tell application "System Events" to key code 53'
   fi
   # Opción escribe: con el teclado de Estados Unidos, Opción y 2 es ™, como la arroba en el español.
   unzip -p "$book" 'xl/*.xml' | grep -q '™' || { echo "$name: Option did not write"; return 1; }
