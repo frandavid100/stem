@@ -80,6 +80,18 @@ pub fn run() -> glib::ExitCode {
             })
             .build();
         app.add_action_entries([quit]);
+        // La preferencia vale para todos los libros, no se guarda en ellos.
+        let hashes = recent::setting("hashes") != "off";
+        grid::HASHES.set(hashes);
+        let action = gio::SimpleAction::new_stateful("hashes", None, &hashes.to_variant());
+        action.connect_change_state(|action, on| {
+            let Some(on) = on.and_then(|on| on.get::<bool>()) else { return };
+            action.set_state(&on.to_variant());
+            recent::set("hashes", if on { "on" } else { "off" });
+            grid::HASHES.set(on);
+            ui::windows().iter().for_each(|ui| ui.redraw());
+        });
+        app.add_action(&action);
     });
     app.connect_activate(|app| {
         let ui = Ui::open_window(app);

@@ -73,6 +73,21 @@ pub struct Shown {
     pub repeat: Option<(char, usize)>,
 }
 
+/// El principio de un número que no cabe, con «…» para que se note que está cortado. `fits` dice si
+/// un texto cabe.
+pub fn cut(text: &str, fits: impl Fn(&str) -> bool) -> String {
+    let mut kept = text;
+    while let Some((at, _)) = kept.char_indices().next_back() {
+        // Acabar en un separador no dice nada.
+        kept = kept[..at].trim_end_matches(['.', ',', '/', ':', ' ', '\u{a0}', '\u{202f}', '-']);
+        let shown = format!("{kept}…");
+        if fits(&shown) {
+            return shown;
+        }
+    }
+    "…".into()
+}
+
 /// El texto de una celda; los números en formato General se estrechan a lo que cabe.
 pub fn shown(wb: &Workbook, sh: &Sheet, c: CellRef, v: &Value, st: &Style, width: f64, digit: f64) -> Shown {
     let plain = |text: String, numeric| Shown { text, color: None, numeric, repeat: None };
@@ -135,4 +150,19 @@ pub fn darken(c: Rgb) -> Rgb {
         _ => (k, 0.0, x),
     };
     [r, g, b].map(|v| ((v + l - k / 2.0).clamp(0.0, 1.0) * 255.0).round() as u8)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::cut;
+
+    #[test]
+    fn a_number_that_does_not_fit_says_it_is_cut() {
+        let to = |n: usize| move |text: &str| text.chars().count() <= n;
+        assert_eq!(cut("1.284.350,75", to(8)), "1.284.3…");
+        assert_eq!(cut("1.284.350,75", to(7)), "1.284…");
+        assert_eq!(cut("28/01/2026", to(4)), "28…");
+        assert_eq!(cut("-5", to(1)), "…");
+        assert_eq!(cut("12", to(0)), "…");
+    }
 }

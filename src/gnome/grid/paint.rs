@@ -8,6 +8,11 @@ use stem::{
     model::{BorderLine, BorderStyle, Color, Font, HAlign, RichText, Underline, VAlign, VertAlign},
 };
 
+thread_local! {
+    /// Si un número que no cabe se ve como «####», o cortado.
+    pub static HASHES: Cell<bool> = const { Cell::new(true) };
+}
+
 /// Todo lo que distingue un texto ya compuesto de otro.
 #[derive(Clone, PartialEq, Eq, Hash)]
 pub(super) struct TextKey {
@@ -455,6 +460,10 @@ impl Grid {
         let digit = self.layout(Self::text_key("0".repeat(10), st, z)).pixel_size().0.max(1) as f64 / 10.0;
         let digit = if digit <= stem::model::digit_width(&st.font) as f64 * z * slack * 1.02 { digit / slack } else { digit };
         let mut shown = look::shown(pane.wb, sh, c.cell, &v, st, room, digit);
+        let hashes = HASHES.get() || st.align.rotation != 0;
+        if !hashes && st.num_fmt.as_str() == "General" && shown.text.starts_with('#') && let Value::Number(n) = v {
+            shown.text = stem::engine::numfmt::format_general_fit_in(n, 11, pane.wb.region).unwrap_or(shown.text);
+        }
         // Nadie lee más de esto en una celda, y componer un texto enorme bloquea la ventana.
         if let Some((end, _)) = shown.text.char_indices().nth(MAX_SHOWN) {
             shown.text.truncate(end);
@@ -512,8 +521,13 @@ impl Grid {
             layout = self.layout(key.clone());
             width = layout.pixel_size().0 as f64;
         } else if turn == 0 && number && width > room + 1.5 && st.align.h != HAlign::Fill {
-            let hash = self.layout(Self::text_key("#".into(), st, z)).pixel_size().0.max(1) as f64;
-            key.text = "#".repeat((room / hash).floor().max(1.0) as usize);
+            if hashes {
+                let hash = self.layout(Self::text_key("#".into(), st, z)).pixel_size().0.max(1) as f64;
+                key.text = "#".repeat((room / hash).floor().max(1.0) as usize);
+            } else {
+                key.spans.clear();
+                key.text = look::cut(&line, |text| self.layout(TextKey { text: text.into(), ..key.clone() }).pixel_size().0 as f64 <= room + 1.5);
+            }
             layout = self.layout(key.clone());
             width = layout.pixel_size().0 as f64;
         } else if let Some((ch, at)) = shown.repeat.filter(|(_, at)| line.is_char_boundary(*at)) {

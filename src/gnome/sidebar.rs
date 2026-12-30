@@ -336,7 +336,7 @@ impl Sidebar {
     }
 
     /// Las miniaturas se ponen al día cuando se deja de escribir, no con cada cambio.
-    fn draw_soon(self: &Rc<Self>) {
+    pub fn draw_soon(self: &Rc<Self>) {
         if let Some(source) = self.waiting.take() {
             source.remove();
         }

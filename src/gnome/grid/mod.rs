@@ -6,7 +6,7 @@ mod objects;
 mod paint;
 
 pub use edit::Mode;
-pub use paint::text_width;
+pub use paint::{HASHES, text_width};
 
 use adw::prelude::*;
 use gtk::{gdk, glib, graphene::Rect, gsk, pango, subclass::prelude::*};
