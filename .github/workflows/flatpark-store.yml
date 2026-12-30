@@ -1,6 +1,6 @@
 name: Stem on FlatPark
-# Tells FlatPark about the newest release that carries its archives for x86_64 and ARM, waits for the store to have it,
-# installs it from there like anyone would, and opens a workbook. Run it by hand after a release.
+# Tells FlatPark about the newest release that carries its archives for x86_64 and ARM, waits for the
+# store to have it, installs it from there on both, and opens a workbook. Run it by hand after a release.
 on:
   workflow_dispatch:
   push:
@@ -26,7 +26,11 @@ jobs:
           tag: ${{ steps.find.outputs.tag }}
   install:
     needs: tell
-    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        machine: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.machine }}
     timeout-minutes: 45
     env:
       ID: io.github.frandavid100.stem

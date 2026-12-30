@@ -12,7 +12,7 @@ fidelity to your files behind a simple interface, in English and Spanish.
 
 [![Get it on FlatPark](https://flatpark.org/badges/get-it-on-flatpark.svg)](https://flatpark.org/apps/io.github.frandavid100.stem/)
 
-Install Stem from [FlatPark](https://flatpark.org/apps/io.github.frandavid100.stem/) (x86_64) to get updates
+Install Stem from [FlatPark](https://flatpark.org/apps/io.github.frandavid100.stem/) to get updates
 through your software manager. You can also
 [download the Flatpak](https://github.com/frandavid100/stem/releases/tag/v0.1.0-alpha.7) and open it with
 GNOME Software; you then update it by hand. There are packages for x86_64 and for ARM (aarch64).
