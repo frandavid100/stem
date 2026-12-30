@@ -40,6 +40,8 @@ def main():
             to.mkdir(parents=True, exist_ok=True)
             shutil.copy2(source, to)
     shutil.copytree(ROOT / 'data/icons', package / 'share/icons', dirs_exist_ok=True)
+    # El índice de MSYS2 no conoce los iconos de Stem, y GTK le hace caso si es más nuevo que la carpeta.
+    (package / 'share/icons/hicolor/icon-theme.cache').unlink(missing_ok=True)
 
     # La lista de GdkPixbuf lleva las rutas de MSYS2; sin ellas, las busca junto al programa.
     for cache in (package / 'lib/gdk-pixbuf-2.0').rglob('loaders.cache'):

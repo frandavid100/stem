@@ -2,6 +2,8 @@
 //! celda, lo deshace y cierra. Para encontrar cierres y lentitud con archivos reales.
 //! Con `STEM_CHECK_SHEETS=1` prueba además el menú de las hojas; GTK no debe quejarse de ningún
 //! `GtkListBoxRow`.
+//! `STEM_CHECK_PICTURES=carpeta STEM_CHECK_BOOK=libro stem` hace las capturas para una tienda.
+//!
 //! `STEM_CHECK_PACKAGE=carpeta stem` comprueba el paquete ya montado, lejos de donde se compiló:
 //! que encuentra lo suyo y que guarda, exporta y recupera. Deja allí una imagen de la ventana.
 use super::ui::Ui;
@@ -76,6 +78,50 @@ pub fn run(ui: &Rc<Ui>, list: &str) {
     std::process::exit(0);
 }
 
+fn shoot(ui: &Ui, path: &Path, scale: u16) -> Option<()> {
+    let (w, h) = (ui.window.width(), ui.window.height());
+    let snapshot = gtk::Snapshot::new();
+    snapshot.scale(scale.into(), scale.into());
+    gtk::WidgetPaintable::new(Some(&ui.window)).snapshot(&snapshot, w.into(), h.into());
+    let texture = ui.window.renderer()?.render_texture(snapshot.to_node()?, None);
+    texture.save_to_png(path).ok()
+}
+
+/// Las capturas de la ficha de una tienda, al doble de tamaño, con el libro de `STEM_CHECK_BOOK`.
+pub fn pictures(ui: &Rc<Ui>, folder: &Path) {
+    let book = std::env::var_os("STEM_CHECK_BOOK").expect("falta STEM_CHECK_BOOK");
+    ui.window.set_default_size(1366, 800);
+    ui.add_page(Document::open(Path::new(&book), None).unwrap());
+    ui.window.present();
+    let wait = || {
+        let start = Instant::now();
+        while start.elapsed().as_millis() < 1500 {
+            settle();
+        }
+    };
+    wait();
+    println!("ventana de {} x {}", ui.window.width(), ui.window.height());
+    let grid = ui.page().unwrap().grid.clone();
+    grid.select_cell(CellRef::parse("E5").unwrap());
+    wait();
+    shoot(ui, &folder.join("main.png"), 2).unwrap();
+    grid.select_cell(CellRef::parse("E12").unwrap());
+    grid.start_edit(super::grid::Mode::Enter, true);
+    let (name, separator) = if stem::i18n::is_spanish() { ("SUMA", ";") } else { ("SUM", ",") };
+    for letter in format!("={name}(B5:B10{separator}D5:D10").chars() {
+        grid.buffer().insert_at_cursor(&letter.to_string());
+        settle();
+    }
+    wait();
+    shoot(ui, &folder.join("formula.png"), 2).unwrap();
+    grid.cancel();
+    ui.run("sheet.activate", json!({"sheet": 1}));
+    wait();
+    shoot(ui, &folder.join("chart.png"), 2).unwrap();
+    println!("CAPTURAS_BIEN");
+    std::process::exit(0);
+}
+
 /// Un fallo corta el programa: quien lo llama espera ver `PAQUETE_BIEN`.
 pub fn package(ui: &Rc<Ui>, folder: &Path) {
     let display = gtk::gdk::Display::default().expect("hay pantalla");
@@ -126,13 +172,7 @@ pub fn package(ui: &Rc<Ui>, folder: &Path) {
     ui.window.present();
     settle();
     settle();
-    let shot = |name: &str| {
-        let (w, h) = (ui.window.width(), ui.window.height());
-        let snapshot = gtk::Snapshot::new();
-        gtk::WidgetPaintable::new(Some(&ui.window)).snapshot(&snapshot, w.into(), h.into());
-        let texture = ui.window.renderer()?.render_texture(snapshot.to_node()?, None);
-        texture.save_to_png(folder.join(name)).ok()
-    };
+    let shot = |name: &str| shoot(ui, &folder.join(name), 1);
     // Sin tarjeta gráfica, el primer dibujo puede tardar varios segundos.
     let start = Instant::now();
     while shot("ventana.png").is_none() {

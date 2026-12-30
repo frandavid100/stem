@@ -128,6 +128,10 @@ pub fn run() -> glib::ExitCode {
             let ui = ui.clone();
             glib::idle_add_local_once(move || check::package(&ui, folder.as_ref()));
         }
+        if let Some(folder) = std::env::var_os("STEM_CHECK_PICTURES") {
+            let ui = ui.clone();
+            glib::idle_add_local_once(move || check::pictures(&ui, folder.as_ref()));
+        }
         if let Ok(list) = std::env::var("STEM_CHECK") {
             glib::idle_add_local_once(move || check::run(&ui, &list));
         }

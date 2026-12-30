@@ -30,14 +30,15 @@ for language in en es; do
   grep -q "$expected" "$logs/$language.log"
 done
 if grep -h '/opt/homebrew' "$logs"/*.log; then echo 'It looks for Homebrew files'; exit 1; fi
-# Como al hacer doble clic en un libro: el sistema se lo pasa a la aplicación. Los Mac de GitHub no
-# enseñan lo que se pinta con su tarjeta gráfica: con ella solo se mira, y se exige con Cairo.
+# Como al hacer doble clic en un libro: el sistema se lo pasa a la aplicación. Se prueba con el dibujo
+# normal, que en los Mac de GitHub va muy despacio porque no tienen tarjeta gráfica, y con Cairo.
 try_open() {
   local name=$1 book="$logs/libro ñ $1.xlsx"
   shift
   cp "$logs/es ñ/"*.xlsx "$book"
   open "$@" --stdout "$logs/$name.log" --stderr "$logs/$name.log" -a "$app" "$book"
-  sleep 8
+  # Sin tarjeta gráfica, la primera ventana tarda en pintarse.
+  if [ "$name" = gpu ]; then sleep 45; else sleep 8; fi
   screencapture -x "$logs/$name-opened.png" || true
   if ! pgrep -x stem; then
     echo 'Stem closed by itself'
@@ -50,9 +51,13 @@ try_open() {
   # Una a una: GTK reconoce cada tecla por su milisegundo, y de golpe `=6*7` se queda en `=666`.
   osascript -e 'tell application "System Events"' -e 'repeat with letter in characters of "=6*7"' -e 'keystroke letter' -e 'delay 0.2' -e 'end repeat' \
     -e 'key code 36' -e 'delay 1' -e 'keystroke "s" using command down' -e 'end tell'
-  sleep 3
+  for _ in $(seq 60); do
+    sleep 2
+    after=$(shasum "$book")
+    [ "$before" = "$after" ] || break
+  done
+  sleep 2
   screencapture -x "$logs/$name-typed.png" || true
-  after=$(shasum "$book")
   cat "$logs/$name.log"
   if [ "$before" = "$after" ]; then echo "$name: typing and Command+S did not change the file"; sample stem 1 2>/dev/null | head -70; pkill -x stem; sleep 1; return 1; fi
   unzip -p "$book" xl/worksheets/sheet1.xml | grep -q '<f>6\*7</f>' || { echo "$name: the formula is not in the file"; unzip -p "$book" xl/worksheets/sheet1.xml | head -c 3000; return 1; }
@@ -72,10 +77,10 @@ try_open() {
     osascript -e 'tell application "System Events" to key code 53'
   fi
   osascript -e 'tell application "Stem" to quit' || true
-  sleep 3
+  for _ in $(seq 30); do pgrep -x stem >/dev/null || break; sleep 1; done
   if pgrep -x stem; then echo "$name: Stem did not quit"; return 1; fi
   echo "$name: opens, writes, saves and quits"
 }
-try_open gpu || echo 'gpu: not required here'
+try_open gpu
 try_open cairo --env GSK_RENDERER=cairo
 echo MACOS_OK
