@@ -1,10 +1,10 @@
-name: Publish Stem 0.1.0-alpha.7
+name: Publish Stem 0.1.0-alpha.8
 # Publishes the package that was tested by hand, without building it again, and the archive that
 # FlatPark installs, taken out of that same package.
 # It only runs when a maintainer pushes the branch that carries that package.
 on:
   push:
-    branches: [publish/v0.1.0-alpha.7]
+    branches: [publish/v0.1.0-alpha.8]
 permissions:
   contents: read
 jobs:
@@ -15,9 +15,9 @@ jobs:
       contents: write
     env:
       GH_TOKEN: ${{ github.token }}
-      VERSION: 0.1.0-alpha.7
-      TESTED_SOURCE: 0fc75d9f166fa2751a68450ef90a25e87e394949
-      TESTED_SHA256: 508d31ff7c873f1892bc62be445269202413cecac60d9b1242b94c3d0070c077
+      VERSION: 0.1.0-alpha.8
+      TESTED_SOURCE: 473f46db615590f60a14c2210ef2ce6b7e15e40e
+      TESTED_SHA256: bc9ef8d36afc550958f7f07745f15c076c974b300eeddc6a3a30766fa0ab8803
     steps:
       - uses: actions/checkout@v4
         with:
