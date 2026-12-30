@@ -87,12 +87,12 @@ try_open() {
     screencapture -x "$logs/about.png" || true
     osascript -e 'tell application "System Events" to key code 53'
     sleep 1
-    # Salir desde el Dock con cambios sin guardar: tiene que preguntar, y al cancelar todo sigue ahí.
+    # Salir desde el Dock («Quit»; el último es «Force Quit») con cambios sin guardar: tiene que preguntar, y al cancelar todo sigue ahí.
     local other
     other=$(shasum "$logs/otro.xlsx")
     osascript -e 'tell application "System Events"' -e 'keystroke "7"' -e 'delay 1' -e 'key code 36' -e 'delay 1' \
       -e 'tell process "Dock"' -e 'perform action "AXShowMenu" of UI element "Stem" of list 1' -e 'delay 2' \
-      -e 'click last menu item of menu 1 of UI element "Stem" of list 1' -e 'end tell' -e 'end tell' \
+      -e 'click menu item "Quit" of menu 1 of UI element "Stem" of list 1' -e 'end tell' -e 'end tell' \
       || { screencapture -x "$logs/dock.png"; echo "$name: could not quit from the Dock"; return 1; }
     sleep 5
     screencapture -x "$logs/dock.png" || true
