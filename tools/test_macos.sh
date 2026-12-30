@@ -30,28 +30,36 @@ for language in en es; do
   grep -q "$expected" "$logs/$language.log"
 done
 if grep -h '/opt/homebrew' "$logs"/*.log; then echo 'It looks for Homebrew files'; exit 1; fi
-# Como al hacer doble clic en un libro: el sistema se lo pasa a la aplicación.
-book="$logs/libro ñ.xlsx"
-cp "$logs/es ñ/"*.xlsx "$book"
-open --stdout "$logs/open.log" --stderr "$logs/open.log" -a "$app" "$book"
-sleep 8
-cat "$logs/open.log" || true
-if ! pgrep -x stem; then
-  echo 'Stem closed by itself'
-  screencapture -x "$logs/opened.png" && sips -Z 1400 "$logs/opened.png" >/dev/null || true
-  ps ax | grep -i '[s]tem.app' || true
-  for report in ~/Library/Logs/DiagnosticReports/stem*; do echo "$report"; head -c 12000 "$report"; done
-  exit 1
-fi
-screencapture -x "$logs/opened.png" || true
-before=$(shasum "$book")
-osascript -e 'tell application "System Events"' -e 'keystroke "=6*7"' -e 'key code 36' -e 'delay 1' -e 'keystroke "s" using command down' -e 'end tell' && typed=yes || typed=no
-sleep 3
-screencapture -x "$logs/typed.png" || true
-sips -Z 1400 "$logs/opened.png" "$logs/typed.png" >/dev/null || true
-echo "typed=$typed"
-if [ $typed = yes ] && [ "$(shasum "$book")" = "$before" ]; then echo 'Typing and Command+S did not change the file'; exit 1; fi
-osascript -e 'tell application "Stem" to quit' || true
-sleep 3
-if pgrep -x stem; then echo 'Stem did not quit'; screencapture -x "$logs/not-closed.png" || true; exit 1; fi
+# Como al hacer doble clic en un libro: el sistema se lo pasa a la aplicación. Los Mac de GitHub no
+# enseñan lo que se pinta con su tarjeta gráfica: con ella solo se mira, y se exige con Cairo.
+try_open() {
+  local name=$1 book="$logs/libro ñ $1.xlsx"
+  shift
+  cp "$logs/es ñ/"*.xlsx "$book"
+  open "$@" --stdout "$logs/$name.log" --stderr "$logs/$name.log" -a "$app" "$book"
+  sleep 8
+  screencapture -x "$logs/$name-opened.png" || true
+  if ! pgrep -x stem; then
+    echo 'Stem closed by itself'
+    cat "$logs/$name.log"
+    for report in ~/Library/Logs/DiagnosticReports/stem*; do echo "$report"; head -c 12000 "$report"; done
+    return 1
+  fi
+  local before after
+  before=$(shasum "$book")
+  osascript -e 'tell application "System Events"' -e 'keystroke "=6*7"' -e 'key code 36' -e 'delay 1' -e 'keystroke "s" using command down' -e 'end tell'
+  sleep 3
+  screencapture -x "$logs/$name-typed.png" || true
+  after=$(shasum "$book")
+  sips -Z 1400 "$logs/$name"-*.png >/dev/null || true
+  cat "$logs/$name.log"
+  if [ "$before" = "$after" ]; then echo "$name: typing and Command+S did not change the file"; sample stem 1 2>/dev/null | head -70; pkill -x stem; sleep 1; return 1; fi
+  unzip -p "$book" xl/worksheets/sheet1.xml | grep -q '<f>6\*7</f>' || { echo "$name: the formula is not in the file"; return 1; }
+  osascript -e 'tell application "Stem" to quit' || true
+  sleep 3
+  if pgrep -x stem; then echo "$name: Stem did not quit"; return 1; fi
+  echo "$name: opens, writes, saves and quits"
+}
+try_open gpu || echo 'gpu: not required here'
+try_open cairo --env GSK_RENDERER=cairo
 echo MACOS_OK

@@ -71,7 +71,7 @@ jobs:
       - name: Images
         if: always()
         shell: pwsh
-        run: ./tools/show_images.ps1 dist/macos/logs/opened.png dist/macos/logs/typed.png 'dist/macos/logs/es ñ/ventana.png'
+        run: ./tools/show_images.ps1 dist/macos/logs/gpu-typed.png dist/macos/logs/cairo-typed.png 'dist/macos/logs/es ñ/ventana.png'
       - uses: actions/upload-artifact@v4
         if: always()
         with:
