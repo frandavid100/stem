@@ -42,10 +42,27 @@ fn sheets(bytes: &[u8]) -> u64 {
 }
 
 /// La memoria que queda sin cerrar nada, en bytes.
+#[cfg(target_os = "linux")]
 fn free() -> Option<u64> {
     let info = std::fs::read_to_string("/proc/meminfo").ok()?;
     let line = info.lines().find_map(|l| l.strip_prefix("MemAvailable:"))?;
     line.split_whitespace().next()?.parse::<u64>().ok()?.checked_mul(1024)
+}
+
+#[cfg(windows)]
+fn free() -> Option<u64> {
+    use windows_sys::Win32::System::SystemInformation::{GlobalMemoryStatusEx, MEMORYSTATUSEX};
+    let mut status = MEMORYSTATUSEX { dwLength: size_of::<MEMORYSTATUSEX>() as u32, ..Default::default() };
+    (unsafe { GlobalMemoryStatusEx(&mut status) } != 0).then_some(status.ullAvailPhys)
+}
+
+/// macOS no dice cuánta puede liberar: comprime la de las demás aplicaciones. Se cuenta toda la
+/// del equipo, que es lo que ningún libro puede pasar.
+#[cfg(target_os = "macos")]
+fn free() -> Option<u64> {
+    let (mut total, mut size) = (0u64, size_of::<u64>());
+    let found = unsafe { libc::sysctlbyname(c"hw.memsize".as_ptr(), (&raw mut total).cast(), &mut size, std::ptr::null_mut(), 0) };
+    (found == 0).then_some(total)
 }
 
 #[cfg(test)]

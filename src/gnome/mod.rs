@@ -17,6 +17,28 @@ use ui::Ui;
 pub const APP_ID: &str = "io.github.frandavid100.stem";
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 
+const MAC: bool = cfg!(target_os = "macos");
+
+/// El atajo que se enseña: en un Mac, con Comando en vez de Control. Allí Comando y H oculta la
+/// aplicación, así que Reemplazar lleva también Mayúsculas.
+fn for_system(keys: &str) -> String {
+    if MAC && keys == "<Control>h" {
+        return "<Shift><Meta>h".into();
+    }
+    if MAC { keys.replace("<Control>", "<Meta>") } else { keys.to_string() }
+}
+
+/// Si está pulsada la tecla Control o, en un Mac, también Comando.
+fn control(state: gdk::ModifierType) -> bool {
+    state.contains(gdk::ModifierType::CONTROL_MASK) || MAC && state.contains(gdk::ModifierType::META_MASK)
+}
+
+/// En Windows, AltGr llega como Control y Alt a la vez: `€` y `@` son letras, no atajos.
+fn without_altgr(state: gdk::ModifierType) -> gdk::ModifierType {
+    let both = gdk::ModifierType::CONTROL_MASK | gdk::ModifierType::ALT_MASK;
+    if cfg!(windows) && state.contains(both) { state - both } else { state }
+}
+
 const CSS: &str = "
 sheet-grid { color: @accent_color; }
 .cell-editor text { padding: 0; }
@@ -37,6 +59,8 @@ pub fn run() -> glib::ExitCode {
     let app = adw::Application::builder().application_id(APP_ID).flags(gio::ApplicationFlags::HANDLES_OPEN).build();
     app.connect_startup(|app| {
         glib::set_application_name("Stem");
+        #[cfg(target_os = "macos")]
+        stem::system::use_bundled_texts();
         recent::apply_theme();
         // Al imprimir y en los PDF, la letra del libro o una de sus mismos anchos.
         stem::engine::cmd::print::use_installed_fonts(true);
@@ -70,7 +94,10 @@ pub fn run() -> glib::ExitCode {
             ("win.shortcuts", &["<Control>question"]),
             ("app.quit", &["<Control>q"]),
         ] {
-            app.set_accels_for_action(action, keys);
+            // En un Mac se usan con Comando, pero siguen valiendo con Control.
+            let command = keys.iter().filter(|_| MAC).map(|k| for_system(k));
+            let keys: Vec<String> = command.chain(keys.iter().map(|k| k.to_string())).collect();
+            app.set_accels_for_action(action, &keys.iter().map(String::as_str).collect::<Vec<_>>());
         }
         let quit = gio::ActionEntry::builder("quit")
             .activate(|app: &adw::Application, _, _| {
@@ -97,6 +124,10 @@ pub fn run() -> glib::ExitCode {
         let ui = Ui::open_window(app);
         ui.new_document();
         start::refresh();
+        if let Some(folder) = std::env::var_os("STEM_CHECK_PACKAGE") {
+            let ui = ui.clone();
+            glib::idle_add_local_once(move || check::package(&ui, folder.as_ref()));
+        }
         if let Ok(list) = std::env::var("STEM_CHECK") {
             glib::idle_add_local_once(move || check::run(&ui, &list));
         }

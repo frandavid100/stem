@@ -366,9 +366,10 @@ impl Grid {
 
     pub(super) fn editor_key(&self, key: gdk::Key, state: gdk::ModifierType, in_cell: bool) -> bool {
         use gdk::Key;
+        let state = crate::gnome::without_altgr(state);
         let imp = self.imp();
         let (shift, ctrl, alt) =
-            (state.contains(gdk::ModifierType::SHIFT_MASK), state.contains(gdk::ModifierType::CONTROL_MASK), state.contains(gdk::ModifierType::ALT_MASK));
+            (state.contains(gdk::ModifierType::SHIFT_MASK), crate::gnome::control(state), state.contains(gdk::ModifierType::ALT_MASK));
         let choosing = imp.completion.open();
         let enter = matches!(key, Key::Return | Key::KP_Enter);
         match key {

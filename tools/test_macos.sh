@@ -1,0 +1,81 @@
+#!/usr/bin/env bash
+# Prueba el DMG en un Mac sin GTK: idiomas, guardado, recuperación, teclas y abrir desde el Finder.
+set -euo pipefail
+cd "$(dirname "$0")/../dist/macos"
+shasum -a 256 -c SHA256SUMS
+if [ -e /opt/homebrew/opt/gtk4 ]; then echo 'GTK is installed here: this would prove nothing'; exit 1; fi
+logs=$PWD/logs
+mkdir -p "$logs"
+volume=$(hdiutil attach -nobrowse -readonly ./*.dmg | sed -n 's|.*\(/Volumes/.*\)|\1|p' | tail -1)
+place="$HOME/Aplicaciones ñ"
+mkdir -p "$place"
+ditto "$volume/Stem.app" "$place/Stem.app"
+hdiutil detach "$volume" -quiet
+codesign --verify --deep --strict "$place/Stem.app"
+app="$place/Stem.app"
+for language in en es; do
+  if [ $language = es ]; then region=es_ES other='"es-ES","en-US"' expected='español true, región es-ES'; else region=en_US other='"en-US"' expected='español false, región en-US'; fi
+  defaults write -g AppleLocale "$region"
+  defaults write -g AppleLanguages "($other)"
+  folder="$logs/$language ñ"
+  mkdir -p "$folder"
+  # Sin entorno, como al abrirla desde el Finder.
+  env -i HOME="$HOME" TMPDIR="${TMPDIR:-/tmp}" PATH=/usr/bin:/bin STEM_CHECK_PACKAGE="$folder" "$app/Contents/MacOS/stem" > "$logs/$language.log" 2>&1 &
+  pid=$!
+  for _ in $(seq 120); do kill -0 $pid 2>/dev/null || break; sleep 0.5; done
+  if kill -0 $pid 2>/dev/null; then screencapture -x "$logs/$language-stuck.png" || true; cat "$logs/$language.log"; kill $pid; exit 1; fi
+  wait $pid || { cat "$logs/$language.log"; exit 1; }
+  cat "$logs/$language.log"
+  grep -q PAQUETE_BIEN "$logs/$language.log"
+  grep -q "$expected" "$logs/$language.log"
+done
+if grep -h '/opt/homebrew' "$logs"/*.log; then echo 'It looks for Homebrew files'; exit 1; fi
+# Como al hacer doble clic en un libro: el sistema se lo pasa a la aplicación. Los Mac de GitHub no
+# enseñan lo que se pinta con su tarjeta gráfica: con ella solo se mira, y se exige con Cairo.
+try_open() {
+  local name=$1 book="$logs/libro ñ $1.xlsx"
+  shift
+  cp "$logs/es ñ/"*.xlsx "$book"
+  open "$@" --stdout "$logs/$name.log" --stderr "$logs/$name.log" -a "$app" "$book"
+  sleep 8
+  screencapture -x "$logs/$name-opened.png" || true
+  if ! pgrep -x stem; then
+    echo 'Stem closed by itself'
+    cat "$logs/$name.log"
+    for report in ~/Library/Logs/DiagnosticReports/stem*; do echo "$report"; head -c 12000 "$report"; done
+    return 1
+  fi
+  local before after
+  before=$(shasum "$book")
+  # Una a una: GTK reconoce cada tecla por su milisegundo, y de golpe `=6*7` se queda en `=666`.
+  osascript -e 'tell application "System Events"' -e 'repeat with letter in characters of "=6*7"' -e 'keystroke letter' -e 'delay 0.2' -e 'end repeat' \
+    -e 'key code 36' -e 'delay 1' -e 'keystroke "s" using command down' -e 'end tell'
+  sleep 3
+  screencapture -x "$logs/$name-typed.png" || true
+  after=$(shasum "$book")
+  cat "$logs/$name.log"
+  if [ "$before" = "$after" ]; then echo "$name: typing and Command+S did not change the file"; sample stem 1 2>/dev/null | head -70; pkill -x stem; sleep 1; return 1; fi
+  unzip -p "$book" xl/worksheets/sheet1.xml | grep -q '<f>6\*7</f>' || { echo "$name: the formula is not in the file"; unzip -p "$book" xl/worksheets/sheet1.xml | head -c 3000; return 1; }
+  # Con otro libro abierto, Comando y 1 abre el formato de número y Mayús, Comando y H reemplaza.
+  if [ "$name" = cairo ]; then
+    cp "$book" "$logs/otro.xlsx"
+    open -a "$app" "$logs/otro.xlsx"
+    sleep 4
+    osascript -e 'tell application "System Events" to keystroke "1" using command down'
+    sleep 2
+    screencapture -x "$logs/format.png" || true
+    osascript -e 'tell application "System Events" to key code 53'
+    sleep 1
+    osascript -e 'tell application "System Events" to keystroke "h" using {command down, shift down}'
+    sleep 2
+    screencapture -x "$logs/replace.png" || true
+    osascript -e 'tell application "System Events" to key code 53'
+  fi
+  osascript -e 'tell application "Stem" to quit' || true
+  sleep 3
+  if pgrep -x stem; then echo "$name: Stem did not quit"; return 1; fi
+  echo "$name: opens, writes, saves and quits"
+}
+try_open gpu || echo 'gpu: not required here'
+try_open cairo --env GSK_RENDERER=cairo
+echo MACOS_OK

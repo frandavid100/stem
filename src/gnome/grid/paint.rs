@@ -59,7 +59,7 @@ pub(super) struct Span {
 impl TextKey {
     /// Texto que no es de una celda: gráficos, formas y avisos.
     pub fn plain(text: String, size: i32, bold: bool) -> TextKey {
-        TextKey { text, font: "Adwaita Sans, Cantarell, sans-serif".into(), size, bold, italic: false, underline: 0, strike: false, wrap: -1, align: 0, para: Para::default(), spans: Vec::new() }
+        TextKey { text, font: PLAIN.into(), size, bold, italic: false, underline: 0, strike: false, wrap: -1, align: 0, para: Para::default(), spans: Vec::new() }
     }
     pub fn family(&mut self, font: &str, italic: bool) {
         self.font = font.into();
@@ -73,6 +73,14 @@ impl TextKey {
         (self.wrap, self.align) = (width, align);
     }
 }
+
+const PLAIN: &str = if cfg!(windows) {
+    "Segoe UI"
+} else if cfg!(target_os = "macos") {
+    "Helvetica Neue"
+} else {
+    "Adwaita Sans, Cantarell, sans-serif"
+};
 
 pub(super) struct Palette {
     pub dark: bool,
@@ -1051,11 +1059,19 @@ pub(super) fn family(name: &str) -> Rc<str> {
         wanted.set_family(name);
         context.load_font(&wanted).and_then(|f| f.describe().family())
     };
-    let found = |name: &str| loaded(name).is_some_and(|f| f != LAST);
     let installed = |name: &str| loaded(name).is_some_and(|f| f.eq_ignore_ascii_case(name));
+    // Windows y macOS no buscan equivalentes: o está esa misma, o se elige una de las suyas.
+    let found = |name: &str| if cfg!(target_os = "linux") { loaded(name).is_some_and(|f| f != LAST) } else { installed(name) };
+    let others: &[&str] = if cfg!(windows) {
+        &["Segoe UI", "Arial"]
+    } else if cfg!(target_os = "macos") {
+        &["Helvetica Neue", "Helvetica", "Arial"]
+    } else {
+        &["Adwaita Sans", "Inter", "Cantarell", "Liberation Sans"]
+    };
     // Estas no tienen equivalente en el sistema, y Carlito es la que cuadra con sus anchos.
     let like_calibri = ["Aptos", "Aptos Narrow", "Aptos Display", "Calibri Light"].iter().any(|f| f.eq_ignore_ascii_case(name));
-    let shown = if like_calibri && !installed(name) && installed("Carlito") { "Carlito" } else if name.starts_with(LAST) || found(name) { name } else { ["Adwaita Sans", "Inter", "Cantarell", "Liberation Sans"].into_iter().find(|f| found(f)).unwrap_or(name) };
+    let shown = if like_calibri && !installed(name) && installed("Carlito") { "Carlito" } else if name.starts_with(LAST) || found(name) { name } else { others.iter().copied().find(|f| found(f)).unwrap_or(name) };
     let shown: Rc<str> = shown.into();
     KNOWN.with_borrow_mut(|k| k.insert(name.to_string(), shown.clone()));
     shown

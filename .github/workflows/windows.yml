@@ -1,0 +1,114 @@
+name: Stem for Windows
+# Builds the installer and the ZIP, and tries both on a clean Windows. It publishes nothing.
+on:
+  workflow_dispatch:
+  # Only a build of main can be published: see publish-desktop.yml.
+  push:
+    branches: [main]
+    paths: ['.github/workflows/windows.yml', 'Cargo.toml', 'packaging/windows/**', 'tools/*windows*']
+  pull_request:
+    paths:
+      - '.github/workflows/windows.yml'
+      - 'packaging/windows/**'
+      - 'tools/*windows*'
+      - 'tools/licenses.py'
+      - 'src/**'
+      - 'build.rs'
+      - 'Cargo.*'
+concurrency:
+  group: windows-${{ github.ref }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-2022
+    timeout-minutes: 90
+    env:
+      PYTHONUTF8: '1'
+      CARGO_INCREMENTAL: '0'
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - run: git config --global core.autocrlf false
+        shell: pwsh
+      - uses: actions/checkout@v4
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          update: true
+          path-type: inherit
+          install: >-
+            git
+            mingw-w64-ucrt-x86_64-gcc
+            mingw-w64-ucrt-x86_64-pkgconf
+            mingw-w64-ucrt-x86_64-gtk4
+            mingw-w64-ucrt-x86_64-libadwaita
+            mingw-w64-ucrt-x86_64-librsvg
+            mingw-w64-ucrt-x86_64-adwaita-icon-theme
+            mingw-w64-ucrt-x86_64-python
+      - run: |
+          rustup toolchain install stable-x86_64-pc-windows-gnu --profile minimal
+          rustup default stable-x86_64-pc-windows-gnu
+        shell: pwsh
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: windows-gnu
+          cache-on-failure: true
+      - name: Build
+        run: cargo build --release --locked
+      - name: Test
+        run: cargo test --release --locked --no-fail-fast
+      - name: Portable package
+        run: python tools/package_windows.py
+      - name: Installer
+        shell: pwsh
+        run: |
+          $compiler = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (!(Test-Path $compiler)) { choco install innosetup --yes --no-progress }
+          $version = Get-Content dist/windows/version.txt
+          & $compiler /Qp "/DStemVersion=$version" packaging/windows/stem.iss
+          if ($LASTEXITCODE -ne 0) { throw 'Installer build failed' }
+          Get-ChildItem dist/windows -File | Where-Object Extension -in '.zip', '.exe' | ForEach-Object {
+            "$((Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower())  $($_.Name)"
+          } | Set-Content dist/windows/SHA256SUMS -Encoding ascii
+          Get-Content dist/windows/SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Stem-Windows
+          path: |
+            dist/windows/*.zip
+            dist/windows/*.exe
+            dist/windows/SHA256SUMS
+            dist/windows/version.txt
+          if-no-files-found: error
+  try:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: Stem-Windows
+          path: dist/windows
+      - name: ZIP
+        run: ./tools/test_windows.ps1
+      - name: Installer
+        run: ./tools/test_windows.ps1 -Installer
+      - name: Images
+        if: always() && matrix.os == 'windows-2022'
+        run: ./tools/show_images.ps1 dist/windows/logs/portable/window.png dist/windows/logs/portable/typed.png dist/windows/logs/portable/print.png 'dist/windows/logs/portable/es_ES ñ/ventana.png'
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Windows-try-${{ matrix.os }}
+          path: dist/windows/logs

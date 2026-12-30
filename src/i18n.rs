@@ -8,12 +8,13 @@ pub fn is_spanish() -> bool {
     TEXTS.text("New Workbook") != "New Workbook"
 }
 
-/// La región de números y fechas (`es-ES`), que puede ser distinta del idioma.
+/// La región de números y fechas (`es-ES`), que puede ser distinta del idioma. Las variables
+/// mandan también en Windows y macOS, aunque allí no suele haberlas.
 pub fn region_tag() -> String {
     let value = ["LC_ALL", "LC_NUMERIC", "LANG"]
         .iter()
         .find_map(|v| std::env::var(v).ok().filter(|v| !v.is_empty()))
-        .unwrap_or_default();
+        .unwrap_or_else(crate::system::region);
     value.split(['.', '@']).next().unwrap_or_default().replace('_', "-")
 }
 

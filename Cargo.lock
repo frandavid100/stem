@@ -1955,7 +1955,7 @@ dependencies = [
 [[package]]
 name = "posy-ui"
 version = "0.1.0"
-source = "git+https://github.com/frandavid100/posy-ui?rev=16cd7fda844f15944fe1f535e5ba3719567d8c40#16cd7fda844f15944fe1f535e5ba3719567d8c40"
+source = "git+https://github.com/frandavid100/posy-ui?rev=a2ddd197fb244225eabb1ddd04a1bd2a39a5c2a0#a2ddd197fb244225eabb1ddd04a1bd2a39a5c2a0"
 dependencies = [
  "gtk4",
  "libadwaita",
@@ -2395,9 +2395,11 @@ dependencies = [
  "gridcraft-xlsx",
  "gtk4",
  "libadwaita",
+ "libc",
  "pango",
  "posy-ui",
  "serde_json",
+ "windows-sys 0.61.2",
  "zip",
 ]
 

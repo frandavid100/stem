@@ -1,0 +1,79 @@
+name: Stem for Mac
+# Builds the app for Apple silicon and tries it on Macs without GTK. It publishes nothing.
+on:
+  workflow_dispatch:
+  # Only a build of main can be published: see publish-desktop.yml.
+  push:
+    branches: [main]
+    paths: ['.github/workflows/macos.yml', 'Cargo.toml', 'packaging/macos/**', 'tools/*macos*']
+  pull_request:
+    paths:
+      - '.github/workflows/macos.yml'
+      - 'packaging/macos/**'
+      - 'tools/*macos*'
+      - 'tools/licenses.py'
+      - 'src/**'
+      - 'Cargo.*'
+concurrency:
+  group: macos-${{ github.ref }}
+  cancel-in-progress: false # A free Mac can take long to come.
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 90
+    env:
+      CARGO_INCREMENTAL: '0'
+    steps:
+      - uses: actions/checkout@v4
+      - name: GTK and packaging tools
+        run: |
+          brew install pkgconf gettext gtk4 libadwaita adwaita-icon-theme hicolor-icon-theme shared-mime-info librsvg gdk-pixbuf
+          echo "LIBRARY_PATH=$(brew --prefix gettext)/lib" >> "$GITHUB_ENV"
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: macos
+          cache-on-failure: true
+      - name: Build
+        run: cargo build --release --locked
+      - name: Test
+        run: cargo test --release --locked --no-fail-fast
+      - name: Stem.app, DMG and ZIP
+        timeout-minutes: 10
+        run: python3 tools/package_macos.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Stem-Mac
+          path: |
+            dist/macos/*.zip
+            dist/macos/*.dmg
+            dist/macos/SHA256SUMS
+            dist/macos/version.txt
+          if-no-files-found: error
+  try:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, macos-26]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: Stem-Mac
+          path: dist/macos
+      - run: tools/test_macos.sh
+      - name: Images
+        if: always()
+        shell: pwsh
+        run: ./tools/show_images.ps1 dist/macos/logs/gpu-typed.png dist/macos/logs/cairo-typed.png dist/macos/logs/format.png dist/macos/logs/replace.png 'dist/macos/logs/es ñ/ventana.png' 'dist/macos/logs/es ñ/ventana-A2.png'
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Mac-try-${{ matrix.os }}
+          path: dist/macos/logs

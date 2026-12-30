@@ -155,7 +155,7 @@ impl Grid {
             #[upgrade_or]
             glib::Propagation::Proceed,
             move |controller, _, dy| {
-                if !controller.current_event_state().contains(gdk::ModifierType::CONTROL_MASK) {
+                if !crate::gnome::control(controller.current_event_state()) {
                     return glib::Propagation::Proceed;
                 }
                 let zoom = grid.read(|d| d.sheet().zoom).unwrap_or(100) as f64;
@@ -175,13 +175,15 @@ impl Grid {
                 if grid.is_editing() {
                     return glib::Propagation::Proceed;
                 }
+                let state = crate::gnome::without_altgr(state);
                 if grid.key(key, state) {
                     return glib::Propagation::Stop;
                 }
-                let mods = gdk::ModifierType::CONTROL_MASK | gdk::ModifierType::ALT_MASK | gdk::ModifierType::SUPER_MASK;
+                // En un Mac, Opción escribe letras: `@` y `#`, por ejemplo.
+                let mods = if crate::gnome::MAC { gdk::ModifierType::SUPER_MASK } else { gdk::ModifierType::ALT_MASK | gdk::ModifierType::SUPER_MASK };
                 let dead = key.name().is_some_and(|n| n.starts_with("dead_") || n == "Multi_key");
                 let writes = dead || key.to_unicode().is_some_and(|c| !c.is_control());
-                if !writes || state.intersects(mods) {
+                if !writes || crate::gnome::control(state) || state.intersects(mods) {
                     return glib::Propagation::Proceed;
                 }
                 // La primera tecla la escribe el propio editor, con su método de entrada.
@@ -303,7 +305,7 @@ impl Grid {
         if imp.editor.is_visible() && imp.editor.compute_bounds(self).is_some_and(|r| r.contains_point(&gtk::graphene::Point::new(x as f32, y as f32))) {
             return;
         }
-        let (shift, ctrl) = (state.contains(gdk::ModifierType::SHIFT_MASK), state.contains(gdk::ModifierType::CONTROL_MASK));
+        let (shift, ctrl) = (state.contains(gdk::ModifierType::SHIFT_MASK), crate::gnome::control(state));
         let Some(mut spot) = self.spot(x, y) else { return };
         // Pulsar dos veces, o con Mayús o Ctrl, es para la celda aunque se acierte en el borde.
         if let Spot::Border(cell) = spot
@@ -742,7 +744,7 @@ impl Grid {
     fn key(&self, key: gdk::Key, state: gdk::ModifierType) -> bool {
         use gdk::Key;
         let (shift, ctrl, alt) =
-            (state.contains(gdk::ModifierType::SHIFT_MASK), state.contains(gdk::ModifierType::CONTROL_MASK), state.contains(gdk::ModifierType::ALT_MASK));
+            (state.contains(gdk::ModifierType::SHIFT_MASK), crate::gnome::control(state), state.contains(gdk::ModifierType::ALT_MASK));
         if let Some(object) = self.imp().object.get() {
             match key {
                 Key::Delete | Key::KP_Delete | Key::BackSpace => {
