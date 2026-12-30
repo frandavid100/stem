@@ -104,9 +104,22 @@ jobs:
         run: ./tools/test_windows.ps1
       - name: Installer
         run: ./tools/test_windows.ps1 -Installer
+      - name: Pictures for the Microsoft Store
+        if: matrix.os == 'windows-2022'
+        run: |
+          $folder = (New-Item dist/windows/logs/store -ItemType Directory -Force).FullName
+          Copy-Item docs/screenshots/bookshop.xlsx "$env:RUNNER_TEMP/Bookshop 2026.xlsx"
+          $env:STEM_CHECK_BOOK = "$env:RUNNER_TEMP/Bookshop 2026.xlsx"
+          $env:STEM_CHECK_PICTURES = $folder
+          $env:PATH = "$env:SystemRoot\system32;$env:SystemRoot"
+          $exe = (Get-ChildItem "$env:RUNNER_TEMP/Stem ñ portable" -Recurse -Filter stem.exe).FullName
+          $p = Start-Process $exe -RedirectStandardOutput "$folder/out.log" -RedirectStandardError "$folder/err.log" -PassThru
+          if (!$p.WaitForExit(90000)) { $p.Kill() }
+          Get-Content "$folder/out.log", "$folder/err.log"
+          if (!(Get-Content "$folder/out.log" -Raw).Contains('CAPTURAS_BIEN')) { throw 'No pictures' }
       - name: Images
         if: always() && matrix.os == 'windows-2022'
-        run: ./tools/show_images.ps1 dist/windows/logs/portable/window.png dist/windows/logs/portable/typed.png dist/windows/logs/portable/print.png 'dist/windows/logs/portable/es_ES ñ/ventana.png'
+        run: ./tools/show_images.ps1 dist/windows/logs/portable/window.png dist/windows/logs/portable/typed.png dist/windows/logs/portable/print.png 'dist/windows/logs/portable/es_ES ñ/ventana.png' dist/windows/logs/store/main.png dist/windows/logs/store/formula.png dist/windows/logs/store/chart.png
       - uses: actions/upload-artifact@v4
         if: always()
         with:
