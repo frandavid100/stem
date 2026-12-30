@@ -306,6 +306,9 @@ msgstr "Verde"
 msgid "Grid Lines"
 msgstr "Líneas de cuadrícula"
 
+msgid "Show #### When a Number Doesn't Fit"
+msgstr "Mostrar #### si un número no cabe"
+
 msgid "Header Row"
 msgstr "Fila de encabezado"
 

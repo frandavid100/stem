@@ -811,6 +811,15 @@ impl Ui {
         }
     }
 
+    /// Vuelve a pintar las hojas, también en pequeño, tras cambiar cómo se ven.
+    pub fn redraw(&self) {
+        self.pages.borrow().iter().for_each(|p| p.grid.queue_draw());
+        if let Some(sidebar) = self.sidebar.get() {
+            sidebar.draw_soon();
+        }
+        self.back_to_sheet();
+    }
+
     /// Pone las herramientas al día con la celda activa.
     pub fn update(&self) {
         let Some(page) = self.page() else { return };
@@ -1017,7 +1026,7 @@ fn document_menu(history: &gio::Menu) -> (gtk::MenuButton, Zoom) {
     section(&menu, [Zoom::item()]);
     menu.append_section(None, history);
     section(&menu, [item(t!("Save"), "win.save"), item(t!("Save As…"), "win.save-as"), item(t!("Export as PDF…"), "win.export-pdf"), item(t!("Print…"), "win.print"), item(t!("Protect with a Password…"), "win.protect")]);
-    section(&menu, [item(t!("Freeze Rows and Columns Before the Cell"), "win.freeze"), item(t!("Grid Lines"), "win.gridlines")]);
+    section(&menu, [item(t!("Freeze Rows and Columns Before the Cell"), "win.freeze"), item(t!("Grid Lines"), "win.gridlines"), item(t!("Show #### When a Number Doesn't Fit"), "app.hashes")]);
     let popover = gtk::PopoverMenu::from_model(Some(&menu));
     let zoom = Zoom::new("win.zoom-out", "win.zoom-in", &[], |percent| format!("win.zoom({percent}.0)"));
     zoom.attach(&popover);

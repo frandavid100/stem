@@ -8,6 +8,11 @@ use stem::{
     model::{BorderLine, BorderStyle, Color, Font, HAlign, RichText, Underline, VAlign, VertAlign},
 };
 
+thread_local! {
+    /// Si un número que no cabe se ve como «####», o cortado.
+    pub static HASHES: Cell<bool> = const { Cell::new(true) };
+}
+
 /// Todo lo que distingue un texto ya compuesto de otro.
 #[derive(Clone, PartialEq, Eq, Hash)]
 pub(super) struct TextKey {
@@ -457,8 +462,16 @@ impl Grid {
         }
         let right = x0 + w - 1.0 - sh.filter_button_space(c.cell) as f64 * z;
         let room = right - left - 2.0 * PAD * z;
-        let digit = self.layout(Self::text_key("0".into(), st, z)).pixel_size().0.max(1) as f64;
+        // Excel redondea a píxeles el ancho de las cifras, y con él el de las columnas: lo que cabe
+        // con ese redondeo se escribe entero, aunque aquí haya que estrechar un poco la letra.
+        let slack = stem::model::digit_slack(&st.font) as f64;
+        let digit = self.layout(Self::text_key("0".repeat(10), st, z)).pixel_size().0.max(1) as f64 / 10.0;
+        let digit = if digit <= stem::model::digit_width(&st.font) as f64 * z * slack * 1.02 { digit / slack } else { digit };
         let mut shown = look::shown(pane.wb, sh, c.cell, &v, st, room, digit);
+        let hashes = HASHES.get() || st.align.rotation != 0;
+        if !hashes && st.num_fmt.as_str() == "General" && shown.text.starts_with('#') && let Value::Number(n) = v {
+            shown.text = stem::engine::numfmt::format_general_fit_in(n, 11, pane.wb.region).unwrap_or(shown.text);
+        }
         // Nadie lee más de esto en una celda, y componer un texto enorme bloquea la ventana.
         if let Some((end, _)) = shown.text.char_indices().nth(MAX_SHOWN) {
             shown.text.truncate(end);
@@ -504,19 +517,31 @@ impl Grid {
         key.spans = spans(&write);
         let mut layout = self.layout(key.clone());
         let mut width = layout.pixel_size().0 as f64;
-        if turn == 0 && st.align.shrink && width > room {
-            let less = |size: i32| (size as f64 * room.max(1.0) / width * 0.97).max(pango::SCALE as f64) as i32;
+        let number = shown.numeric || matches!(v, Value::Number(_));
+        // El mismo hueco que al imprimir, para que la hoja y el papel digan lo mismo.
+        let fit = room + 2.0 * z;
+        let nearly = number && st.align.h != HAlign::Fill && width > room + 1.5 && width <= fit * slack + 1.5 * z;
+        if turn == 0 && width > room && (st.align.shrink || nearly) {
+            let ratio = if st.align.shrink { room.max(1.0) / width * 0.97 } else { (fit / width).min(1.0) };
+            let less = |size: i32| (size as f64 * ratio).max(pango::SCALE as f64) as i32;
             key.size = less(key.size);
             key.spans.iter_mut().for_each(|s| s.size = less(s.size));
             layout = self.layout(key.clone());
             width = layout.pixel_size().0 as f64;
-        } else if turn == 0 && (shown.numeric || matches!(v, Value::Number(_))) && width > room + 1.5 && st.align.h != HAlign::Fill {
-            let hash = self.layout(Self::text_key("#".into(), st, z)).pixel_size().0.max(1) as f64;
-            key.text = "#".repeat((room / hash).floor().max(1.0) as usize);
+        } else if turn == 0 && number && width > room + 1.5 && st.align.h != HAlign::Fill {
+            if hashes {
+                let hash = self.layout(Self::text_key("#".into(), st, z)).pixel_size().0.max(1) as f64;
+                key.text = "#".repeat((room / hash).floor().max(1.0) as usize);
+            } else {
+                key.spans.clear();
+                key.text = look::cut(&line, |text| self.layout(TextKey { text: text.into(), ..key.clone() }).pixel_size().0 as f64 <= room + 1.5);
+            }
             layout = self.layout(key.clone());
             width = layout.pixel_size().0 as f64;
         } else if let Some((ch, at)) = shown.repeat.filter(|(_, at)| line.is_char_boundary(*at)) {
-            let one = self.layout(Self::text_key(ch.to_string(), st, z)).pixel_size().0.max(1) as f64;
+            // Se mide una tira: el ancho de un solo espacio, redondeado a píxeles, dejaba el símbolo de
+            // la moneda a distinta distancia del borde en cada fila.
+            let one = self.layout(Self::text_key(ch.to_string().repeat(50), st, z)).pixel_size().0.max(1) as f64 / 50.0;
             let n = (((room - width) / one).floor().max(0.0) as usize).min(400);
             key.text.insert_str(at, &ch.to_string().repeat(n));
             layout = self.layout(key.clone());
@@ -871,12 +896,14 @@ pub(super) fn family(name: &str) -> Rc<str> {
     }
     const LAST: &str = "DejaVu Sans";
     let context = gtk::Label::new(None).pango_context();
-    let found = |name: &str| {
+    let loaded = |name: &str| {
         let mut wanted = pango::FontDescription::new();
         wanted.set_family(name);
-        context.load_font(&wanted).and_then(|f| f.describe().family()).is_some_and(|f| if cfg!(target_os = "linux") { f != LAST } else { f.eq_ignore_ascii_case(name) })
+        context.load_font(&wanted).and_then(|f| f.describe().family())
     };
+    let installed = |name: &str| loaded(name).is_some_and(|f| f.eq_ignore_ascii_case(name));
     // Windows y macOS no buscan equivalentes: o está esa misma, o se elige una de las suyas.
+    let found = |name: &str| if cfg!(target_os = "linux") { loaded(name).is_some_and(|f| f != LAST) } else { installed(name) };
     let others: &[&str] = if cfg!(windows) {
         &["Segoe UI", "Arial"]
     } else if cfg!(target_os = "macos") {
@@ -884,7 +911,9 @@ pub(super) fn family(name: &str) -> Rc<str> {
     } else {
         &["Adwaita Sans", "Inter", "Cantarell", "Liberation Sans"]
     };
-    let shown = if name.starts_with(LAST) || found(name) { name } else { others.iter().copied().find(|f| found(f)).unwrap_or(name) };
+    // Estas no tienen equivalente en el sistema, y Carlito es la que cuadra con sus anchos.
+    let like_calibri = ["Aptos", "Aptos Narrow", "Aptos Display", "Calibri Light"].iter().any(|f| f.eq_ignore_ascii_case(name));
+    let shown = if like_calibri && !installed(name) && installed("Carlito") { "Carlito" } else if name.starts_with(LAST) || found(name) { name } else { others.iter().copied().find(|f| found(f)).unwrap_or(name) };
     let shown: Rc<str> = shown.into();
     KNOWN.with_borrow_mut(|k| k.insert(name.to_string(), shown.clone()));
     shown

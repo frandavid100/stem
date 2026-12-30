@@ -346,6 +346,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7f8f80099a98041a3d1622845c271458a2d73e688351bf3cb999266764b81d48"
 
 [[package]]
+name = "core_maths"
+version = "0.1.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "77745e017f5edba1a9c1d854f6f3a52dac8a12dd5af5d2f54aecf61e43d80d30"
+dependencies = [
+ "libm",
+]
+
+[[package]]
 name = "cpubits"
 version = "0.1.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -755,11 +764,43 @@ dependencies = [
 
 [[package]]
 name = "font-types"
+version = "0.11.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "5b38ad915f6dadd993ced50848a8291a543bd41ca62bc10740d5e64e2ab4cfd7"
+dependencies = [
+ "bytemuck",
+]
+
+[[package]]
+name = "font-types"
 version = "0.12.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "6c92d9081c7ab3bd83ef1eecdfad090f3d966e3ce74106779664114cfe1a6274"
 dependencies = [
  "bytemuck",
+]
+
+[[package]]
+name = "fontconfig-parser"
+version = "0.5.9"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "371ed091fc542446597d799cc6fe2839f763edd49b89208b4cad2973674452dd"
+dependencies = [
+ "roxmltree",
+]
+
+[[package]]
+name = "fontdb"
+version = "0.23.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "457e789b3d1202543297a350643cf459f836cade38934e7a4cf6a39e7cde2905"
+dependencies = [
+ "fontconfig-parser",
+ "log",
+ "memmap2",
+ "slotmap",
+ "tinyvec",
+ "ttf-parser",
 ]
 
 [[package]]
@@ -1069,7 +1110,7 @@ dependencies = [
 [[package]]
 name = "gridcraft-calc"
 version = "0.20.0"
-source = "git+https://github.com/frandavid100/gridcraft?rev=cc0c2ab6cc2552ee1349ec6241e8977ef040c68b#cc0c2ab6cc2552ee1349ec6241e8977ef040c68b"
+source = "git+https://github.com/frandavid100/gridcraft?rev=f9a1b5741b591740c4699cabc04bd29ce62b48de#f9a1b5741b591740c4699cabc04bd29ce62b48de"
 dependencies = [
  "gridcraft-core",
  "gridcraft-formula",
@@ -1082,7 +1123,7 @@ dependencies = [
 [[package]]
 name = "gridcraft-chart"
 version = "0.20.0"
-source = "git+https://github.com/frandavid100/gridcraft?rev=cc0c2ab6cc2552ee1349ec6241e8977ef040c68b#cc0c2ab6cc2552ee1349ec6241e8977ef040c68b"
+source = "git+https://github.com/frandavid100/gridcraft?rev=f9a1b5741b591740c4699cabc04bd29ce62b48de#f9a1b5741b591740c4699cabc04bd29ce62b48de"
 dependencies = [
  "gridcraft-calc",
  "gridcraft-core",
@@ -1095,7 +1136,7 @@ dependencies = [
 [[package]]
 name = "gridcraft-core"
 version = "0.20.0"
-source = "git+https://github.com/frandavid100/gridcraft?rev=cc0c2ab6cc2552ee1349ec6241e8977ef040c68b#cc0c2ab6cc2552ee1349ec6241e8977ef040c68b"
+source = "git+https://github.com/frandavid100/gridcraft?rev=f9a1b5741b591740c4699cabc04bd29ce62b48de#f9a1b5741b591740c4699cabc04bd29ce62b48de"
 dependencies = [
  "chrono",
  "js-sys",
@@ -1106,7 +1147,7 @@ dependencies = [
 [[package]]
 name = "gridcraft-engine"
 version = "0.20.0"
-source = "git+https://github.com/frandavid100/gridcraft?rev=cc0c2ab6cc2552ee1349ec6241e8977ef040c68b#cc0c2ab6cc2552ee1349ec6241e8977ef040c68b"
+source = "git+https://github.com/frandavid100/gridcraft?rev=f9a1b5741b591740c4699cabc04bd29ce62b48de#f9a1b5741b591740c4699cabc04bd29ce62b48de"
 dependencies = [
  "cap-std",
  "craft-csv",
@@ -1138,7 +1179,7 @@ dependencies = [
 [[package]]
 name = "gridcraft-formula"
 version = "0.20.0"
-source = "git+https://github.com/frandavid100/gridcraft?rev=cc0c2ab6cc2552ee1349ec6241e8977ef040c68b#cc0c2ab6cc2552ee1349ec6241e8977ef040c68b"
+source = "git+https://github.com/frandavid100/gridcraft?rev=f9a1b5741b591740c4699cabc04bd29ce62b48de#f9a1b5741b591740c4699cabc04bd29ce62b48de"
 dependencies = [
  "gridcraft-core",
  "serde",
@@ -1149,7 +1190,7 @@ dependencies = [
 [[package]]
 name = "gridcraft-functions"
 version = "0.20.0"
-source = "git+https://github.com/frandavid100/gridcraft?rev=cc0c2ab6cc2552ee1349ec6241e8977ef040c68b#cc0c2ab6cc2552ee1349ec6241e8977ef040c68b"
+source = "git+https://github.com/frandavid100/gridcraft?rev=f9a1b5741b591740c4699cabc04bd29ce62b48de#f9a1b5741b591740c4699cabc04bd29ce62b48de"
 dependencies = [
  "gridcraft-core",
  "regex",
@@ -1158,7 +1199,7 @@ dependencies = [
 [[package]]
 name = "gridcraft-math"
 version = "0.20.0"
-source = "git+https://github.com/frandavid100/gridcraft?rev=cc0c2ab6cc2552ee1349ec6241e8977ef040c68b#cc0c2ab6cc2552ee1349ec6241e8977ef040c68b"
+source = "git+https://github.com/frandavid100/gridcraft?rev=f9a1b5741b591740c4699cabc04bd29ce62b48de#f9a1b5741b591740c4699cabc04bd29ce62b48de"
 dependencies = [
  "ratex-font",
  "ratex-layout",
@@ -1169,7 +1210,7 @@ dependencies = [
 [[package]]
 name = "gridcraft-model"
 version = "0.20.0"
-source = "git+https://github.com/frandavid100/gridcraft?rev=cc0c2ab6cc2552ee1349ec6241e8977ef040c68b#cc0c2ab6cc2552ee1349ec6241e8977ef040c68b"
+source = "git+https://github.com/frandavid100/gridcraft?rev=f9a1b5741b591740c4699cabc04bd29ce62b48de#f9a1b5741b591740c4699cabc04bd29ce62b48de"
 dependencies = [
  "gridcraft-core",
  "gridcraft-formula",
@@ -1184,7 +1225,7 @@ dependencies = [
 [[package]]
 name = "gridcraft-numfmt"
 version = "0.20.0"
-source = "git+https://github.com/frandavid100/gridcraft?rev=cc0c2ab6cc2552ee1349ec6241e8977ef040c68b#cc0c2ab6cc2552ee1349ec6241e8977ef040c68b"
+source = "git+https://github.com/frandavid100/gridcraft?rev=f9a1b5741b591740c4699cabc04bd29ce62b48de#f9a1b5741b591740c4699cabc04bd29ce62b48de"
 dependencies = [
  "gridcraft-core",
 ]
@@ -1192,20 +1233,23 @@ dependencies = [
 [[package]]
 name = "gridcraft-pdf"
 version = "0.20.0"
-source = "git+https://github.com/frandavid100/gridcraft?rev=cc0c2ab6cc2552ee1349ec6241e8977ef040c68b#cc0c2ab6cc2552ee1349ec6241e8977ef040c68b"
+source = "git+https://github.com/frandavid100/gridcraft?rev=f9a1b5741b591740c4699cabc04bd29ce62b48de#f9a1b5741b591740c4699cabc04bd29ce62b48de"
 dependencies = [
  "craft-pdf",
  "craft-stream-codecs",
+ "flate2",
+ "fontdb",
  "harfrust",
  "sha2",
- "skrifa",
+ "skrifa 0.44.0",
+ "subsetter",
  "unicode-bidi",
 ]
 
 [[package]]
 name = "gridcraft-xlsx"
 version = "0.20.0"
-source = "git+https://github.com/frandavid100/gridcraft?rev=cc0c2ab6cc2552ee1349ec6241e8977ef040c68b#cc0c2ab6cc2552ee1349ec6241e8977ef040c68b"
+source = "git+https://github.com/frandavid100/gridcraft?rev=f9a1b5741b591740c4699cabc04bd29ce62b48de#f9a1b5741b591740c4699cabc04bd29ce62b48de"
 dependencies = [
  "aes-gcm",
  "argon2",
@@ -1338,7 +1382,7 @@ checksum = "c03d949a14aa089bbb282f7dd76a498a7f684428e4257202efc119ec010376f9"
 dependencies = [
  "bitflags",
  "bytemuck",
- "read-fonts",
+ "read-fonts 0.41.0",
  "smallvec",
 ]
 
@@ -1646,6 +1690,12 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ce5d3ddc6d3fa000eb1536d85e147bfe31aacaba692ed6a876f95cb7c855be78"
 
 [[package]]
+name = "libm"
+version = "0.2.16"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "b6d2cec3eae94f9f509c767b45932f1ada8350c4bdb85af2fcab4a3c14807981"
+
+[[package]]
 name = "linux-raw-sys"
 version = "0.12.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1684,6 +1734,15 @@ name = "memchr"
 version = "2.8.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "cf8baf1c55e62ffcace7a9f06f4bd9cd3f0c4beb022d3b367256b91b87513d98"
+
+[[package]]
+name = "memmap2"
+version = "0.9.12"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "6b0ca1155a9ecc25aa12e8313a119f32edf0255fea2f44839c4ac0a12b2ac157"
+dependencies = [
+ "libc",
+]
 
 [[package]]
 name = "memoffset"
@@ -2063,12 +2122,22 @@ dependencies = [
 
 [[package]]
 name = "read-fonts"
+version = "0.39.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "c4ed38b89c2c77ff968c524145ad65fb010f38af5c7a224b53b81d47ac2daa81"
+dependencies = [
+ "bytemuck",
+ "font-types 0.11.3",
+]
+
+[[package]]
+name = "read-fonts"
 version = "0.41.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "046a7d674daf459825b32f5062056d6882db0d2f5a479fbd76ccfc870ac18709"
 dependencies = [
  "bytemuck",
- "font-types",
+ "font-types 0.12.6",
  "once_cell",
 ]
 
@@ -2115,6 +2184,12 @@ checksum = "9da7f59328b09405b181fee1018925fad50f157afb43c0c0f5c522c256dd5907"
 dependencies = [
  "memchr",
 ]
+
+[[package]]
+name = "rustc-hash"
+version = "2.1.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "2af34bff64b5830c0d8e220b4e63492bc310b6abc7a97cd7dd4e28899b98ffbf"
 
 [[package]]
 name = "rustix"
@@ -2262,12 +2337,22 @@ checksum = "33f4fe9184a62d842c9ef383018f3306d8ba224fd9d836f56d7288308847c256"
 
 [[package]]
 name = "skrifa"
+version = "0.42.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "0c34617370ae968efb7161bb2beb517d9084659aae19e24b89e3db25b46e4564"
+dependencies = [
+ "bytemuck",
+ "read-fonts 0.39.2",
+]
+
+[[package]]
+name = "skrifa"
 version = "0.44.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "819ab7d62b1d3e72d9d9dea5650bac30424f9111364bb94928dbf5ecad1baa68"
 dependencies = [
  "bytemuck",
- "read-fonts",
+ "read-fonts 0.41.0",
 ]
 
 [[package]]
@@ -2275,6 +2360,15 @@ name = "slab"
 version = "0.4.12"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "0c790de23124f9ab44544d7ac05d60440adc586479ce501c1d6d7da3cd8c9cf5"
+
+[[package]]
+name = "slotmap"
+version = "1.1.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "bdd58c3c93c3d278ca835519292445cb4b0d4dc59ccfdf7ceadaab3f8aeb4038"
+dependencies = [
+ "version_check",
+]
 
 [[package]]
 name = "smallvec"
@@ -2306,6 +2400,18 @@ dependencies = [
  "serde_json",
  "windows-sys 0.61.2",
  "zip",
+]
+
+[[package]]
+name = "subsetter"
+version = "0.2.6"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "38803281d1c23166c5ebcb455439a5d2afe711cc909cf88af72448c297756ad6"
+dependencies = [
+ "kurbo",
+ "rustc-hash",
+ "skrifa 0.42.1",
+ "write-fonts",
 ]
 
 [[package]]
@@ -2480,6 +2586,15 @@ name = "toml_writer"
 version = "1.2.0+spec-1.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "009dbb7700f11c55ef83aebbe4c0e9cf1f1ac0844bd8d6f00dc38f302026e13a"
+
+[[package]]
+name = "ttf-parser"
+version = "0.25.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "d2df906b07856748fa3f6e0ad0cbaa047052d4a7dd609e231c4f72cee8c36f31"
+dependencies = [
+ "core_maths",
+]
 
 [[package]]
 name = "typed-path"
@@ -2801,6 +2916,19 @@ name = "wit-bindgen"
 version = "0.57.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "1ebf944e87a7c253233ad6766e082e3cd714b5d03812acc24c318f549614536e"
+
+[[package]]
+name = "write-fonts"
+version = "0.48.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "cb731d4c4d93eacc69a1ad2f270f905788a98e4a3438267bcafbe08d3431c8d8"
+dependencies = [
+ "font-types 0.11.3",
+ "indexmap",
+ "kurbo",
+ "log",
+ "read-fonts 0.39.2",
+]
 
 [[package]]
 name = "writeable"
