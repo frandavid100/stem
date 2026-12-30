@@ -1,0 +1,67 @@
+name: Stem on FlatPark
+# Tells FlatPark about the newest release that carries its archive, waits for the store to have it,
+# installs it from there like anyone would, and opens a workbook. Run it by hand after a release.
+on:
+  workflow_dispatch:
+  push:
+    paths: [.github/workflows/flatpark-store.yml]
+permissions:
+  contents: read
+jobs:
+  tell:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.find.outputs.version }}
+    steps:
+      - id: find
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          tag=$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=30" --jq \
+            '[.[] | select(.draft | not) | select(any(.assets[]; .name | test("-flatpark-x86_64\\.tar\\.xz$")))] | sort_by(.published_at) | last | .tag_name')
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"; echo "version=${tag#v}" | tee -a "$GITHUB_OUTPUT"
+      - uses: flatpark/publish-action@v1
+        with:
+          app-id: io.github.frandavid100.stem
+          tag: ${{ steps.find.outputs.tag }}
+  install:
+    needs: tell
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      ID: io.github.frandavid100.stem
+      VERSION: ${{ needs.tell.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - name: Wait for the store to have this version
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -yq flatpak xvfb xdotool imagemagick dbus-x11 xdg-desktop-portal-gtk openbox
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          flatpak --user remote-add --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+          flatpak --user remote-add --if-not-exists flatpark https://dl.flatpark.org/flatpark.flatpakrepo
+          for i in $(seq 25); do
+            flatpak --user update --appstream flatpark >/dev/null 2>&1 || true
+            flatpak --user remote-info flatpark "$ID" | tee info.txt
+            grep -q "Version: $VERSION\$" info.txt && exit 0
+            sleep 60
+          done
+          echo "::error::FlatPark does not have $VERSION yet"; exit 1
+      - name: Install it and open a workbook
+        run: |
+          flatpak --user install -y --noninteractive flatpark "$ID" >/dev/null
+          flatpak --user info "$ID"
+          cp docs/screenshots/bookshop.xlsx "$HOME/Bookshop.xlsx"
+          cat > start.sh <<'S'
+          openbox & sleep 1
+          flatpak run --user --file-forwarding --env=GSK_RENDERER=cairo "$ID" @@u "file://$HOME/Bookshop.xlsx" @@ >stem.log 2>&1 &
+          for i in $(seq 40); do sleep 1; xdotool search --name Bookshop >/dev/null 2>&1 && break; done
+          sleep 4
+          import -window root open.png
+          xdotool search --name Bookshop >/dev/null; found=$?
+          flatpak kill "$ID"; exit $found
+          S
+          xvfb-run -a -s '-screen 0 1400x1000x24' dbus-run-session -- bash start.sh
+          convert open.png -colors 64 png8:small.png
+          echo "SHOT $(base64 -w0 small.png)"
