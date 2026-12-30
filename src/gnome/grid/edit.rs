@@ -269,10 +269,16 @@ impl Grid {
         let natural = layout.pixel_size().0 + 14;
         let room = (g.size.0 as i32 - r.x() as i32 - 4).max(r.width() as i32);
         let width = natural.clamp(r.width() as i32 - 1, room).max(20);
+        let place = |height: i32| {
+            imp.editor.measure(gtk::Orientation::Horizontal, height);
+            imp.editor.size_allocate(&gtk::Allocation::new(r.x() as i32, r.y() as i32, width, height), -1);
+        };
+        // GtkTextView no mide su alto para el ancho que se le pide, sino para el que ya tiene.
+        if imp.editor.width() != width {
+            place((g.size.1 as i32).max(1));
+        }
         let (_, height, ..) = imp.editor.measure(gtk::Orientation::Vertical, width);
-        let height = height.max(r.height() as i32 - 1);
-        imp.editor.measure(gtk::Orientation::Horizontal, height);
-        imp.editor.size_allocate(&gtk::Allocation::new(r.x() as i32, r.y() as i32, width, height), -1);
+        place(height.max(r.height() as i32 - 1));
     }
 
     fn typed(&self) {
