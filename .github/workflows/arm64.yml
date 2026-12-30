@@ -1,0 +1,96 @@
+name: Stem for ARM
+# Builds the Flatpak and the FlatPark archive for ARM on an ARM machine, and tries both.
+# A release workflow calls it so every version carries both architectures. By hand it can also add
+# them to a version that is already published, without replacing any file.
+on:
+  pull_request:
+    paths: ['.github/workflows/arm64.yml', 'packaging/*.sh', 'Cargo.*']
+  workflow_call:
+    inputs:
+      source: { type: string, required: true }
+  workflow_dispatch:
+    inputs:
+      source:
+        description: Published version to build, such as v0.1.0-alpha.7
+        required: true
+      publish:
+        description: Add the packages to that version
+        type: boolean
+        default: false
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      # The code of that version, packaged with today's scripts.
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.source || github.sha }}
+          path: source
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with: { workspaces: source, cache-on-failure: true }
+      - name: Tools
+        run: |
+          bash packaging/ci-flatpak-tools.sh
+          sudo env DEBIAN_FRONTEND=noninteractive apt-get install -yq libgtk-4-dev libadwaita-1-dev libglib2.0-dev-bin
+      - name: Build
+        working-directory: source
+        run: cargo build --release --locked
+      - name: Test
+        working-directory: source
+        run: xvfb-run -a dbus-run-session -- cargo test --release --locked --no-fail-fast
+      - name: Package
+        run: |
+          mkdir dist
+          cp packaging/*.sh source/packaging/
+          source/packaging/build-bundle.sh target/release/stem "$PWD/dist"
+          packaging/flatpark-tree.sh dist/Stem-*-aarch64.flatpak dist
+          (cd dist && for file in Stem-*; do sha256sum "$file" > "$file.sha256"; done && cat ./*.sha256 && ls -l)
+          git -C source rev-parse HEAD > commit.txt
+      - name: Try the Flatpak from GitHub
+        run: |
+          flatpak --user install -y --noninteractive dist/Stem-*-aarch64.flatpak
+          packaging/flatpak-smoke.sh shots/github
+          flatpak --user uninstall -y --noninteractive io.github.frandavid100.stem
+      - name: Try the package for FlatPark
+        run: |
+          packaging/flatpark-check.sh dist/*-flatpark-aarch64.tar.xz
+          packaging/flatpak-smoke.sh shots/flatpark
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Stem-ARM
+          path: |
+            dist/
+            commit.txt
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: Stem-ARM-screenshots, path: shots/ }
+  publish:
+    needs: build
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.publish && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TAG: ${{ inputs.source }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { name: Stem-ARM }
+      - run: |
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[a-z]+\.[0-9]+)?$ ]]
+          test "$(gh release view "$TAG" --json isDraft --jq .isDraft)" = false
+          test "$(gh api "repos/$GH_REPO/commits/$TAG" --jq .sha)" = "$(cat commit.txt)"
+          cd dist
+          ls "Stem-${TAG#v}-aarch64.flatpak" "Stem-${TAG#v}-flatpark-aarch64.tar.xz"
+          sha256sum --check ./*.sha256
+          gh release upload "$TAG" Stem-*

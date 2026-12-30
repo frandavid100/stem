@@ -1,129 +1,33 @@
 name: FlatPark package
-# Installs the FlatPark package on GNOME 51, from the published bundle, and starts it with a workbook.
+# Installs the FlatPark package on GNOME 51, from the published bundle, and tries it with a workbook.
 on:
   push:
-    paths: [packaging/flatpark/**, packaging/flatpark-tree.sh, .github/workflows/flatpark.yml]
+    paths: [packaging/flatpark/**, packaging/flatpark-*.sh, packaging/flatpak-smoke.sh, .github/workflows/flatpark.yml]
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
   check:
-    if: ${{ !contains(github.event.head_commit.message, '[check-public-archive]') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:
-      ID: io.github.frandavid100.stem
       GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v4
         with: { persist-credentials: false }
       - name: Tools
-        run: |
-          sudo apt-get update -q
-          sudo apt-get install -yq flatpak flatpak-builder ostree libarchive-tools appstream desktop-file-utils xvfb xdotool imagemagick dbus-x11 xdg-desktop-portal-gtk openbox
-          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
-          flatpak --user remote-add --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
-          flatpak --user install -y --noninteractive flathub org.gnome.Platform//51 org.gnome.Sdk//51 >/dev/null
-          git clone -q --depth 1 https://github.com/flatpark/flatpark "$HOME/flatpark"
+        run: bash packaging/ci-flatpak-tools.sh
       - name: Make the archive from the published bundle
         run: |
-          tag=$(sed -n 's#.*/download/\(v[^/]*\)/.*#\1#p' packaging/flatpark/$ID.yml)
+          tag=$(sed -n 's#.*/download/\(v[^/]*\)/.*#\1#p' packaging/flatpark/io.github.frandavid100.stem.yml | head -1)
           mkdir -p dist
           gh release download "$tag" --dir dist --pattern 'Stem-*-x86_64.flatpak' --pattern SHA256SUMS
           (cd dist && sha256sum --check --ignore-missing SHA256SUMS)
           packaging/flatpark-tree.sh dist/Stem-*-x86_64.flatpak dist
-          archive=$(ls dist/*-flatpark-x86_64.tar.xz)
-          sha256sum "$archive"; stat -c %s "$archive"
-          grep "sha256:" packaging/flatpark/$ID.yml
       - name: Build and install the package
-        run: |
-          app="$HOME/flatpark/registry/$ID"
-          rm -rf "$app"; cp -R packaging/flatpark "$app"
-          appstreamcli validate --no-net "$app/$ID.metainfo.xml"
-          (cd "$HOME/flatpark" && npm ci --silent --prefix site && node scripts/audit-descriptor.mjs "registry/$ID/flatpark.yml")
-          # The same archive, served from this machine, so it can be tried before it is published.
-          python3 -m http.server 8099 --bind 127.0.0.1 --directory dist >/dev/null 2>&1 &
-          sleep 1
-          archive=$(basename dist/*-flatpark-x86_64.tar.xz)
-          sed -i "s#url: https://.*#url: http://127.0.0.1:8099/$archive#;s/sha256: .*/sha256: $(sha256sum "dist/$archive" | cut -d' ' -f1)/;s/size: .*/size: $(stat -c %s "dist/$archive")/" "$app/$ID.yml"
-          flatpak-builder --user --disable-rofiles-fuse --repo=repo --force-clean build "$app/$ID.yml"
-          flatpak --user remote-add --no-gpg-verify local "file://$PWD/repo"
-          flatpak --user install -y --noninteractive local "$ID"
-          flatpak info --user --show-permissions "$ID"
-      - name: Start it with a workbook
-        run: |
-          mkdir -p shots; cp docs/screenshots/bookshop.xlsx "$HOME/Bookshop.xlsx"
-          cat > start.sh <<'S'
-          openbox & sleep 1
-          flatpak run --user --file-forwarding --env=GSK_RENDERER=cairo "$ID" @@u "file://$HOME/Bookshop.xlsx" @@ >stem.log 2>&1 &
-          for i in $(seq 40); do sleep 1; xdotool search --name Bookshop >/dev/null 2>&1 && break; done
-          sleep 4
-          import -window root shots/open.png
-          w=$(xdotool search --name Bookshop | tail -1); eval "$(xdotool getwindowgeometry --shell "$w")"
-          xdotool mousemove $((X+720)) $((Y+362)) click 1; sleep 1; xdotool type --delay 80 '=2+3'; xdotool key Return; sleep 1
-          xdotool key ctrl+s; sleep 4
-          import -window root shots/edited.png
-          flatpak ps; flatpak kill "$ID"; cat stem.log
-          test -n "$w"
-          S
-          sleep 1; xvfb-run -a -s '-screen 0 1400x1000x24' dbus-run-session -- bash -e start.sh
-          unzip -p "$HOME/Bookshop.xlsx" xl/worksheets/sheet1.xml | grep -o '<f>2+3</f>'
-          ls -R "$HOME/.var/app/$ID" | head -30
-          # A small copy in the log, for sessions that can read logs but not artifacts.
-          convert shots/open.png shots/edited.png +append -resize 1600x -colors 64 png8:small.png
-          echo "SHOT $(base64 -w0 small.png)"
+        run: packaging/flatpark-check.sh dist/*-flatpark-x86_64.tar.xz
+      - name: Try it with a workbook
+        run: packaging/flatpak-smoke.sh shots
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: flatpark-check, path: shots/ }
-  # Adds the archive to a release that is already public, once the store page has been approved.
-  # It never replaces a file, and only accepts the exact archive that the package pins.
-  publish:
-    needs: check
-    if: github.event_name == 'push' && contains(github.event.head_commit.message, '[publish-flatpark-archive]')
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    permissions:
-      contents: write
-    env:
-      GH_TOKEN: ${{ github.token }}
-      MANIFEST: packaging/flatpark/io.github.frandavid100.stem.yml
-    steps:
-      - uses: actions/checkout@v4
-        with: { persist-credentials: false }
-      - run: |
-          sudo apt-get update -q; sudo apt-get install -yq ostree
-          tag=$(sed -n 's#.*/download/\(v[^/]*\)/.*#\1#p' "$MANIFEST")
-          mkdir dist
-          gh release download "$tag" --dir dist --pattern 'Stem-*-x86_64.flatpak' --pattern SHA256SUMS
-          (cd dist && sha256sum --check --ignore-missing SHA256SUMS)
-          archive=$(packaging/flatpark-tree.sh dist/Stem-*-x86_64.flatpak dist)
-          echo "$(sed -n 's/.*sha256: //p' "$MANIFEST")  $archive" | sha256sum --check
-          gh release upload "$tag" "$archive"
-  # FlatPark's own checks, with the archive that anyone can download.
-  public:
-    needs: publish
-    if: ${{ !cancelled() && (needs.publish.result == 'success' || contains(github.event.head_commit.message, '[check-public-archive]')) }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 20
-    env:
-      ID: io.github.frandavid100.stem
-      GITHUB_TOKEN: ${{ github.token }}
-      FLATPARK_ALLOW_SHALLOW: 1
-      INSTALL_RUNTIME: 1
-    steps:
-      - uses: actions/checkout@v4
-        with: { persist-credentials: false }
-      - run: |
-          sudo apt-get update -q
-          sudo apt-get install -yq flatpak flatpak-builder ostree libarchive-tools appstream jq bubblewrap
-          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
-          flatpak --user remote-add --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
-          git clone -q --depth 1 https://github.com/flatpark/flatpark "$HOME/flatpark"
-          cp -R packaging/flatpark "$HOME/flatpark/registry/$ID"
-          cd "$HOME/flatpark"
-          npm ci --silent --prefix site
-          node scripts/read-descriptor.mjs "registry/$ID/flatpark.yml"
-          node scripts/audit-descriptor.mjs "registry/$ID/flatpark.yml"
-          (cd "registry/$ID" && ./resolve-update.sh)
-          ./scripts/check-apply-extra.sh "$ID"
-          dbus-run-session -- ./scripts/publish.sh --verify "$ID"
