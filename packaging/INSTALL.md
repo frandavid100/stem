@@ -8,17 +8,17 @@ updates. The rest of this page is for the package you download from GitHub.
 There are two packages: `x86_64` for most computers and `aarch64` for ARM ones. The ARM one has only been
 tried on a test machine, not by hand on a real computer.
 
-Open the downloaded `Stem-0.1.0-alpha.7-x86_64.flatpak` with GNOME Software and choose Install. If it
+Open the downloaded `Stem-0.1.0-alpha.8-x86_64.flatpak` with GNOME Software and choose Install. If it
 doesn't offer to add the source of the GNOME runtime, use a terminal in the folder of the download:
 
 ```sh
 flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
-flatpak install --user ./Stem-0.1.0-alpha.7-x86_64.flatpak
+flatpak install --user ./Stem-0.1.0-alpha.8-x86_64.flatpak
 flatpak run --user --branch=alpha io.github.frandavid100.stem
 ```
 
-Stem needs the GNOME 51 runtime from Flathub (GNOME 49 for the x86_64 package of 0.1.0-alpha.7). If you
-don't have it, it is downloaded the first time and is much larger than Stem itself.
+Stem needs the GNOME 51 runtime from Flathub. If you don't have it, it is downloaded the first time and
+is much larger than Stem itself.
 
 Stem has no access to your home folder: it opens the files you choose, and can read your Templates
 folder. It does not use the network.
