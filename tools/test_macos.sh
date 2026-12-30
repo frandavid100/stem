@@ -50,7 +50,8 @@ try_open() {
   before=$(shasum "$book")
   # Una a una: GTK reconoce cada tecla por su milisegundo, y de golpe `=6*7` se queda en `=666`.
   osascript -e 'tell application "System Events"' -e 'repeat with letter in characters of "=6*7"' -e 'keystroke letter' -e 'delay 0.2' -e 'end repeat' \
-    -e 'key code 36' -e 'delay 1' -e 'keystroke "s" using command down' -e 'end tell'
+    -e 'key code 36' -e 'delay 1' -e 'key code 19 using option down' -e 'delay 1' -e 'key code 36' -e 'delay 1' \
+    -e 'keystroke "s" using command down' -e 'end tell'
   for _ in $(seq 60); do
     sleep 2
     after=$(shasum "$book")
@@ -75,7 +76,34 @@ try_open() {
     sleep 2
     screencapture -x "$logs/replace.png" || true
     osascript -e 'tell application "System Events" to key code 53'
+    sleep 1
+    # «Acerca de», en el menú de la aplicación: al abrirlo, macOS mira si está activado.
+    osascript -e 'tell application "System Events" to tell (first process whose frontmost is true)' \
+      -e 'click menu bar item 2 of menu bar 1' -e 'delay 1' \
+      -e 'set aboutItem to menu item 1 of menu 1 of menu bar item 2 of menu bar 1' \
+      -e 'if not (enabled of aboutItem) then error "About Stem is disabled"' -e 'click aboutItem' -e 'end tell' \
+      || { screencapture -x "$logs/about.png"; return 1; }
+    sleep 2
+    screencapture -x "$logs/about.png" || true
+    osascript -e 'tell application "System Events" to key code 53'
+    sleep 1
+    # Salir desde el Dock («Quit»; el último es «Force Quit») con cambios sin guardar: tiene que preguntar, y al cancelar todo sigue ahí.
+    local other
+    other=$(shasum "$logs/otro.xlsx")
+    osascript -e 'tell application "System Events"' -e 'keystroke "7"' -e 'delay 1' -e 'key code 36' -e 'delay 1' \
+      -e 'tell process "Dock"' -e 'perform action "AXShowMenu" of UI element "Stem" of list 1' -e 'delay 2' \
+      -e 'click menu item "Quit" of menu 1 of UI element "Stem" of list 1' -e 'end tell' -e 'end tell' \
+      || { screencapture -x "$logs/dock.png"; echo "$name: could not quit from the Dock"; return 1; }
+    sleep 5
+    screencapture -x "$logs/dock.png" || true
+    pgrep -x stem >/dev/null || { echo "$name: quitting from the Dock lost unsaved changes"; return 1; }
+    [ "$other" = "$(shasum "$logs/otro.xlsx")" ] || { echo "$name: it saved without asking"; return 1; }
+    osascript -e 'tell application "System Events"' -e 'key code 53' -e 'delay 1' -e 'keystroke "s" using command down' -e 'end tell'
+    sleep 5
+    [ "$other" != "$(shasum "$logs/otro.xlsx")" ] || { echo "$name: the change was not there after cancelling"; return 1; }
   fi
+  # Opción escribe: con el teclado de Estados Unidos, Opción y 2 es ™, como la arroba en el español.
+  unzip -p "$book" 'xl/*.xml' | grep -q '™' || { echo "$name: Option did not write"; return 1; }
   osascript -e 'tell application "Stem" to quit' || true
   for _ in $(seq 30); do pgrep -x stem >/dev/null || break; sleep 1; done
   if pgrep -x stem; then echo "$name: Stem did not quit"; return 1; fi

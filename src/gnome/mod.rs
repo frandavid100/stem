@@ -17,26 +17,15 @@ use ui::Ui;
 pub const APP_ID: &str = "io.github.frandavid100.stem";
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 
-const MAC: bool = cfg!(target_os = "macos");
-
-/// El atajo que se enseña: en un Mac, con Comando en vez de Control. Allí Comando y H oculta la
-/// aplicación, así que Reemplazar lleva también Mayúsculas.
-fn for_system(keys: &str) -> String {
-    if MAC && keys == "<Control>h" {
-        return "<Shift><Meta>h".into();
-    }
-    if MAC { keys.replace("<Control>", "<Meta>") } else { keys.to_string() }
-}
-
-/// Si está pulsada la tecla Control o, en un Mac, también Comando.
-fn control(state: gdk::ModifierType) -> bool {
-    state.contains(gdk::ModifierType::CONTROL_MASK) || MAC && state.contains(gdk::ModifierType::META_MASK)
-}
-
 /// En Windows, AltGr llega como Control y Alt a la vez: `€` y `@` son letras, no atajos.
 fn without_altgr(state: gdk::ModifierType) -> gdk::ModifierType {
     let both = gdk::ModifierType::CONTROL_MASK | gdk::ModifierType::ALT_MASK;
     if cfg!(windows) && state.contains(both) { state - both } else { state }
+}
+
+/// Los modificadores de una tecla como si fuera Linux: en un Mac, Comando llega como Control.
+fn key_state(key: gdk::Key, state: gdk::ModifierType) -> gdk::ModifierType {
+    posy_ui::keys::state(key, without_altgr(state))
 }
 
 const CSS: &str = "
@@ -94,10 +83,7 @@ pub fn run() -> glib::ExitCode {
             ("win.shortcuts", &["<Control>question"]),
             ("app.quit", &["<Control>q"]),
         ] {
-            // En un Mac se usan con Comando, pero siguen valiendo con Control.
-            let command = keys.iter().filter(|_| MAC).map(|k| for_system(k));
-            let keys: Vec<String> = command.chain(keys.iter().map(|k| k.to_string())).collect();
-            app.set_accels_for_action(action, &keys.iter().map(String::as_str).collect::<Vec<_>>());
+            posy_ui::keys::set_accels(app, action, keys);
         }
         let quit = gio::ActionEntry::builder("quit")
             .activate(|app: &adw::Application, _, _| {
@@ -107,6 +93,15 @@ pub fn run() -> glib::ExitCode {
             })
             .build();
         app.add_action_entries([quit]);
+        // El menú que GTK pone en la barra de un Mac busca «Acerca de» en la aplicación.
+        #[cfg(target_os = "macos")]
+        app.add_action_entries([gio::ActionEntry::builder("about")
+            .activate(|app: &adw::Application, _, _| {
+                if let Some(window) = app.active_window() {
+                    let _ = WidgetExt::activate_action(&window, "win.about", None);
+                }
+            })
+            .build()]);
         // La preferencia vale para todos los libros, no se guarda en ellos.
         let hashes = recent::setting("hashes") != "off";
         grid::HASHES.set(hashes);
