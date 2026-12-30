@@ -1412,3 +1412,42 @@ msgstr "Minigráficos: {n}"
 
 msgid "Print it from the app that has opened"
 msgstr "Imprímelo desde la aplicación que se ha abierto"
+
+msgid "Trendline…"
+msgstr "Línea de tendencia…"
+
+msgid "Trendline"
+msgstr "Línea de tendencia"
+
+msgid "All"
+msgstr "Todas"
+
+msgid "Linear"
+msgstr "Lineal"
+
+msgid "Exponential"
+msgstr "Exponencial"
+
+msgid "Logarithmic"
+msgstr "Logarítmica"
+
+msgid "Polynomial"
+msgstr "Polinómica"
+
+msgid "Power"
+msgstr "Potencial"
+
+msgid "Moving Average"
+msgstr "Media móvil"
+
+msgid "Degree"
+msgstr "Grado"
+
+msgid "Points to Average"
+msgstr "Puntos por media"
+
+msgid "Show Equation"
+msgstr "Mostrar la ecuación"
+
+msgid "Show R²"
+msgstr "Mostrar R²"
