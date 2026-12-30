@@ -7,8 +7,10 @@ shots=$(mkdir -p "${1:?Uso: flatpak-smoke.sh CARPETA}" && realpath "$1")
 export ID=io.github.frandavid100.stem SHOTS=$shots BOOK=$HOME/Bookshop.xlsx
 cp "$(dirname "$0")/../docs/screenshots/bookshop.xlsx" "$BOOK"
 flatpak info "$ID"
+# Carpeta propia para cada prueba: el portal de documentos de una sesión anterior estorba a la siguiente.
+export XDG_RUNTIME_DIR=$(mktemp -d)
 # Stem cuenta con estas letras para los anchos y el PDF.
-flatpak run --command=fc-list "$ID" : family | sort -u >"$shots/fonts.txt"
+dbus-run-session -- flatpak run --command=fc-list "$ID" : family 2>/dev/null | sort -u >"$shots/fonts.txt"
 cat "$shots/fonts.txt"
 for font in Carlito Caladea "Liberation Sans"; do grep -q "$font" "$shots/fonts.txt" || { echo "Falta $font" >&2; exit 1; }; done
 cat > "$shots/session.sh" <<'S'
@@ -27,6 +29,7 @@ at 720 362; xdotool type --delay 80 '=2+3'; xdotool key Return; sleep 1; xdotool
 shot saved
 flatpak kill "$ID"
 S
+XDG_RUNTIME_DIR=$(mktemp -d)
 xvfb-run -a -s '-screen 0 1400x1000x24' dbus-run-session -- bash "$shots/session.sh" || { cat "$shots/stem.log"; exit 1; }
 unzip -p "$BOOK" xl/worksheets/sheet1.xml | grep -o '<f>2+3</f>'
 for image in "$shots"/*.png; do
