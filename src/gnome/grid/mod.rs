@@ -187,6 +187,10 @@ mod imp {
         pub drawings: RefCell<HashMap<(usize, u32, u32), (std::sync::Weak<Vec<u8>>, Option<gsk::RenderNode>)>>,
         pub charts: RefCell<HashMap<objects::ChartKey, gsk::RenderNode>>,
         pub chart_sheets: RefCell<Rc<chart_sheets::ChartSheets>>,
+        /// Las sombras ya pasadas a imagen, por dónde está cada una.
+        pub shadows: RefCell<HashMap<usize, (std::rc::Weak<gridcraft_xlsx::ShadowImage>, gdk::MemoryTexture)>>,
+        /// Los puntos de las imágenes con partes transparentes, para que su sombra las siga.
+        pub pixels: RefCell<HashMap<usize, (std::sync::Weak<Vec<u8>>, Option<objects::Pixels>)>>,
         /// Desplazamiento de cada hoja, para volver donde se estaba.
         pub places: RefCell<HashMap<u64, (f64, f64)>>,
         pub shown_sheet: Cell<u64>,
@@ -228,6 +232,8 @@ mod imp {
                 drawings: Default::default(),
                 charts: Default::default(),
                 chart_sheets: Default::default(),
+                shadows: Default::default(),
+                pixels: Default::default(),
                 places: Default::default(),
                 shown_sheet: Default::default(),
                 drag: Default::default(),
