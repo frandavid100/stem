@@ -2,12 +2,12 @@
 
 Stem is an experimental build for x86_64, not a Flathub release. Work on copies of important files.
 
-Open the downloaded `Stem-0.1.0-alpha.6-x86_64.flatpak` with GNOME Software and choose Install. If it
+Open the downloaded `Stem-0.1.0-alpha.7-x86_64.flatpak` with GNOME Software and choose Install. If it
 doesn't offer to add the source of the GNOME runtime, use a terminal in the folder of the download:
 
 ```sh
 flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
-flatpak install --user ./Stem-0.1.0-alpha.6-x86_64.flatpak
+flatpak install --user ./Stem-0.1.0-alpha.7-x86_64.flatpak
 flatpak run --user --branch=alpha io.github.frandavid100.stem
 ```
 
