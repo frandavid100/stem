@@ -38,6 +38,8 @@ pub fn run() -> glib::ExitCode {
     app.connect_startup(|app| {
         glib::set_application_name("Stem");
         recent::apply_theme();
+        // Al imprimir y en los PDF, la letra del libro o una de sus mismos anchos.
+        stem::engine::cmd::print::use_installed_fonts(true);
         // La prueba con muchos archivos no deja copias por recuperar.
         if std::env::var_os("STEM_CHECK").is_none() {
             start::watch();
