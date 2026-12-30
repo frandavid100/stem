@@ -37,7 +37,8 @@ try_open() {
   shift
   cp "$logs/es ñ/"*.xlsx "$book"
   open "$@" --stdout "$logs/$name.log" --stderr "$logs/$name.log" -a "$app" "$book"
-  sleep 8
+  # Sin tarjeta gráfica, la primera ventana tarda en pintarse.
+  if [ "$name" = gpu ]; then sleep 45; else sleep 8; fi
   screencapture -x "$logs/$name-opened.png" || true
   if ! pgrep -x stem; then
     echo 'Stem closed by itself'

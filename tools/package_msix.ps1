@@ -52,6 +52,8 @@ $config.resources.SelectNodes('packaging') | ForEach-Object { [void]$config.reso
 $config.Save("$work\priconfig.xml")
 Invoke-Kit makepri.exe @('new', '/pr', $index, '/cf', "$work\priconfig.xml", '/mn', "$index\AppxManifest.xml", '/of', "$index\resources.pri", '/o')
 Copy-Item "$index/*" $stage -Recurse -Force
+# In an MSIX, GTK trusts this index of MSYS2, which doesn't list the icons of Stem.
+Remove-Item "$stage/share/icons/hicolor/icon-theme.cache" -ErrorAction SilentlyContinue
 
 $revision = (Get-Content "$stage/BUILD.json" -Raw | ConvertFrom-Json).source
 Set-Content "$stage/README.txt" @"
