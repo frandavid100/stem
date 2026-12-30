@@ -21,15 +21,6 @@ any file. There are no automatic updates, and Mac versions don't come out with e
 - Without the font of a workbook, such as Calibri, Stem shows Helvetica Neue. The file keeps its font.
 - The language and the number format are those of macOS.
 
-## If the window is black
-
-The Macs that check Stem have no graphics card, so drawing with a real one is not checked. Start
-Stem from Terminal without it, and please tell us. Some letters lose a pixel at the top that way:
-
-```sh
-GSK_RENDERER=cairo /Applications/Stem.app/Contents/MacOS/stem
-```
-
 ## How it is made
 
 [The workflow](../.github/workflows/macos.yml) builds with the GTK of Homebrew and runs the tests,
