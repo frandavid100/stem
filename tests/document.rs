@@ -348,3 +348,34 @@ fn a_formula_knows_the_file_it_is_in() {
     assert_eq!(name(&Document::from_template(&first, "nuevo".into()).unwrap()), "");
     std::fs::remove_dir_all(&folder).unwrap();
 }
+
+#[test]
+fn a_trendline_is_put_changed_kept_and_removed() {
+    use serde_json::json;
+    use stem::model::TrendlineKind;
+    let path = std::env::temp_dir().join(format!("stem-tendencia-{}.xlsx", std::process::id()));
+    let mut doc = Document::blank("Prueba".into());
+    for (i, y) in ["Y", "3", "5", "7", "9.5"].iter().enumerate() {
+        doc.enter(0, cell(&format!("A{}", i + 1)), if i == 0 { "X" } else { ["1", "2", "3", "4"][i - 1] }, false, false).unwrap();
+        doc.enter(0, cell(&format!("B{}", i + 1)), y, false, false).unwrap();
+    }
+    doc.run("selection.set", json!({"range": "A1:B5"})).unwrap();
+    doc.run("insert.chart", json!({"type": "scatter", "range": "A1:B5"})).unwrap();
+    let id = doc.sheet().charts[0].id;
+    let lines = |doc: &Document| doc.sheet().charts[0].series[0].trendlines.clone();
+    doc.run("chart.trendline", json!({"chart": id, "forward": 2, "displayEquation": true, "displayRSquared": true})).unwrap();
+    doc.run("chart.trendline", json!({"chart": id, "type": "polynomial", "order": 3, "displayEquation": true})).unwrap();
+    let is = lines(&doc);
+    assert_eq!((is.len(), is[0].kind, is[0].forward, is[0].display_equation, is[0].display_r_squared), (1, TrendlineKind::Polynomial(3), 2.0, true, false));
+    doc.run("edit.undo", json!({})).unwrap();
+    let is = lines(&doc);
+    assert_eq!((is.len(), is[0].kind, is[0].display_r_squared), (1, TrendlineKind::Linear, true));
+    doc.save(&path).unwrap();
+    let mut back = Document::open(&path, None).unwrap();
+    // El color vuelve como se escribió, no como color del tema.
+    let kept = lines(&back);
+    assert_eq!((kept.len(), kept[0].kind, kept[0].forward, kept[0].display_equation, kept[0].dash), (1, is[0].kind, 2.0, true, is[0].dash));
+    back.run("chart.trendline", json!({"chart": back.sheet().charts[0].id, "on": false})).unwrap();
+    assert!(lines(&back).is_empty());
+    std::fs::remove_file(&path).unwrap();
+}

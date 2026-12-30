@@ -465,7 +465,7 @@ impl Ui {
     }
 
     fn add_actions(self: &Rc<Self>) {
-        let plain: [(&str, fn(&Rc<Ui>)); 30] = [
+        let plain: [(&str, fn(&Rc<Ui>)); 31] = [
             ("new", |ui| ui.new_document()),
             ("recoverable", |ui| {
                 ui.new_document();
@@ -507,6 +507,7 @@ impl Ui {
                 }
             }),
             ("chart-title", |ui| dialogs::chart_title(ui)),
+            ("chart-trendline", |ui| dialogs::chart_trendline(ui)),
             ("note", |ui| dialogs::note(ui)),
             ("link", |ui| dialogs::link(ui)),
             ("note-add", |ui| dialogs::note(ui)),
@@ -991,6 +992,7 @@ impl Ui {
         let chart = object.filter(|o| o.kind == ObjKind::Chart).and_then(|o| sheet.charts.iter().find(|c| c.id == o.id));
         self.enable("run-chart", chart.is_some());
         self.enable("chart-title", chart.is_some());
+        self.enable("chart-trendline", chart.is_some_and(|c| !stem::document::trend_series(c).is_empty()));
         for (on, names) in [
             (sheet.comments.contains_key(&selection.active), ["run-note", "note-edit", "note-add"]),
             (sheet.hyperlinks.contains_key(&selection.active), ["run-link", "link-edit", "link-add"]),
@@ -1018,7 +1020,7 @@ impl Ui {
             self.enable(name, shown.is_none());
         }
         if shown.is_some() {
-            for name in ["zoom-in", "zoom-out", "repeat", "run-table", "run-no-table", "run-object", "run-image", "run-chart", "chart-title", "run-cells"] {
+            for name in ["zoom-in", "zoom-out", "repeat", "run-table", "run-no-table", "run-object", "run-image", "run-chart", "chart-title", "chart-trendline", "run-cells"] {
                 self.enable(name, false);
             }
             for name in ["run-note", "note-edit", "note-add", "run-link", "link-edit", "link-add"].into_iter().chain(TOGGLES.map(|(name, ..)| name)) {

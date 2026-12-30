@@ -252,6 +252,129 @@ pub fn chart_title(ui: &Rc<Ui>) {
     });
 }
 
+/// La línea de tendencia de una serie, o de todas a la vez.
+pub fn chart_trendline(ui: &Rc<Ui>) {
+    use stem::model::{Trendline, TrendlineKind as Kind};
+    const KINDS: [&str; 6] = ["linear", "exponential", "logarithmic", "polynomial", "power", "movingAverage"];
+    let Some(page) = ui.page() else { return };
+    let Some(object) = page.grid.selected_object() else { return };
+    let (series, names, lines) = {
+        let doc = page.doc.borrow();
+        let Some(chart) = doc.sheet().charts.iter().find(|c| c.id == object.id) else { return };
+        let series = stem::document::trend_series(chart);
+        let data = gridcraft_chart::resolve(doc.wb(), doc.sheet_index(), chart);
+        let names: Vec<String> = series.iter().map(|i| data.series.get(*i).map(|s| s.name.clone()).unwrap_or_default()).collect();
+        let lines: Vec<Option<Trendline>> = series.iter().map(|i| chart.series[*i].trendlines.first().cloned()).collect();
+        (series, names, lines)
+    };
+    if series.is_empty() {
+        return;
+    }
+    let several = series.len() > 1;
+    let list = gtk::ListBox::builder().selection_mode(gtk::SelectionMode::None).width_request(340).css_classes(["boxed-list"]).build();
+    let combo = |title: String, options: &[String]| {
+        let options: Vec<&str> = options.iter().map(String::as_str).collect();
+        adw::ComboRow::builder().title(title).model(&gtk::StringList::new(&options)).build()
+    };
+    let which = combo(t!("Series"), &std::iter::once(t!("All")).chain(names).collect::<Vec<_>>());
+    let kind = combo(t!("Type"), &[t!("None"), t!("Linear"), t!("Exponential"), t!("Logarithmic"), t!("Polynomial"), t!("Power"), t!("Moving Average")]);
+    let order = adw::SpinRow::with_range(2.0, 6.0, 1.0);
+    order.set_title(&t!("Degree"));
+    let period = adw::SpinRow::with_range(2.0, 255.0, 1.0);
+    period.set_title(&t!("Points to Average"));
+    let equation = adw::SwitchRow::builder().title(t!("Show Equation")).build();
+    let squared = adw::SwitchRow::builder().title(t!("Show R²")).build();
+    if several {
+        list.append(&which);
+    }
+    for row in [kind.upcast_ref::<gtk::Widget>(), order.upcast_ref(), period.upcast_ref(), equation.upcast_ref(), squared.upcast_ref()] {
+        list.append(row);
+    }
+    kind.connect_selected_notify(glib::clone!(
+        #[weak]
+        order,
+        #[weak]
+        period,
+        #[weak]
+        equation,
+        #[weak]
+        squared,
+        move |kind| {
+            let kind = kind.selected();
+            order.set_visible(kind == 4);
+            period.set_visible(kind == 6);
+            // La media móvil no tiene ecuación.
+            equation.set_visible((1..6).contains(&kind));
+            squared.set_visible((1..6).contains(&kind));
+        }
+    ));
+    let show = glib::clone!(
+        #[weak]
+        kind,
+        #[weak]
+        order,
+        #[weak]
+        period,
+        #[weak]
+        equation,
+        #[weak]
+        squared,
+        #[strong]
+        lines,
+        move |which: usize| {
+            let line = if which == 0 { lines.iter().flatten().next() } else { lines[which - 1].as_ref() };
+            kind.set_selected(match line.map(|l| l.kind) {
+                None => 0,
+                Some(Kind::Linear) => 1,
+                Some(Kind::Exponential) => 2,
+                Some(Kind::Logarithmic) => 3,
+                Some(Kind::Polynomial(_)) => 4,
+                Some(Kind::Power) => 5,
+                Some(Kind::MovingAverage(_)) => 6,
+            });
+            order.set_value(if let Some(Kind::Polynomial(n)) = line.map(|l| l.kind) { n.into() } else { 2.0 });
+            period.set_value(if let Some(Kind::MovingAverage(n)) = line.map(|l| l.kind) { n.into() } else { 2.0 });
+            equation.set_active(line.is_some_and(|l| l.display_equation));
+            squared.set_active(line.is_some_and(|l| l.display_r_squared));
+        }
+    );
+    kind.notify("selected");
+    show(0);
+    which.connect_selected_notify(move |which| show(which.selected() as usize));
+    ask(ui, t!("Trendline"), &list.clone(), &kind.clone(), move |ui| {
+        let (which, chosen) = (which.selected() as usize, kind.selected() as usize);
+        let targets = if which == 0 { &lines[..] } else { &lines[which - 1..which] };
+        let mut params = json!({"chart": object.id, "on": chosen > 0});
+        if which > 0 {
+            params["series"] = series[which - 1].into();
+        }
+        if chosen > 0 {
+            let (order, period) = (order.value() as u32, period.value() as u32);
+            let (equation, squared) = (chosen < 6 && equation.is_active(), chosen < 6 && squared.is_active());
+            let new = match chosen {
+                1 => Kind::Linear,
+                2 => Kind::Exponential,
+                3 => Kind::Logarithmic,
+                4 => Kind::Polynomial(order as u8),
+                5 => Kind::Power,
+                _ => Kind::MovingAverage(period),
+            };
+            let same = |l: &Option<Trendline>| l.as_ref().is_some_and(|l| (l.kind, l.display_equation, l.display_r_squared) == (new, equation, squared));
+            if targets.iter().all(same) {
+                return;
+            }
+            params["type"] = KINDS[chosen - 1].into();
+            params["order"] = order.into();
+            params["period"] = period.into();
+            params["displayEquation"] = equation.into();
+            params["displayRSquared"] = squared.into();
+        } else if targets.iter().all(Option::is_none) {
+            return;
+        }
+        ui.run("chart.trendline", params);
+    });
+}
+
 pub fn about(ui: &Rc<Ui>) {
     let comments = t!("Spreadsheets for GNOME, compatible with Excel");
     let about = posy_ui::About {

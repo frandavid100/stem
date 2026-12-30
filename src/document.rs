@@ -3,7 +3,7 @@ use crate::{disk, formula_text, i18n, inherit, local, memory, paste, reach};
 use gridcraft_core::{CellRef, RangeRef, Region, Value, parse, region};
 use gridcraft_engine::{DocState, EngineError, Selection, Session, Trust, compare::Compare, display, formula::FormulaLocale, io};
 use gridcraft_engine::cmd::data::{FilterChoice, filter_choices};
-use gridcraft_model::{AutoFilter, Sheet, Visibility, Workbook};
+use gridcraft_model::{AutoFilter, Chart, Color, LineDash, Sheet, Trendline, TrendlineKind, Visibility, Workbook};
 use serde_json::{Value as Json, json};
 use std::{
     collections::BTreeMap,
@@ -240,6 +240,7 @@ impl Document {
         let (sheet, steps) = (self.sheet_index(), self.state().undo.len());
         let done = match id {
             "formulas.autoSum" => self.auto_sum(params)?,
+            "chart.trendline" => self.trendline(&params)?,
             "edit.paste" if self.is_foreign(&params) => self.paste_text(params)?,
             _ => self.session.execute(id, params).map_err(|e| explain(&e))?,
         };
@@ -365,6 +366,45 @@ impl Document {
         {
             chart.title = Some(i18n::tr("Chart Title"));
         }
+    }
+
+    /// Pone, cambia o quita (`on: false`) la línea de tendencia de una serie, o de todas. El motor solo
+    /// sabe añadir otra: aquí la nueva ocupa el sitio de la primera y conserva lo que esta traía de su
+    /// archivo y no se elige en Stem, como el color o la previsión.
+    fn trendline(&mut self, params: &Json) -> Result<Json, String> {
+        let index = self.sheet_index();
+        let at = |sheet: &Sheet| params["chart"].as_u64().and_then(|id| sheet.charts.iter().position(|c| u64::from(c.id) == id));
+        let chart = at(self.sheet());
+        let before: Vec<Vec<Trendline>> = chart.map(|c| self.sheet().charts[c].series.iter().map(|s| s.trendlines.clone()).collect()).unwrap_or_default();
+        let mut params = params.clone();
+        params["element"] = "trendline".into();
+        let done = self.session.execute("chart.addElement", params).map_err(|e| explain(&e))?;
+        let (Some(chart), Some(state)) = (chart, self.session.active_mut()) else { return Ok(done) };
+        let Some(chart) = Arc::make_mut(&mut state.wb).sheet_mut(index).and_then(|s| s.charts.get_mut(chart)) else { return Ok(done) };
+        for (i, (series, old)) in chart.series.iter_mut().zip(before).enumerate() {
+            if series.trendlines.len() <= old.len() {
+                continue;
+            }
+            let Some(new) = series.trendlines.pop() else { continue };
+            let color = series.color.unwrap_or(Color::Theme(4 + (i % 6) as u8, 0));
+            let line = match old.first() {
+                Some(old) => Trendline {
+                    name: old.name.clone().filter(|_| old.kind == new.kind),
+                    intercept: old.intercept.filter(|_| matches!(new.kind, TrendlineKind::Linear | TrendlineKind::Exponential | TrendlineKind::Polynomial(_))),
+                    kind: new.kind,
+                    display_equation: new.display_equation,
+                    display_r_squared: new.display_r_squared,
+                    ..old.clone()
+                },
+                // Como las que pone Excel: de puntos y del color de la serie.
+                None => Trendline { color: Some(color), width: Some(1.5), dash: Some(LineDash::SysDot), ..new },
+            };
+            match series.trendlines.first_mut() {
+                Some(first) => *first = line,
+                None => series.trendlines.push(line),
+            }
+        }
+        Ok(done)
     }
 
     fn remember(&mut self, id: &str, params: Json) {
@@ -741,4 +781,10 @@ mod tests {
     fn a_book_read_whole_has_nothing_to_tell() {
         assert!(unread(&["Imported from an OpenDocument (.ods) spreadsheet.".to_string()]).is_empty());
     }
+}
+
+/// Las series de un gráfico que admiten línea de tendencia.
+pub fn trend_series(chart: &Chart) -> Vec<usize> {
+    let kinds = chart.series_kinds();
+    (0..chart.series.len()).filter(|i| kinds.get(*i).is_some_and(|k| gridcraft_chart::supports_trendline(*k))).collect()
 }

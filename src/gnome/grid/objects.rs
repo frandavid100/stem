@@ -800,7 +800,10 @@ fn localize(prims: &mut [Prim], data: &gridcraft_chart::ChartData, region: &stem
     let names: Vec<&String> = data.categories.iter().chain(data.series.iter().map(|s| &s.name)).collect();
     for prim in prims {
         let Prim::Text { text, .. } = prim else { continue };
-        if text.contains(|c: char| c.is_ascii_digit()) && !text.contains(char::is_alphabetic) && !text.contains(['/', ':']) && !names.contains(&&*text) {
+        // La ecuación de una línea de tendencia no lleva separador de miles, y su R², tampoco.
+        if (text.starts_with("y = ") || text.starts_with("R² = ")) && !names.contains(&&*text) {
+            *text = text.replace('.', &decimal.to_string());
+        } else if text.contains(|c: char| c.is_ascii_digit()) && !text.contains(char::is_alphabetic) && !text.contains(['/', ':']) && !names.contains(&&*text) {
             *text = text.chars().map(|c| match c { '.' => decimal, ',' => group, c => c }).collect();
         }
     }
