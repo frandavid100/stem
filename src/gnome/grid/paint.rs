@@ -5,7 +5,7 @@ use stem::{
     engine::{calc, cf, display},
     glide::Edges,
     look::{self, Look, Rgb},
-    model::{BorderLine, BorderStyle, Color, Font, HAlign, RichText, Underline, VAlign, VertAlign},
+    model::{BorderLine, BorderStyle, Color, Font, GradientPath, HAlign, RichText, Underline, VAlign, VertAlign},
 };
 
 thread_local! {
@@ -26,32 +26,48 @@ pub(super) struct TextKey {
     /// Ancho en unidades de Pango, o -1 en una sola línea.
     wrap: i32,
     align: u8,
+    para: Para,
     /// Los tramos con formato propio. Si hay alguno, cubren todo el texto.
     spans: Vec<Span>,
 }
 
+/// Cómo se reparten las líneas de un párrafo. Lo que vale 0 queda como en un texto normal.
+#[derive(Clone, Copy, Default, PartialEq, Eq, Hash)]
+pub(super) struct Para {
+    /// Lo que entra la primera línea, o el resto si es negativo, en unidades de Pango.
+    pub indent: i32,
+    /// La altura de cada línea, en milésimas de la normal.
+    pub height: i32,
+    /// Hueco añadido entre líneas, en unidades de Pango.
+    pub spread: i32,
+}
+
 /// Un trozo de texto dentro de una celda, hasta el byte `end`.
 #[derive(Clone, PartialEq, Eq, Hash)]
-struct Span {
-    end: u32,
-    font: String,
-    size: i32,
-    bold: bool,
-    italic: bool,
-    underline: u8,
-    strike: bool,
-    vert: VertAlign,
-    color: Option<Rgb>,
+pub(super) struct Span {
+    pub end: u32,
+    pub font: String,
+    pub size: i32,
+    pub bold: bool,
+    pub italic: bool,
+    pub underline: u8,
+    pub strike: bool,
+    pub vert: VertAlign,
+    pub color: Option<Rgb>,
 }
 
 impl TextKey {
     /// Texto que no es de una celda: gráficos, formas y avisos.
     pub fn plain(text: String, size: i32, bold: bool) -> TextKey {
-        TextKey { text, font: PLAIN.into(), size, bold, italic: false, underline: 0, strike: false, wrap: -1, align: 0, spans: Vec::new() }
+        TextKey { text, font: PLAIN.into(), size, bold, italic: false, underline: 0, strike: false, wrap: -1, align: 0, para: Para::default(), spans: Vec::new() }
     }
     pub fn family(&mut self, font: &str, italic: bool) {
         self.font = font.into();
         self.italic = italic;
+    }
+    /// Un párrafo de una forma, con sus tramos.
+    pub fn paragraph(text: String, font: &str, size: i32, spans: Vec<Span>, para: Para) -> TextKey {
+        TextKey { font: font.into(), para, spans, ..TextKey::plain(text, size, false) }
     }
     pub fn wrapped(&mut self, width: i32, align: u8) {
         (self.wrap, self.align) = (width, align);
@@ -227,6 +243,16 @@ impl Grid {
             2 => pango::Alignment::Right,
             _ => pango::Alignment::Left,
         });
+        // 3 es justificado; 4, distribuido, que justifica también la última línea.
+        if key.align >= 3 {
+            layout.set_justify(true);
+            layout.set_justify_last_line(key.align == 4);
+        }
+        layout.set_indent(key.para.indent);
+        layout.set_spacing(key.para.spread);
+        if key.para.height > 0 {
+            layout.set_line_spacing(key.para.height as f32 / 1000.0);
+        }
         cache.insert(key, layout.clone());
         layout
     }
@@ -242,6 +268,7 @@ impl Grid {
             strike: st.font.strike,
             wrap: -1,
             align: 0,
+            para: Para::default(),
             spans: Vec::new(),
         }
     }
@@ -254,7 +281,7 @@ impl Grid {
         let mut end = 0;
         let span = |(text, run): (&str, &stem::model::TextRun)| {
             let f: &Font = run.font.as_ref().unwrap_or(own);
-            end += write(text).len() as u32;
+            end += in_font(&f.name, write(text)).len() as u32;
             let color = if over.is_some_and(|o| o.color != Color::Auto) { None } else { f.color.resolve(&wb.theme) };
             Span {
                 end,
@@ -375,7 +402,12 @@ impl Grid {
                 if let Some(fill) = look.fill {
                     // Tapa también las líneas de la izquierda y de arriba, que son de sus vecinas.
                     let r = rect(area.x() as f64 - 1.0, area.y() as f64 - 1.0, area.width() as f64 + 1.0, area.height() as f64 + 1.0);
-                    s.append_color(&pane.p.color(fill), &r);
+                    if look.textured {
+                        let origin = (area.x() as f64 - g.lines.cols.start(cell.col) * g.z, area.y() as f64 - g.lines.rows.start(cell.row) * g.z);
+                        paint_texture(pane, &look.style.fill, &r, origin);
+                    } else {
+                        s.append_color(&pane.p.color(fill), &r);
+                    }
                 } else if merge.is_some() {
                     let r = rect(area.x() as f64, area.y() as f64, area.width() as f64 - 1.0, area.height() as f64 - 1.0);
                     s.append_color(&pane.p.paper, &r);
@@ -481,35 +513,69 @@ impl Grid {
         }
         let rich = sh.cell(c.cell).and_then(|x| x.rich_text()).filter(|r| r.text.starts_with(&shown.text));
         let spans = |write: &dyn Fn(&str) -> String| rich.map_or_else(Vec::new, |r| Self::spans(r, &c.look, pane.wb, pane.p, z, write));
+        // Las letras de Wingdings y parecidas, como lo que dibujan.
+        let shown_len = shown.text.len();
+        let drawn = |write: &dyn Fn(&str) -> String, text: String| match rich {
+            Some(r) if r.text.len() == shown_len => r.spans().into_iter().map(|(text, run)| in_font(&run.font.as_ref().unwrap_or(&st.font).name, write(text))).collect(),
+            _ => in_font(&st.font.name, text),
+        };
         let color = shown.color.or(c.look.color).map_or(pane.p.ink, |c| pane.p.color(c));
         let align = look::halign(st, &v, shown.numeric);
         let indent = st.align.indent as f64 * 9.0 * z;
         let vertical = |height: f64| match st.align.v {
-            VAlign::Top => y0 + z,
-            VAlign::Center | VAlign::Justify | VAlign::Distributed => y0 + (h - height) / 2.0,
+            VAlign::Top | VAlign::Justify => y0 + z,
+            VAlign::Center | VAlign::Distributed => y0 + (h - height) / 2.0,
             VAlign::Bottom => y0 + h - height - 0.5 * z,
         };
         let turn = st.align.rotation;
-        if turn == 0 && (st.align.wrap || st.align.h == HAlign::Justify) && display::cell_can_wrap(pane.wb, sh, c.cell, &v) {
-            let mut key = Self::text_key(shown.text, st, z);
+        if turn == 0 && st.align.wraps() && display::cell_can_wrap(pane.wb, sh, c.cell, &v) {
+            let mut key = Self::text_key(drawn(&str::to_string, shown.text), st, z);
             key.spans = spans(&str::to_string);
             key.wrap = ((room - indent).max(4.0) * pango::SCALE as f64) as i32;
             key.align = match align {
                 HAlign::Center | HAlign::CenterAcross => 1,
                 HAlign::Right => 2,
+                HAlign::Justify => 3,
+                HAlign::Distributed => 4,
                 _ => 0,
             };
-            let layout = self.layout(key);
-            let height = layout.pixel_size().1 as f64;
+            let mut layout = self.layout(key.clone());
+            let mut height = layout.pixel_size().1 as f64;
+            let (gaps, spare) = (layout.line_count() - 1, h - 2.0 * z - height);
+            if matches!(st.align.v, VAlign::Justify | VAlign::Distributed) && gaps > 0 && spare > 0.0 {
+                key.para.spread = (spare / gaps as f64 * pango::SCALE as f64) as i32;
+                layout = self.layout(key.clone());
+                height = layout.pixel_size().1 as f64;
+            }
             // Lo que no cabe se corta por abajo, no por arriba.
             let y = if height > h { y0 } else { vertical(height) };
             let x = left + PAD * z + if align == HAlign::Right { 0.0 } else { indent };
+            if key.align >= 3 {
+                // En una línea de una sola palabra, Pango separaría las letras: esa va sin repartir.
+                let loose = self.layout(TextKey { align: u8::from(key.align == 4), ..key.clone() });
+                let mut lines = layout.iter();
+                loop {
+                    let (from, to) = lines.line_yrange();
+                    let one = lines.line_readonly().is_none_or(|l| {
+                        let start = l.start_index().max(0) as usize;
+                        !key.text.get(start..start + l.length().max(0) as usize).is_some_and(|t| t.trim().contains(' '))
+                    });
+                    let scale = pango::SCALE as f64;
+                    let band = rect(x0, y.round() + from as f64 / scale, w, (to - from) as f64 / scale);
+                    if let Some(clip) = band.intersection(&c.area) {
+                        self.draw_text(s, if one { &loose } else { &layout }, x, y, &color, &clip);
+                    }
+                    if !lines.next_line() {
+                        return;
+                    }
+                }
+            }
             self.draw_text(s, &layout, x, y, &color, &c.area);
             return;
         }
         // En vertical, cada letra va en su línea.
         let write = |text: &str| if turn == 255 { text.chars().flat_map(|c| [c, '\n']).collect() } else { text.replace(['\n', '\r'], "") };
-        let mut line = write(&shown.text);
+        let mut line = drawn(&write, write(&shown.text));
         if turn == 255 {
             line.pop();
         }
@@ -517,12 +583,19 @@ impl Grid {
         key.spans = spans(&write);
         let mut layout = self.layout(key.clone());
         let mut width = layout.pixel_size().0 as f64;
+        // Lo que rellena la celda se repite tantas veces como quepa entero.
+        if turn == 0 && st.align.h == HAlign::Fill && key.spans.is_empty() && width > 0.0 && width * 2.0 <= room {
+            key.text = line.repeat(((room / width) as usize).min(500));
+            layout = self.layout(key.clone());
+            width = layout.pixel_size().0 as f64;
+        }
         let number = shown.numeric || matches!(v, Value::Number(_));
         // El mismo hueco que al imprimir, para que la hoja y el papel digan lo mismo.
         let fit = room + 2.0 * z;
         let nearly = number && st.align.h != HAlign::Fill && width > room + 1.5 && width <= fit * slack + 1.5 * z;
-        if turn == 0 && width > room && (st.align.shrink || nearly) {
-            let ratio = if st.align.shrink { room.max(1.0) / width * 0.97 } else { (fit / width).min(1.0) };
+        let shrink = st.align.shrink && !st.align.wraps();
+        if turn == 0 && width > room && (shrink || nearly) {
+            let ratio = if shrink { room.max(1.0) / width * 0.97 } else { (fit / width).min(1.0) };
             let less = |size: i32| (size as f64 * ratio).max(pango::SCALE as f64) as i32;
             key.size = less(key.size);
             key.spans.iter_mut().for_each(|s| s.size = less(s.size));
@@ -885,6 +958,91 @@ pub(super) type Target = (u64, RangeRef);
 
 fn edges(r: &Rect) -> Edges {
     [r.x(), r.y(), r.x() + r.width(), r.y() + r.height()].map(f64::from)
+}
+
+/// `text` como lo dibuja una letra de símbolos, o tal cual si `font` es una letra normal.
+pub(super) fn in_font(font: &str, text: String) -> String {
+    stem::model::symbol_text(font, &text).unwrap_or(text)
+}
+
+/// Un degradado o una trama de líneas. `origin` es donde queda la celda A1: así las líneas de una
+/// celda siguen en la de al lado.
+fn paint_texture(pane: &Pane, fill: &stem::model::Fill, r: &Rect, origin: (f64, f64)) {
+    let (s, theme) = (pane.s, &pane.wb.theme);
+    let (x, y, w, h) = (r.x(), r.y(), r.width(), r.height());
+    if let Some(gradient) = &fill.gradient {
+        let color = |c: Rgb| pane.p.color(c);
+        if let GradientPath::Linear(degrees) = gradient.path {
+            // Como en `color_at`: va de esquina a esquina de la celda, también si no es cuadrada.
+            let (sin, cos) = f32::from(degrees).to_radians().sin_cos();
+            let long = sin.abs() + cos.abs();
+            let (gx, gy) = (cos / (w * long), sin / (h * long));
+            let half = 0.5 / (gx * gx + gy * gy);
+            let at = |side: f32| gtk::graphene::Point::new(x + w / 2.0 + gx * half * side, y + h / 2.0 + gy * half * side);
+            let mut stops: Vec<gsk::ColorStop> =
+                gradient.stops.iter().flatten().map(|(at, c)| gsk::ColorStop::new((f32::from(*at) / 1000.0).clamp(0.0, 1.0), color(c.resolve(theme).unwrap_or([255; 3])))).collect();
+            stops.sort_by(|a, b| a.offset().total_cmp(&b.offset()));
+            if stops.len() > 1 {
+                s.append_linear_gradient(r, &at(-1.0), &at(1.0), &stops);
+                return;
+            }
+        }
+        let inner = match gradient.path {
+            GradientPath::From(inner) => inner.map(|v| f32::from(v) / 1000.0),
+            GradientPath::Linear(_) => [0.0; 4],
+        };
+        // Un rectángulo dentro de otro, del borde al centro.
+        let [left, top, right, bottom] = inner;
+        let steps = (w.max(h) as usize / 2).clamp(1, 100);
+        for step in (0..=steps).rev() {
+            let t = step as f32 / steps as f32;
+            let (l, r, u, d) = (left * (1.0 - t), right + (1.0 - right) * t, top * (1.0 - t), bottom + (1.0 - bottom) * t);
+            // Un punto de su orilla dice el color.
+            let c = if right < 1.0 { gradient.color_at(r, (top + bottom) / 2.0, theme) } else if left > 0.0 { gradient.color_at(l, (top + bottom) / 2.0, theme) } else if bottom < 1.0 { gradient.color_at(0.5, d, theme) } else { gradient.color_at(0.5, u, theme) };
+            s.append_color(&color(c), &Rect::new(x + w * l, y + h * u, w * (r - l), h * (d - u)));
+        }
+        return;
+    }
+    let Some(hatch) = fill.pattern.hatch() else { return };
+    s.append_color(&pane.p.color(fill.bg.resolve(theme).unwrap_or([255; 3])), r);
+    let step = (4.0 * pane.g.z as f32).max(2.0);
+    let width = f32::from(hatch.width) * step / 4.0;
+    let path = gsk::PathBuilder::new();
+    let first = |start: f32, origin: f64| origin as f32 + ((start - origin as f32) / step).floor() * step;
+    let count = |length: f32| ((length / step) as usize + 2).min(2000);
+    let mut line = |x0: f32, y0: f32, x1: f32, y1: f32| {
+        path.move_to(x0, y0);
+        path.line_to(x1, y1);
+    };
+    if hatch.horizontal {
+        for i in 0..count(h) {
+            let at = (first(y, origin.1) + i as f32 * step).round() + width / 2.0;
+            line(x, at, x + w, at);
+        }
+    }
+    if hatch.vertical {
+        for i in 0..count(w) {
+            let at = (first(x, origin.0) + i as f32 * step).round() + width / 2.0;
+            line(at, y, at, y + h);
+        }
+    }
+    if hatch.up {
+        for i in 0..count(w + h) {
+            let sum = first(x + y, origin.0 + origin.1) + i as f32 * step;
+            line(sum - y, y, sum - y - h, y + h);
+        }
+    }
+    if hatch.down {
+        for i in 0..count(w + h) {
+            let gap = first(x - y - h, origin.0 - origin.1) + i as f32 * step;
+            line(gap + y, y, gap + y + h, y + h);
+        }
+    }
+    // A cuatro píxeles por el borde de la celda, las diagonales quedan más juntas entre sí.
+    let width = if hatch.up || hatch.down { width * std::f32::consts::FRAC_1_SQRT_2 } else { width };
+    s.push_clip(r);
+    s.append_stroke(&path.to_path(), &gsk::Stroke::new(width), &pane.p.color(fill.fg.resolve(theme).unwrap_or([0; 3])));
+    s.pop();
 }
 
 /// La letra con la que se ve `name`. Si no está ni tiene equivalente, el sistema pone DejaVu Sans,

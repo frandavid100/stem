@@ -1,10 +1,10 @@
 //! Lo que flota sobre la hoja: gráficos, imágenes y formas.
-use super::paint::{Palette, TextKey, rgba};
+use super::paint::{Palette, Para, Span, TextKey, in_font, rgba};
 use super::*;
 use gridcraft_chart::{HAlign, Measure, Prim, VAlign};
-use gridcraft_xlsx::{Figure, FigureGradientShape, FigurePaint, MetafileDrawing, MetafileShape, MetafileText, PictureFrame, Segment};
+use gridcraft_xlsx::{Figure, FigureGradientShape, FigurePaint, LineSpacing, MetafileDrawing, MetafileShape, MetafileText, PictureFrame, Segment, ShapeFont, ShapeRun, ShapeText};
 use gtk::graphene::Point;
-use stem::model::{Anchor, Chart, Color, GroupPart, Image, ObjKind, Shape, ShapeKind, ShapeTextAlign, ShapeTextAnchor};
+use stem::model::{Anchor, Chart, Color, GroupPart, Image, ObjKind, Shape, ShapeKind, ShapeTextAlign, ShapeTextAnchor, VertAlign};
 
 #[derive(Clone, PartialEq, Eq, Hash)]
 pub(super) struct ChartKey {
@@ -25,6 +25,9 @@ impl Measure for PangoMeasure<'_> {
 }
 
 pub(super) const HANDLE: f64 = 9.0;
+/// Lo que deja libre a los lados el texto de una forma, y el de un control.
+const PAD: f32 = 6.0;
+const CONTROL_PAD: f32 = 2.0;
 
 pub(super) fn anchor_rect(g: &Geometry, a: &Anchor) -> Rect {
     rect(g.x(a.cell.col) + a.dx as f64 * g.z, g.y(a.cell.row) + a.dy as f64 * g.z, a.width as f64 * g.z, a.height as f64 * g.z)
@@ -80,23 +83,28 @@ impl Grid {
 
     #[allow(clippy::too_many_arguments)]
     pub(super) fn paint_objects(&self, s: &gtk::Snapshot, g: &Geometry, p: &Palette, wb: &Workbook, si: usize, sh: &Sheet, area: &Rect) {
-        // Los grupos del archivo se ven, pero no se pueden seleccionar.
-        for (i, part) in sh.kept_objects.iter().flat_map(|o| o.placed()).enumerate() {
-            match part.as_ref() {
-                GroupPart::Image(o) => self.paint_image(s, g, p, o, area),
-                GroupPart::Shape(o) => self.paint_shape(s, g, p, wb, o, area),
-                GroupPart::Chart(o) => self.paint_chart(s, g, p, wb, si, o, Some(i), area),
+        // Los grupos, los objetos incrustados y los controles del archivo se ven, pero no se pueden
+        // seleccionar ni pulsar.
+        let kept = |over: bool| {
+            for (i, (part, _)) in sh.kept_objects.iter().flat_map(|o| o.placed().map(|part| (part, o.over))).enumerate().filter(|(_, (_, o))| *o == over) {
+                match part.as_ref() {
+                    GroupPart::Image(o) => self.paint_image(s, g, p, o, area),
+                    GroupPart::Shape(o) => self.paint_shape(s, g, p, wb, o, if over { CONTROL_PAD } else { PAD }, area),
+                    GroupPart::Chart(o) => self.paint_chart(s, g, p, wb, si, o, Some(i), area),
+                }
             }
-        }
+        };
+        kept(false);
         sh.images.iter().for_each(|o| self.paint_image(s, g, p, o, area));
-        sh.shapes.iter().for_each(|o| self.paint_shape(s, g, p, wb, o, area));
+        sh.shapes.iter().for_each(|o| self.paint_shape(s, g, p, wb, o, PAD, area));
         sh.charts.iter().for_each(|o| self.paint_chart(s, g, p, wb, si, o, None, area));
         for slicer in &sh.slicers {
             self.placeholder(s, p, &anchor_rect(g, &slicer.anchor), &slicer.caption);
         }
         for control in &sh.controls {
-            self.placeholder(s, p, &anchor_rect(g, &control.anchor), if control.text.is_empty() { &control.name } else { &control.text });
+            stem::engine::control_look::shapes(control).iter().for_each(|o| self.paint_shape(s, g, p, wb, o, CONTROL_PAD, area));
         }
+        kept(true);
         if let Some(object) = self.imp().object.get()
             && let Some(anchor) = sh.object_anchor(object)
         {
@@ -279,7 +287,8 @@ impl Grid {
         s.pop();
     }
 
-    fn paint_shape(&self, s: &gtk::Snapshot, g: &Geometry, p: &Palette, wb: &Workbook, shape: &Shape, area: &Rect) {
+    #[allow(clippy::too_many_arguments)]
+    fn paint_shape(&self, s: &gtk::Snapshot, g: &Geometry, p: &Palette, wb: &Workbook, shape: &Shape, pad: f32, area: &Rect) {
         let r = anchor_rect(g, &shape.anchor);
         if !visible(&r, area) && shape.rotation == 0.0 {
             return;
@@ -349,12 +358,17 @@ impl Grid {
         } else if drawn && !f.no_line && width > 0.0 {
             s.append_stroke(&path, &gsk::Stroke::new(width), &color(&shape.line).unwrap_or(p.ink));
         }
-        if !matches!(shape.kind, ShapeKind::Ink | ShapeKind::Icon) && !shape.text.is_empty() {
+        if !matches!(shape.kind, ShapeKind::Ink | ShapeKind::Icon) && let Some(text) = gridcraft_xlsx::shape_text(shape) {
+            let inside = figure.as_ref().map_or([0.0, 0.0, w, h], |f| f.text.map(|v| v * g.z as f32));
+            self.paint_shape_text(s, g.z as f32, p, wb, &text, inside);
+        } else if !matches!(shape.kind, ShapeKind::Ink | ShapeKind::Icon) && !shape.text.is_empty() {
             let boxed = shape.kind == ShapeKind::TextBox;
             let size = f.font_size.unwrap_or(if shape.kind == ShapeKind::WordArt { 36.0 } else { 11.0 }) * 4.0 / 3.0 * g.z as f32;
-            let pad = 6.0 * g.z as f32;
+            let tight = pad == CONTROL_PAD;
+            let pad = pad * g.z as f32;
             let [left, top, w, h] = figure.as_ref().map_or([0.0, 0.0, w, h], |f| f.text.map(|v| v * g.z as f32));
-            let mut key = TextKey::plain(shape.text.clone(), (size * pango::SCALE as f32) as i32, f.bold);
+            let text = in_font(f.font.as_deref().unwrap_or_default(), shape.text.clone());
+            let mut key = TextKey::plain(text, (size * pango::SCALE as f32) as i32, f.bold);
             key.family(f.font.as_deref().unwrap_or("Calibri"), f.italic);
             key.wrapped(
                 ((w - pad * 2.0).max(4.0) * pango::SCALE as f32) as i32,
@@ -365,6 +379,11 @@ impl Grid {
                     None => u8::from(!boxed),
                 },
             );
+            // La etiqueta de una casilla suele ir muy justa: una palabra sola no se parte.
+            let label = tight && f.align == Some(ShapeTextAlign::Left) && !shape.text.trim().contains(' ');
+            if label {
+                key.wrapped(-1, 0);
+            }
             let layout = self.layout(key);
             let height = layout.pixel_size().1 as f32;
             let y = match f.anchor {
@@ -374,7 +393,7 @@ impl Grid {
                 None if boxed => pad * 0.6,
                 None => (h - height) / 2.0,
             };
-            s.push_clip(&local);
+            s.push_clip(&if label { local.inset_r(-pad * 2.0, 0.0) } else { local });
             s.save();
             s.translate(&gtk::graphene::Point::new(left + pad, top + y.max(0.0)));
             s.append_layout(&layout, &f.text_color.as_ref().and_then(color).unwrap_or(p.ink));
@@ -382,6 +401,94 @@ impl Grid {
             s.pop();
         }
         s.restore();
+    }
+
+    /// El texto de una forma como lo tiene su archivo: cada párrafo con sus márgenes y su viñeta, y
+    /// cada trozo con su letra.
+    fn paint_shape_text(&self, s: &gtk::Snapshot, z: f32, p: &Palette, wb: &Workbook, text: &ShapeText, [x, y, w, h]: [f32; 4]) {
+        let units = |px: f32| (px * pango::SCALE as f32) as i32;
+        // De puntos a píxeles.
+        let pt = z * 4.0 / 3.0;
+        let [left, top, right, bottom] = text.insets.map(|v| v * z);
+        let (x, y, w, h) = (x + left, y + top, (w - left - right).max(1.0), (h - top - bottom).max(0.0));
+        let made = |runs: &[ShapeRun], para: Para| {
+            let mut all = String::new();
+            let mut spans = Vec::new();
+            for run in runs {
+                // Un salto de línea no empieza otro párrafo.
+                all.push_str(&run.text.replace('\r', "").replace('\n', "\u{2028}"));
+                let font = match &run.font {
+                    ShapeFont::Minor => &wb.theme.minor_font,
+                    ShapeFont::Major => &wb.theme.major_font,
+                    ShapeFont::Named(name) => name,
+                };
+                spans.push(Span {
+                    end: all.len() as u32,
+                    font: font.clone(),
+                    size: units(run.size * pt).max(1),
+                    bold: run.bold,
+                    italic: run.italic,
+                    underline: u8::from(run.underline),
+                    strike: run.strike,
+                    vert: if run.rise > 0.0 { VertAlign::Superscript } else if run.rise < 0.0 { VertAlign::Subscript } else { VertAlign::Baseline },
+                    color: Some(run.color.and_then(|c| c.resolve(&wb.theme)).unwrap_or([0; 3])).map(|c| if p.dark { stem::look::darken(c) } else { c }),
+                });
+            }
+            // De un párrafo vacío cuenta la altura.
+            let (font, size) = spans.first().map_or(("Calibri".to_string(), units(11.0 * pt)), |s| (s.font.clone(), s.size));
+            TextKey::paragraph(all, &font, size, spans, para)
+        };
+        let mut placed = Vec::new();
+        let mut at = 0.0;
+        for (i, para) in text.paragraphs.iter().enumerate() {
+            let margin = para.margin * z;
+            let first = (margin + para.indent * z).max(0.0);
+            let bullet = para.bullet.as_ref().map(|b| self.layout(made(std::slice::from_ref(b), Para::default())));
+            let start = bullet.as_ref().map_or(first, |b| margin.max(first + b.pixel_size().0 as f32));
+            let size = para.runs.iter().map(|r| r.size).fold(1.0, f32::max);
+            let height = match para.spacing {
+                LineSpacing::Times(v) => v,
+                LineSpacing::Points(v) => v / (size * 1.2),
+            };
+            let height = if height == 1.0 { 0 } else { (height * 1000.0).max(1.0) as i32 };
+            let mut key = made(&para.runs, Para { indent: units(start - margin), height, spread: 0 });
+            let align = match para.align {
+                ShapeTextAlign::Left => 0,
+                ShapeTextAlign::Center => 1,
+                ShapeTextAlign::Right => 2,
+            };
+            key.wrapped(if text.wrap { units((w - margin).max(1.0)) } else { -1 }, align);
+            let layout = self.layout(key);
+            let (wide, tall) = layout.pixel_size();
+            let shift = match align {
+                _ if text.wrap => 0.0,
+                1 => (w - margin - wide as f32) / 2.0,
+                2 => w - margin - wide as f32,
+                _ => 0.0,
+            };
+            if i > 0 {
+                at += para.before * pt;
+            }
+            let left = x + margin + shift;
+            if let Some(bullet) = bullet {
+                let letter = layout.index_to_pos(0).x() as f32 / pango::SCALE as f32;
+                let drop = (layout.baseline() - bullet.baseline()) as f32 / pango::SCALE as f32;
+                placed.push((bullet, left + letter - (start - first), at + drop));
+            }
+            placed.push((layout, left, at));
+            at += tall as f32 + para.after * pt;
+        }
+        let from = match text.anchor {
+            ShapeTextAnchor::Top => y,
+            ShapeTextAnchor::Middle => y + (h - at) / 2.0,
+            ShapeTextAnchor::Bottom => y + h - at,
+        };
+        for (layout, x, at) in placed {
+            s.save();
+            s.translate(&Point::new(x, from + at));
+            s.append_layout(&layout, &p.ink);
+            s.restore();
+        }
     }
 
     /// Una forma como la dibuja su archivo, sin el texto. Ya está puesta en su sitio y girada.

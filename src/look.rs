@@ -10,6 +10,8 @@ pub type Rgb = [u8; 3];
 pub struct Look {
     pub style: Style,
     pub fill: Option<Rgb>,
+    /// El relleno es un degradado o una trama de líneas: `fill` es solo su color aproximado.
+    pub textured: bool,
     /// `None`: el color automático del texto.
     pub color: Option<Rgb>,
     pub cf: Option<CfLook>,
@@ -48,17 +50,20 @@ pub fn look(wb: &Workbook, si: usize, sh: &Sheet, c: CellRef, cache: &mut CfCach
         PatternType::None => None,
         PatternType::Solid => style.fill.fg.resolve(&wb.theme),
         _ => {
-            // Las tramas se aproximan con la mezcla de sus dos colores.
+            // Los grises son puntos tan juntos que se ven como la mezcla de sus dos colores.
             let fg = style.fill.fg.resolve(&wb.theme).unwrap_or([0; 3]);
             let bg = style.fill.bg.resolve(&wb.theme).unwrap_or([255; 3]);
-            Some(std::array::from_fn(|i| ((fg[i] as u16 + bg[i] as u16 * 3) / 4) as u8))
+            let share = style.fill.pattern.share();
+            Some(std::array::from_fn(|i| (fg[i] as f32 * share + bg[i] as f32 * (1.0 - share)).round() as u8))
         }
     };
     if let Some(rgb) = cf.as_ref().and_then(|l| l.scale_fill) {
         fill = Some(rgb);
     }
+    let scaled = cf.as_ref().is_some_and(|l| l.scale_fill.is_some());
+    let textured = !scaled && (style.fill.gradient.is_some() || style.fill.pattern.hatch().is_some());
     let color = style.font.color.resolve(&wb.theme);
-    Look { style, fill, color, cf }
+    Look { style, fill, textured, color, cf }
 }
 
 pub fn border_color(line: &BorderLine, wb: &Workbook) -> Rgb {
