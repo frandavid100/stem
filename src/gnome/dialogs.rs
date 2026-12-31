@@ -379,7 +379,7 @@ pub fn about(ui: &Rc<Ui>) {
     let comments = t!("Spreadsheets for GNOME, compatible with Excel");
     let about = posy_ui::About {
         name: "Stem",
-        id: super::APP_ID,
+        id: super::app_id(),
         version: super::VERSION,
         developer: "David Prieto",
         comments: &comments,
