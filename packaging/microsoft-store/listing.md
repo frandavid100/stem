@@ -1,4 +1,6 @@
-# Listing (draft)
+# Listing
+
+**Name**, in both languages: Stem Spreadsheets
 
 ## English
 
