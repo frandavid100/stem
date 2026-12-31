@@ -130,12 +130,12 @@ fn look(ui: &Rc<Ui>, doc: Document, file: &Path, out: &Path) {
     if let Some(sheet) = sheet.filter(|s| *s > 0 && *s <= page.doc.borrow().wb().sheets.len()) {
         ui.run("sheet.activate", json!({"sheet": sheet - 1}));
     }
-    page.grid.set_zoom(100.0);
     let mut at = CellRef::new(0, 0);
     if let Some((sheet, cell)) = place {
         ui.run("sheet.activate", json!({"sheet": sheet}));
         at = CellRef::new(cell.row.saturating_sub(1), cell.col);
     }
+    page.grid.set_zoom(100.0);
     page.grid.select_cell(at);
     page.grid.scroll_to(CellRef::new(at.row + 200, at.col + 60));
     settle();
