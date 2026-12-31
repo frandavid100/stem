@@ -103,6 +103,19 @@ fn format_name(code: &str) -> String {
     }
 }
 
+/// Quien personalizó la barra cuando «Combinar celdas» estaba dentro de Alineación la encuentra a su
+/// lado: en ⋮ si Alineación está allí, y si no, en la barra mientras haya sitio.
+fn with_merge(saved: &str) -> String {
+    if saved.split(';').any(|entry| entry.starts_with("merge=")) {
+        return saved.to_string();
+    }
+    let entries = saved.split(';').flat_map(|entry| {
+        let merge = entry.strip_prefix("align=").map(|place| if place == "more" { "merge=more" } else { "merge=room" });
+        std::iter::once(entry).chain(merge)
+    });
+    entries.collect::<Vec<_>>().join(";")
+}
+
 fn toggle(icon: &str, tooltip: String) -> gtk::ToggleButton {
     let button = gtk::ToggleButton::builder().icon_name(icon).tooltip_text(tooltip).build();
     button.add_css_class("flat");
@@ -262,7 +275,6 @@ impl Bar {
                 push("format-indent-less-symbolic", t!("Decrease Indent"), ui, "home.decreaseIndent", json!({})).upcast_ref(),
                 push("format-indent-more-symbolic", t!("Increase Indent"), ui, "home.increaseIndent", json!({})).upcast_ref(),
                 wrap.upcast_ref(),
-                merge.upcast_ref(),
             ])
             .upcast_ref(),
         ])));
@@ -320,9 +332,10 @@ impl Bar {
                 Group::new(
                     &t!("Cells"),
                     vec![
+                        Tool::new("align", "format-justify-left-symbolic", &t!("Alignment"), &align),
+                        Tool::new("merge", icons::MERGE, &t!("Merge Cells"), &merge),
                         Tool::new("fill", icons::FILL, &t!("Fill Color"), &fill),
                         Tool::new("borders", "stem-borders-symbolic", &t!("Borders"), &borders),
-                        Tool::new("align", "format-justify-left-symbolic", &t!("Alignment"), &align),
                         Tool::new("functions", "stem-sum-symbolic", &t!("Functions"), &sum),
                     ],
                 ),
@@ -331,7 +344,7 @@ impl Bar {
             Some(Tool::new("summary", "", &t!("Selection Summary"), &stats)),
         );
 
-        toolbar.set_customizable(&super::recent::setting("toolbar"), |now| super::recent::set("toolbar", now));
+        toolbar.set_customizable(&with_merge(&super::recent::setting("toolbar")), |now| super::recent::set("toolbar", now));
 
         let bar = Rc::new(Bar {
             toolbar,
@@ -547,7 +560,7 @@ impl Bar {
         self.wrap.set_active(style.align.wrap);
         let merged = sheet.merge_at(c).is_some();
         self.merge.set_active(merged);
-        self.merge.set_sensitive(merged || !selection.is_single_cell());
+        self.merge.set_sensitive(object.is_none() && (merged || !selection.is_single_cell()));
 
         let stats = display::stats(sheet, &selection.ranges);
         let shown = |n: f64| {
@@ -745,4 +758,17 @@ fn image_menu() -> ElementMenu {
     command(menu.home(), t!("Delete Image"), "run-image", "object.delete", json!({}));
     menu.insert().command(&t!("Insert Image…"), "win.picture");
     menu
+}
+
+#[cfg(test)]
+mod tests {
+    use super::with_merge;
+
+    #[test]
+    fn a_customized_toolbar_keeps_its_order() {
+        assert_eq!(with_merge(""), "");
+        assert_eq!(with_merge("fill=room;align=always;borders=more"), "fill=room;align=always;merge=room;borders=more");
+        assert_eq!(with_merge("align=more;fill=room"), "align=more;merge=more;fill=room");
+        assert_eq!(with_merge("merge=always;align=room"), "merge=always;align=room");
+    }
 }
