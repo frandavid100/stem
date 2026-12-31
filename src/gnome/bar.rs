@@ -336,7 +336,7 @@ impl Bar {
                         Tool::new("merge", icons::MERGE, &t!("Merge Cells"), &merge),
                         Tool::new("fill", icons::FILL, &t!("Fill Color"), &fill),
                         Tool::new("borders", "stem-borders-symbolic", &t!("Borders"), &borders),
-                        Tool::new("functions", "stem-sum-symbolic", &t!("Functions"), &sum),
+                        Tool::new("functions", "stem-sum-symbolic", &t!("Functions"), &sum).hidden_first(),
                     ],
                 ),
                 Group::new(&t!("Elements"), elements(ui)),
