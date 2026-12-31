@@ -397,3 +397,23 @@ fn a_percentage_is_edited_with_its_sign() {
         assert!((doc.sheet().value(at(a1)).as_f64().unwrap() - was).abs() < 1e-14, "{a1} «{text}»");
     }
 }
+
+/// Un libro con el cálculo manual enseña resultados al día y conserva ese ajuste en el archivo.
+#[test]
+fn a_workbook_with_manual_calculation_is_always_up_to_date() {
+    use stem::model::CalcMode;
+    let at = |a1: &str| CellRef::parse(a1).unwrap();
+    let path = std::env::temp_dir().join(format!("stem-manual-{}.xlsx", std::process::id()));
+    let mut wb = (**Document::blank("Libro".into()).wb()).clone();
+    wb.calc.mode = CalcMode::Manual;
+    std::fs::write(&path, stem::engine::io::save_file_bytes(&wb, "a.xlsx").unwrap()).unwrap();
+    let mut doc = Document::open(&path, None).unwrap();
+    doc.enter(0, at("B1"), "=A1*2", false, false).unwrap();
+    doc.enter(0, at("A1"), "21", false, false).unwrap();
+    assert_eq!(doc.sheet().value(at("B1")).as_f64(), Some(42.0));
+    doc.save(&path).unwrap();
+    assert!(!doc.is_dirty());
+    let bytes = std::fs::read(&path).unwrap();
+    std::fs::remove_file(&path).unwrap();
+    assert_eq!(stem::engine::io::open_bytes("a.xlsx", &bytes).unwrap().0.calc.mode, CalcMode::Manual);
+}
