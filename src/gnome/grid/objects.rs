@@ -580,7 +580,7 @@ impl Grid {
         let line_like = figure.parts.iter().all(|part| matches!(part.paint, FigurePaint::None | FigurePaint::Line));
         let line = shape.line.resolve(&wb.theme).map(|c| color(c, figure.line_alpha)).or(line_like.then_some(p.ink)).filter(|_| !shape.format.no_line && width > 0.0);
         let fill = shape.fill.resolve(&wb.theme).filter(|_| !shape.format.no_fill);
-        let stroke = gsk::Stroke::new(width);
+        let stroke = gsk::Stroke::new(width.max(0.01));
         let dash: Vec<f32> = figure.dash.iter().map(|v| v * z).collect();
         // Con trazos de menos de un píxel no se vería más que una línea seguida, y tardaría mucho.
         if dash.iter().sum::<f32>() > 1.0 && dash.iter().all(|v| *v >= 0.0) {

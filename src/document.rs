@@ -465,8 +465,9 @@ impl Document {
         }
         let extension = self.path.as_deref()?.extension()?.to_str()?.to_lowercase();
         match extension.as_str() {
-            "ods" | "ots" if self.unread.is_empty() => None,
+            "ods" | "ots" | "xls" | "xlt" if self.unread.is_empty() => None,
             "ods" | "ots" => Some(crate::t!("Some parts of this OpenDocument workbook could not be read.")),
+            "xls" | "xlt" => Some(crate::t!("Some parts of this .xls workbook could not be read.")),
             "xlsb" => Some(crate::t!("Only the data and formulas of .xlsb workbooks can be read. Formats, charts and images are missing.")),
             _ => None,
         }
@@ -688,12 +689,29 @@ pub(crate) fn edit_text(wb: &Workbook, index: usize, cell: CellRef) -> String {
     {
         return text.to_string();
     }
+    if let Some(text) = percent_text(wb, sheet, cell) {
+        return text;
+    }
     let text = display::edit_text(wb, sheet, cell);
     // Más de lo que admite Excel en una celda solo lo tiene un archivo dañado o malicioso.
     if text.len() > 4 * 32767 {
         return text.chars().take(32767).collect();
     }
     formula_text::display(&text, Document::locale(), wb, index)
+}
+
+/// Un porcentaje se edita con su signo, como en Excel: un 150 % que se leyera «1.5» pasaría a ser un
+/// 1,6 % al corregirlo a «1.6». Si así no se leyera el mismo número, se queda como está.
+fn percent_text(wb: &Workbook, sheet: &Sheet, cell: CellRef) -> Option<String> {
+    let content = sheet.cell(cell).filter(|c| c.formula.is_none() && c.py.is_none())?;
+    let Value::Number(n) = content.value else { return None };
+    if !display::number_format(wb.styles.get(content.style).num_fmt.as_str()).is_percent() {
+        return None;
+    }
+    let percent = format!("{:.14e}", n * 100.0).parse::<f64>().ok()?;
+    let text = format!("{}%", Value::Number(percent).display()).replace('.', &wb.region.decimal.to_string());
+    let back = parse::parse_input_in(&text, wb.date_system, wb.region).value.as_f64()?;
+    ((back - n).abs() <= n.abs() * 1e-14).then_some(text)
 }
 
 fn app_region() -> &'static Region {

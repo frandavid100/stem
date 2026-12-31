@@ -1359,6 +1359,9 @@ msgstr "De los libros .xlsb solo se leen los datos y las fórmulas. Faltan los f
 msgid "Some parts of this OpenDocument workbook could not be read."
 msgstr "No se han podido leer algunas partes de este libro de OpenDocument."
 
+msgid "Some parts of this .xls workbook could not be read."
+msgstr "No se han podido leer algunas partes de este libro .xls."
+
 msgid "Formulas replaced with their last result: {n}"
 msgstr "Fórmulas sustituidas por su último resultado: {n}"
 
