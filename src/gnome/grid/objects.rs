@@ -3,6 +3,7 @@ use super::paint::{Palette, Para, Span, TextKey, in_font, rgba};
 use super::*;
 use gridcraft_chart::{HAlign, Measure, Prim, VAlign};
 use gridcraft_xlsx::{Figure, FigureGradientShape, FigurePaint, LineSpacing, MetafileDrawing, MetafileShape, MetafileText, PictureFrame, Segment, ShadowImage, ShapeFont, ShapeRun, ShapeText};
+use gtk::cairo;
 use gtk::graphene::Point;
 use stem::model::{Anchor, Chart, Color, GroupPart, Image, KeptObject, ObjKind, Shape, ShapeKind, ShapeTextAlign, ShapeTextAnchor, VertAlign, sheet::StackedAt};
 
@@ -170,7 +171,10 @@ impl Grid {
             None => draw(&r),
         };
         if let Some(texture) = texture {
-            place(&|r| s.append_scaled_texture(&texture, gsk::ScalingFilter::Trilinear, r));
+            place(&|r| match self.reduced(key, image, &texture, r) {
+                Some(small) => s.append_scaled_texture(&small, gsk::ScalingFilter::Trilinear, r),
+                None => s.append_scaled_texture(&texture, gsk::ScalingFilter::Trilinear, r),
+            });
         } else if let Some(drawing) = gridcraft_xlsx::metafile(image) {
             place(&|r| {
                 // Suelen ser líneas negras sin fondo: de noche no se verían.
@@ -193,6 +197,25 @@ impl Grid {
         } else {
             self.placeholder(s, p, &r, &image.alt);
         }
+    }
+
+    /// La imagen al tamaño en que se ve. Cuando dibuja GTK por sí mismo, en cada fotograma convierte
+    /// los colores de la imagen entera y la reduce: con una foto, desplazarse costaba diez veces más.
+    fn reduced(&self, key: usize, image: &Image, texture: &gdk::Texture, r: &Rect) -> Option<gdk::MemoryTexture> {
+        let scale = self.scale_factor() as f32;
+        let [w, h] = [r.width(), r.height()].map(|v| (v * scale).round().max(1.0));
+        // Al tamaño que tiene, o ampliada, no hay nada que ahorrar.
+        if !stem::graphics::draws_itself() || w * h * 2.0 > texture.width() as f32 * texture.height() as f32 {
+            return None;
+        }
+        let mut reduced = self.imp().reduced.borrow_mut();
+        // Al ampliar y reducir la hoja se pasa por muchos tamaños.
+        if reduced.len() >= 40 {
+            reduced.clear();
+        }
+        reduced.retain(|_, (data, _)| data.strong_count() > 0);
+        let made = || (Arc::downgrade(&image.data), reduce(texture, w as i32, h as i32).ok());
+        reduced.entry((key, w as i32, h as i32)).or_insert_with(made).1.clone()
     }
 
     /// La sombra de un objeto cuya esquina ya es el origen, antes de pintarlo a él.
@@ -760,6 +783,29 @@ fn outline(steps: &[Segment], z: f32) -> gsk::Path {
         }
     }
     path.to_path()
+}
+
+/// La imagen en `w` por `h` puntos, como la reduce GTK.
+fn reduce(texture: &gdk::Texture, w: i32, h: i32) -> Result<gdk::MemoryTexture, cairo::Error> {
+    let (width, height) = (texture.width(), texture.height());
+    // Los colores en el orden de cairo.
+    let mut points = vec![0; width as usize * height as usize * 4];
+    texture.download(&mut points, width as usize * 4);
+    let whole = cairo::ImageSurface::create_for_data(points, cairo::Format::ARgb32, width, height, width * 4)?;
+    let mut small = cairo::ImageSurface::create(cairo::Format::ARgb32, w, h)?;
+    {
+        let cr = cairo::Context::new(&small)?;
+        cr.scale(w as f64 / width as f64, h as f64 / height as f64);
+        cr.set_source_surface(&whole, 0.0, 0.0)?;
+        cr.source().set_filter(cairo::Filter::Good);
+        cr.source().set_extend(cairo::Extend::Pad);
+        cr.paint()?;
+    }
+    small.flush();
+    let stride = small.stride() as usize;
+    let format = if cfg!(target_endian = "little") { gdk::MemoryFormat::B8g8r8a8Premultiplied } else { gdk::MemoryFormat::A8r8g8b8Premultiplied };
+    let bytes = glib::Bytes::from(&small.data().map_err(|_| cairo::Error::SurfaceTypeMismatch)?[..]);
+    Ok(gdk::MemoryTexture::new(w, h, format, &bytes, stride))
 }
 
 /// Los puntos de una imagen, si deja ver algo de lo que tiene detrás.
