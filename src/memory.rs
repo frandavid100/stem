@@ -65,6 +65,19 @@ fn free() -> Option<u64> {
     (found == 0).then_some(total)
 }
 
+/// Devuelve al sistema lo que glibc se guarda después de soltarlo: abrir un libro grande usa varios
+/// hilos, y cada uno se queda con lo que necesitó. Se hace aparte, porque tarda unos milisegundos.
+pub fn release_unused() {
+    #[cfg(all(target_os = "linux", target_env = "gnu"))]
+    {
+        unsafe extern "C" {
+            fn malloc_trim(pad: usize) -> i32;
+        }
+        // SAFETY: malloc_trim no pide nada y se puede llamar desde cualquier hilo.
+        let _ = std::thread::Builder::new().name("stem-memory".into()).spawn(|| unsafe { malloc_trim(0) });
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -111,6 +111,15 @@ fn underline(line: Underline) -> u8 {
     }
 }
 
+/// Los formatos de un trozo del texto, contados desde su principio.
+fn spans_from(spans: &[Span], from: usize, to: usize) -> Vec<Span> {
+    let (from, to) = (from as u32, to as u32);
+    let inside = spans.iter().filter(|s| s.end > from).map(|s| Span { end: s.end.min(to) - from, ..s.clone() });
+    let mut list: Vec<Span> = inside.collect();
+    list.dedup_by_key(|s| s.end);
+    list
+}
+
 fn span_attributes(spans: &[Span]) -> pango::AttrList {
     let attrs = pango::AttrList::new();
     let mut start = 0;
@@ -232,11 +241,19 @@ impl Grid {
         }
         if key.wrap >= 0 {
             layout.set_width(key.wrap);
-            layout.set_wrap(pango::WrapMode::WordChar);
             // Una palabra partida no lleva guion: parecería que está escrito en la celda.
             let attrs = layout.attributes().unwrap_or_default();
             attrs.insert(pango::AttrInt::new_insert_hyphens(false));
             layout.set_attributes(Some(&attrs));
+            // Una palabra que no cabe por un par de píxeles ocupa el margen antes que partirse: la letra
+            // de aquí no mide exactamente lo mismo que la del programa que ajustó la columna.
+            layout.set_wrap(pango::WrapMode::Word);
+            let wide = layout.size().0;
+            if wide > key.wrap && wide <= key.wrap + key.size / 8 {
+                layout.set_width(wide);
+            } else {
+                layout.set_wrap(pango::WrapMode::WordChar);
+            }
         }
         layout.set_alignment(match key.align {
             1 => pango::Alignment::Center,
@@ -255,6 +272,32 @@ impl Grid {
         }
         cache.insert(key, layout.clone());
         layout
+    }
+
+    /// Una tira de espacios que no cabe pasa a la línea siguiente por donde se acaba el sitio, como en
+    /// Excel: hay quien coloca así el texto. Pango no la parte, y se llevaría la palabra de delante y
+    /// escribiría la de detrás fuera de la celda. Un salto ocupa lo mismo que el espacio al que
+    /// sustituye, así que los formatos siguen en su sitio.
+    fn break_spaces(&self, key: &mut TextKey) {
+        const RUN: &str = "    ";
+        if key.wrap < 0 || !key.text.contains(RUN) {
+            return;
+        }
+        let mut from = 0;
+        while let Some(start) = key.text[from..].find(RUN).map(|i| from + i) {
+            let end = key.text[start..].find(|c| c != ' ').map_or(key.text.len(), |i| start + i);
+            from = end;
+            // Lo que ocupa la última línea hasta los espacios, y con ellos.
+            let line = key.text[..start].rfind('\n').map_or(0, |i| i + 1);
+            let before = self.layout(TextKey { align: 0, spans: spans_from(&key.spans, line, start), text: key.text[line..start].to_string(), ..key.clone() });
+            let used = before.index_to_pos((start - line) as i32).x().max(0);
+            let one = self.layout(TextKey { align: 0, wrap: -1, spans: spans_from(&key.spans, start, start + 1), text: " ".into(), ..key.clone() }).size().0.max(1);
+            let fit = ((key.wrap - used) / one).max(0) as usize;
+            if fit < end - start {
+                key.text.replace_range(start + fit..start + fit + 1, "\n");
+                from = start + fit + 1;
+            }
+        }
     }
 
     fn text_key(text: String, st: &stem::model::Style, z: f64) -> TextKey {
@@ -539,6 +582,7 @@ impl Grid {
                 HAlign::Distributed => 4,
                 _ => 0,
             };
+            self.break_spaces(&mut key);
             let mut layout = self.layout(key.clone());
             let mut height = layout.pixel_size().1 as f64;
             let (gaps, spare) = (layout.line_count() - 1, h - 2.0 * z - height);

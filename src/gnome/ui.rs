@@ -181,6 +181,18 @@ pub fn main_menu() -> gtk::MenuButton {
     gtk::MenuButton::builder().icon_name("open-menu-symbolic").popover(&popover).primary(true).tooltip_text(t!("Main Menu")).build()
 }
 
+/// Cuando pase un momento desde que se abrió o se cerró el último libro.
+pub fn release_memory_soon() {
+    thread_local! { static ASKED: Cell<u32> = const { Cell::new(0) } }
+    let turn = ASKED.get().wrapping_add(1);
+    ASKED.set(turn);
+    glib::timeout_add_local_once(std::time::Duration::from_secs(1), move || {
+        if ASKED.get() == turn {
+            stem::memory::release_unused();
+        }
+    });
+}
+
 impl Ui {
     pub fn current(app: &adw::Application) -> Option<Rc<Ui>> {
         let active = app.active_window();
@@ -362,6 +374,7 @@ impl Ui {
                         ui.pages.borrow_mut().retain(|p| !Rc::ptr_eq(p, &page));
                     }
                     tabs.close_page_finish(&page.tab, close);
+                    release_memory_soon();
                     if ui.pages.borrow().is_empty() {
                         ui.window.close();
                     }
@@ -815,6 +828,7 @@ impl Ui {
         page.chart.set(None);
         page.grid.set_document(page.doc.clone());
         self.update();
+        release_memory_soon();
     }
 
     fn add(self: &Rc<Self>, mut doc: Document, copy: Option<stem::recovery::Copy>, touched: bool) -> Rc<Page> {
@@ -885,6 +899,7 @@ impl Ui {
         }
         self.update();
         grid.grab_focus();
+        release_memory_soon();
         page
     }
 

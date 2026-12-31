@@ -1,6 +1,7 @@
 //! La interfaz de Stem, en GTK 4 y libadwaita.
 mod bar;
 mod check;
+mod check_books;
 mod dialogs;
 mod files;
 mod grid;
@@ -64,7 +65,7 @@ pub fn run() -> glib::ExitCode {
         // Al imprimir y en los PDF, la letra del libro o una de sus mismos anchos.
         stem::engine::cmd::print::use_installed_fonts(true);
         // La prueba con muchos archivos no deja copias por recuperar.
-        if std::env::var_os("STEM_CHECK").is_none() {
+        if ["STEM_CHECK", "STEM_CHECK_BOOKS"].iter().all(|v| std::env::var_os(v).is_none()) || std::env::var_os("STEM_CHECK_KILL").is_some() {
             start::watch();
         }
         gtk::Window::set_default_icon_name(app_id());
@@ -136,6 +137,10 @@ pub fn run() -> glib::ExitCode {
         if let Some(folder) = std::env::var_os("STEM_CHECK_PICTURES") {
             let ui = ui.clone();
             glib::idle_add_local_once(move || check::pictures(&ui, folder.as_ref()));
+        }
+        if let (Ok(list), Some(out)) = (std::env::var("STEM_CHECK_BOOKS"), std::env::var_os("STEM_CHECK_OUT")) {
+            let ui = ui.clone();
+            glib::idle_add_local_once(move || check_books::run(&ui, &list, out.as_ref()));
         }
         if let Ok(list) = std::env::var("STEM_CHECK") {
             glib::idle_add_local_once(move || check::run(&ui, &list));

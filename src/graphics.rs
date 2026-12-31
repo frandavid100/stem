@@ -1,0 +1,79 @@
+//! Con qué se dibuja la ventana. Como en Leaf (`src/graphics.rs`).
+use std::path::Path;
+
+/// Si no hay tarjeta gráfica, dibuja GTK por sí mismo, sin cargar OpenGL. Lo que el usuario haya
+/// elegido en estas variables se queda. Hay que llamarla antes de que haya otro hilo.
+pub fn choose_renderer() {
+    let set = |name| std::env::var_os(name).is_some();
+    if !cfg!(target_os = "linux") || ["GDK_DEBUG", "GDK_DISABLE", "GDK_GL"].into_iter().any(set) {
+        return;
+    }
+    let software = match std::env::var_os("GSK_RENDERER") {
+        Some(chosen) => chosen == "cairo",
+        None => !has_card(Path::new("/dev"), Path::new("/sys")),
+    };
+    if !software {
+        return;
+    }
+    let (name, value) = if gtk::minor_version() >= 16 { ("GDK_DISABLE", "gl,vulkan") } else { ("GDK_DEBUG", "gl-disable,vulkan-disable") };
+    // SAFETY: se llama al empezar, antes de que haya otro hilo.
+    unsafe {
+        std::env::set_var("GSK_RENDERER", "cairo");
+        std::env::set_var(name, value);
+    }
+}
+
+/// Si el sistema ofrece una tarjeta gráfica, en `dev` (`/dev`) y `sys` (`/sys`). Sin ella, OpenGL
+/// lo hace el procesador: cargarlo ocupa más de 100 MB y tarda medio segundo.
+fn has_card(dev: &Path, sys: &Path) -> bool {
+    // Los controladores que no usan la interfaz común del núcleo.
+    let own = ["nvidiactl", "nvidia0", "dxg", "kgsl-3d0", "mali0", "pvr_sync"];
+    own.iter().any(|name| dev.join(name).exists()) || common_card(dev, sys)
+}
+
+fn common_card(dev: &Path, sys: &Path) -> bool {
+    let Ok(nodes) = std::fs::read_dir(dev.join("dri")) else { return false };
+    nodes.flatten().filter(|node| node.file_name().to_string_lossy().starts_with("renderD")).any(|node| {
+        let device = sys.join("class/drm").join(node.file_name()).join("device");
+        let driver = std::fs::read_link(device.join("driver")).unwrap_or_default();
+        !driver.to_string_lossy().contains("virtio") || virtual_card_draws(sys)
+    })
+}
+
+/// La pantalla de una máquina virtual parece una tarjeta aunque el equipo no le preste ninguna: lo
+/// dice la primera de sus características.
+fn virtual_card_draws(sys: &Path) -> bool {
+    let Ok(cards) = std::fs::read_dir(sys.join("bus/virtio/drivers/virtio_gpu")) else { return true };
+    let features: Vec<String> = cards.flatten().filter_map(|card| std::fs::read_to_string(card.path().join("features")).ok()).collect();
+    features.is_empty() || features.iter().any(|f| f.starts_with('1'))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_virtual_screen_without_acceleration_is_no_card() {
+        let root = std::env::temp_dir().join(format!("stem-graphics-{}", std::process::id()));
+        let (dev, sys) = (root.join("dev"), root.join("sys"));
+        std::fs::create_dir_all(dev.join("dri")).unwrap();
+        std::fs::write(dev.join("dri/card0"), "").unwrap();
+        assert!(!has_card(&dev, &sys), "una pantalla sola no dibuja");
+        std::fs::write(dev.join("dri/renderD128"), "").unwrap();
+        assert!(has_card(&dev, &sys), "una tarjeta desconocida cuenta");
+
+        #[cfg(unix)]
+        {
+            let card = sys.join("bus/virtio/drivers/virtio_gpu/virtio0");
+            std::fs::create_dir_all(&card).unwrap();
+            let device = sys.join("class/drm/renderD128/device");
+            std::fs::create_dir_all(&device).unwrap();
+            std::os::unix::fs::symlink("../drivers/virtio-pci", device.join("driver")).unwrap();
+            for (features, draws) in [("0110", false), ("1110", true)] {
+                std::fs::write(card.join("features"), features).unwrap();
+                assert_eq!(has_card(&dev, &sys), draws, "{features}");
+            }
+        }
+        std::fs::remove_dir_all(root).unwrap();
+    }
+}
