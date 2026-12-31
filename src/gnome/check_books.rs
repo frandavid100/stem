@@ -139,7 +139,9 @@ fn look(ui: &Rc<Ui>, doc: Document, file: &Path, out: &Path) {
     page.grid.select_cell(at);
     page.grid.scroll_to(CellRef::new(at.row + 200, at.col + 60));
     settle();
-    page.grid.scroll_to(at);
+    // Una celda inmovilizada siempre está a la vista: se busca la primera que se desplaza.
+    let (rows, cols) = page.doc.borrow().sheet().freeze.unwrap_or_default();
+    page.grid.scroll_to(CellRef::new(at.row.max(rows), at.col.max(cols)));
     for _ in 0..12 {
         settle();
     }
