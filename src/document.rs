@@ -732,6 +732,10 @@ fn read(name: &str, bytes: &[u8], password: Option<&str>) -> Result<(Workbook, V
             eprintln!("{text}");
             OpenError::Other(if text.contains("limit of") || text.contains("larger than") {
                 crate::t!("It is too large.")
+            } else if text.contains("BIFF5") {
+                crate::t!("It was saved in the Excel 95 format, which is not supported.")
+            } else if text.contains("has no worksheets") {
+                crate::t!("It has no cell sheets.")
             } else {
                 crate::t!("It is damaged or is not a spreadsheet.")
             })

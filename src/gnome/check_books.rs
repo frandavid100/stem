@@ -300,7 +300,7 @@ fn retype(page: &Page, wb: &Workbook) {
                     // «May 2016» guardado como texto pasa a ser una fecha al corregirlo, como en Excel.
                     && !(matches!(was.value, Value::Text(_)) && matches!(is.value, Value::Number(_) | Value::Bool(_)) && formula(was).is_empty())
                 {
-                    wrong.push(format!("{}!{} «{}»: {:?} {} -> {:?} {}", sheet.name, cell.a1(), short(&text), was.value, formula(was), is.value, formula(is)));
+                    wrong.push(format!("{}!{} {:?} -> {:?} «{}» {}", sheet.name, cell.a1(), was.value, is.value, short(&text), formula(is)));
                 }
                 let count = doc.state().undo.len().saturating_sub(had);
                 if count > 0 {

@@ -1053,6 +1053,12 @@ msgstr "No se pueden combinar celdas de una tabla."
 msgid "It is too large."
 msgstr "Es demasiado grande."
 
+msgid "It was saved in the Excel 95 format, which is not supported."
+msgstr "Está guardado en el formato de Excel 95, que no se admite."
+
+msgid "It has no cell sheets."
+msgstr "No tiene ninguna hoja de celdas."
+
 msgid "It is damaged or is not a spreadsheet."
 msgstr "Está dañado o no es una hoja de cálculo."
 
