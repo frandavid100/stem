@@ -5,7 +5,7 @@ use gtk::{gio, glib};
 use std::path::{Path, PathBuf};
 use stem::t;
 
-const NAME: &str = "Stem";
+pub const NAME: &str = "Stem";
 const LIMIT: usize = 10;
 
 thread_local! {
@@ -71,6 +71,7 @@ pub fn clear() {
     for book in books() {
         let _ = gtk::RecentManager::default().remove_item(&book.uri());
     }
+    posy_ui::thumbnails::clean(NAME);
 }
 
 fn settings() -> PathBuf {

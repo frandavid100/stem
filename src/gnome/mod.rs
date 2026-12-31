@@ -16,6 +16,16 @@ use gtk::{gdk, gio, glib};
 use ui::Ui;
 
 pub const APP_ID: &str = "io.github.frandavid100.stem";
+/// El paquete de prueba, que se instala junto al publicado (`packaging/build-bundle.sh --test`).
+pub const DEVEL_ID: &str = "io.github.frandavid100.stem.Devel";
+
+/// La identidad del paquete instalado. Flatpak solo deja a cada uno su nombre en el bus, y con el del
+/// publicado la versión de prueba abriría sus libros en el otro Stem.
+pub fn app_id() -> &'static str {
+    static ID: std::sync::LazyLock<&str> =
+        std::sync::LazyLock::new(|| if std::env::var_os("FLATPAK_ID").is_some_and(|id| id == DEVEL_ID) { DEVEL_ID } else { APP_ID });
+    *ID
+}
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 
 /// En Windows, AltGr llega como Control y Alt a la vez: `€` y `@` son letras, no atajos.
@@ -46,7 +56,7 @@ textview.cell-editor { padding: 1px 3px; }
 ";
 
 pub fn run() -> glib::ExitCode {
-    let app = adw::Application::builder().application_id(APP_ID).flags(gio::ApplicationFlags::HANDLES_OPEN).build();
+    let app = adw::Application::builder().application_id(app_id()).flags(gio::ApplicationFlags::HANDLES_OPEN).build();
     app.connect_startup(|app| {
         glib::set_application_name("Stem");
         #[cfg(target_os = "macos")]
@@ -58,7 +68,7 @@ pub fn run() -> glib::ExitCode {
         if ["STEM_CHECK", "STEM_CHECK_BOOKS"].iter().all(|v| std::env::var_os(v).is_none()) || std::env::var_os("STEM_CHECK_KILL").is_some() {
             start::watch();
         }
-        gtk::Window::set_default_icon_name(APP_ID);
+        gtk::Window::set_default_icon_name(app_id());
         if let Some(display) = gdk::Display::default() {
             let css = gtk::CssProvider::new();
             css.load_from_string(&format!("{CSS}{}", include_str!("../../data/theme-selector.css")));

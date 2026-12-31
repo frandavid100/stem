@@ -2,7 +2,11 @@
 use super::ui::{Page, Ui};
 use adw::prelude::*;
 use gtk::{gio, glib};
-use posy_ui::dialogs::{self, Changes, Losses, Protection, Unsaved};
+use posy_ui::{
+    dialogs::{self, Changes, Losses, Protection, Unsaved},
+    thumbnails,
+    watch::Stamp,
+};
 use serde_json::json;
 use std::{
     path::{Path, PathBuf},
@@ -44,39 +48,84 @@ pub fn open(ui: &Rc<Ui>, file: gio::File) {
     let Some(path) = file.path() else {
         return ui.toast(&t!("Only files on this computer can be opened"));
     };
-    let already = ui.pages.borrow().iter().find(|p| p.doc.borrow().path.as_deref() == Some(&path)).map(|p| p.tab.clone());
-    if let Some(tab) = already {
-        return ui.tabs.set_selected_page(&tab);
+    let already = ui.pages.borrow().iter().find(|p| p.doc.borrow().path.as_deref() == Some(&path)).cloned();
+    if let Some(page) = already {
+        ui.tabs.set_selected_page(&page.tab);
+        // Si lo ha cambiado otro programa, sale el aviso con «Recargar».
+        page.watch.changed();
+        return;
     }
     let ui = ui.clone();
     glib::spawn_future_local(async move {
-        let mut password: Option<String> = None;
-        loop {
-            ui.busy.start();
-            let (from, with) = (path.clone(), password.clone());
-            // Un libro grande tarda: se lee aparte para que la ventana siga respondiendo.
-            let result = gio::spawn_blocking(move || Document::open(&from, with.as_deref())).await;
-            ui.busy.stop();
-            match result {
-                Ok(Ok(doc)) => {
-                    ui.add_page(doc);
-                    super::recent::remember(&path);
-                }
-                Ok(Err(e @ (OpenError::NeedsPassword | OpenError::WrongPassword))) => {
-                    password = dialogs::ask_password(&ui.window, &file_name(&path), matches!(e, OpenError::WrongPassword)).await;
-                    if password.is_some() {
-                        continue;
-                    }
-                }
-                Ok(Err(OpenError::Other(e))) => dialogs::open_failed(&ui.window, &file_name(&path), &stem::i18n::tr(&e)).await,
-                Err(_) => dialogs::open_failed(&ui.window, &file_name(&path), &t!("Stem found something in it that it does not understand.")).await,
-            }
-            break;
+        if let Some((doc, stamp)) = read(&ui, &path).await {
+            let page = ui.add_page(doc);
+            page.watch.follow(Some((&path, stamp)));
+            remember(&page, &path);
         }
         if ui.pages.borrow().is_empty() {
             ui.new_document();
         }
     });
+}
+
+/// Lee un libro, y pide su contraseña si la tiene. Si no se puede, lo dice.
+async fn read(ui: &Rc<Ui>, path: &Path) -> Option<(Document, Stamp)> {
+    let mut password: Option<String> = None;
+    loop {
+        ui.busy.start();
+        let (from, with) = (path.to_path_buf(), password.clone());
+        // Un libro grande tarda: se lee aparte para que la ventana siga respondiendo.
+        let result = gio::spawn_blocking(move || {
+            // Antes de leerlo: si cambia mientras tanto, se sabrá.
+            let stamp = Stamp::of(&from);
+            Document::open(&from, with.as_deref()).map(|doc| (doc, stamp))
+        })
+        .await;
+        ui.busy.stop();
+        match result {
+            Ok(Ok(read)) => return Some(read),
+            Ok(Err(e @ (OpenError::NeedsPassword | OpenError::WrongPassword))) => {
+                password = dialogs::ask_password(&ui.window, &file_name(path), matches!(e, OpenError::WrongPassword)).await;
+                password.as_ref()?;
+                continue;
+            }
+            Ok(Err(OpenError::Other(e))) => dialogs::open_failed(&ui.window, &file_name(path), &stem::i18n::tr(&e)).await,
+            Err(_) => dialogs::open_failed(&ui.window, &file_name(path), &t!("Stem found something in it that it does not understand.")).await,
+        }
+        return None;
+    }
+}
+
+/// Vuelve a leer el archivo de una pestaña. Si no se puede, se queda el libro que había.
+pub fn reload(ui: &Rc<Ui>, page: &Rc<Page>) {
+    let Some(path) = page.doc.borrow().path.clone() else { return };
+    let (ui, page) = (ui.clone(), page.clone());
+    glib::spawn_future_local(async move {
+        // Lo que se escribiera mientras se lee se perdería sin haberlo preguntado.
+        page.lock(true);
+        let read = read(&ui, &path).await;
+        page.lock(false);
+        if let Some((doc, stamp)) = read {
+            ui.put_back(&page, doc);
+            page.backup.discard();
+            page.watch.follow(Some((&path, stamp)));
+            remember(&page, &path);
+        }
+        if ui.page().is_some_and(|p| Rc::ptr_eq(&p, &page)) {
+            page.focus();
+        }
+    });
+}
+
+/// Apunta el archivo en los recientes, con la miniatura de su primera hoja.
+fn remember(page: &Page, path: &Path) {
+    super::recent::remember(path);
+    let first = {
+        let doc = page.doc.borrow();
+        if doc.password().is_some() { None } else { doc.wb().sheets.iter().position(|s| s.visibility == stem::model::sheet::Visibility::Visible) }
+    };
+    let image = first.and_then(|index| page.grid.thumbnail(index, super::start::PREVIEW.0, super::start::PREVIEW.1));
+    thumbnails::keep(super::recent::NAME, &gio::File::for_path(path).uri(), image.as_ref());
 }
 
 /// Pide otra versión del libro, y la compara con lo que hay abierto.
@@ -171,11 +220,9 @@ pub fn save(ui: &Rc<Ui>) {
     }
 }
 
-pub fn save_as(ui: &Rc<Ui>) {
-    if let Some(page) = ui.page() {
-        let ui = ui.clone();
-        glib::spawn_future_local(async move { page.grid.commit(false) && save_copy(&ui, &page).await });
-    }
+pub fn save_as(ui: &Rc<Ui>, page: &Rc<Page>) {
+    let (ui, page) = (ui.clone(), page.clone());
+    glib::spawn_future_local(async move { page.grid.commit(false) && save_copy(&ui, &page).await });
 }
 
 /// Pregunta antes de guardar encima del original, si se fuera a perder algo de él.
@@ -202,6 +249,11 @@ async fn save_page(ui: &Rc<Ui>, page: &Rc<Page>) -> bool {
         Losses::Overwrite => {}
         Losses::Cancel => return false,
     }
+    match page.watch.before_saving(&ui.window, &path).await {
+        Losses::Copy => return save_copy(ui, page).await,
+        Losses::Overwrite => {}
+        Losses::Cancel => return false,
+    }
     match write(ui, page, &path).await {
         Some(saved) => saved,
         None => save_copy(ui, page).await,
@@ -211,7 +263,7 @@ async fn save_page(ui: &Rc<Ui>, page: &Rc<Page>) -> bool {
 async fn save_copy(ui: &Rc<Ui>, page: &Rc<Page>) -> bool {
     let (path, losses, import_only) = {
         let doc = page.doc.borrow();
-        (doc.path.clone().or(doc.origin.clone()).unwrap_or_else(|| PathBuf::from(doc.title())), doc.original().is_some() && !doc.losses().is_empty(), doc.import_only())
+        (doc.path.clone().or(doc.origin.clone()).unwrap_or_else(|| PathBuf::from(doc.title())), page.watch.changed() || doc.original().is_some() && !doc.losses().is_empty(), doc.import_only())
     };
     let keep = path.extension().and_then(|e| e.to_str()).filter(|e| ["xlsx", "xlsm", "csv", "tsv"].contains(&e.to_lowercase().as_str()));
     let stem = path.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
@@ -241,6 +293,11 @@ async fn save_copy(ui: &Rc<Ui>, page: &Rc<Page>) -> bool {
                 Losses::Overwrite => {}
                 Losses::Cancel => return false,
             }
+            match page.watch.before_saving(&ui.window, &to).await {
+                Losses::Copy => continue,
+                Losses::Overwrite => {}
+                Losses::Cancel => return false,
+            }
         }
         if let Some(saved) = write(ui, page, &to).await {
             return saved;
@@ -254,8 +311,9 @@ async fn write(ui: &Rc<Ui>, page: &Rc<Page>, path: &Path) -> Option<bool> {
     ui.update();
     match result {
         Ok(()) => {
+            page.watch.follow(Some((path, Stamp::of(path))));
             page.backup.discard();
-            super::recent::remember(path);
+            remember(page, path);
             Some(true)
         }
         Err(e) => (!dialogs::save_failed(&ui.window, &file_name(path), &stem::i18n::tr(&e)).await).then_some(false),

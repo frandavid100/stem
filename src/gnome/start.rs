@@ -1,10 +1,11 @@
-//! Inicio, en el panel de un libro sin tocar: lo que se puede recuperar y las plantillas. También
+//! Inicio, en el panel de un libro sin tocar: lo que se puede recuperar, las plantillas y el historial. También
 //! las copias de los libros con cambios, que se ponen al día cada poco.
 use super::{
+    files,
     grid::Grid,
     ui::{Page, Ui, windows},
 };
-use gtk::{gio, glib};
+use gtk::{gio, glib, prelude::*};
 use posy_ui::{
     dialogs,
     start::{self, Card, Choice, Kind},
@@ -24,7 +25,7 @@ use stem::{
 };
 
 const EVERY: Duration = Duration::from_secs(2);
-const PREVIEW: (f64, f64) = (168.0, 105.0);
+pub const PREVIEW: (f64, f64) = (168.0, 105.0);
 /// Una copia más grande tarda demasiado para enseñar solo una miniatura.
 const PREVIEW_LIMIT: u64 = 8 << 20;
 const TEMPLATES: [&str; 9] = ["xltx", "xltm", "xlt", "xlsx", "xlsm", "xls", "xlsb", "ods", "ots"];
@@ -56,6 +57,7 @@ impl Backup {
 
 /// Se llama una vez, al arrancar.
 pub fn watch() {
+    gtk::RecentManager::default().connect_changed(|_| show_recent());
     glib::timeout_add_local(EVERY, || {
         for ui in windows() {
             let pages = ui.pages.borrow().clone();
@@ -114,8 +116,14 @@ fn failed(ui: &Ui, error: &str) {
     }
 }
 
+/// El historial. No abre ningún archivo.
+fn show_recent() {
+    windows().iter().filter_map(|ui| ui.sidebar.get()).for_each(|s| s.panel.start.show_recent(super::recent::NAME));
+}
+
 /// Lo que se enseña en Inicio, el mismo en todas las ventanas.
 pub fn refresh() {
+    show_recent();
     glib::spawn_future_local(async {
         let folder = start::templates_folder();
         let found = gio::spawn_blocking(move || (recovery::list(&recovery::root()), folder.map(|f| start::templates(&f, &TEMPLATES)).unwrap_or_default())).await;
@@ -191,6 +199,7 @@ pub fn choose(ui: &Rc<Ui>, choice: Choice) {
             }
             Choice::Template(path) => template(&ui, path.into()).await,
             Choice::TemplatesFolder => templates_folder(&ui).await,
+            Choice::Open(uri) => files::open(&ui, gio::File::for_uri(&uri)),
         }
     });
 }
@@ -227,7 +236,10 @@ async fn template(ui: &Rc<Ui>, path: PathBuf) {
     let result = gio::spawn_blocking(move || Document::from_template(&from, title)).await;
     ui.busy.stop();
     let detail = match result {
-        Ok(Ok(doc)) => return ui.add_page(doc),
+        Ok(Ok(doc)) => {
+            ui.add_page(doc);
+            return;
+        }
         Ok(Err(OpenError::Other(e))) => e,
         Ok(Err(_)) => t!("Templates with a password cannot be used."),
         Err(_) => t!("Stem found something in it that it does not understand."),
