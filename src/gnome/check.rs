@@ -13,7 +13,7 @@ use serde_json::json;
 use std::{path::Path, rc::Rc, time::Instant};
 use stem::{core::CellRef, document::Document, recovery};
 
-fn settle() {
+pub fn settle() {
     let context = glib::MainContext::default();
     let start = Instant::now();
     // Dos fotogramas: uno para colocar los widgets y otro para pintarlos.
@@ -79,11 +79,15 @@ pub fn run(ui: &Rc<Ui>, list: &str) {
 }
 
 fn shoot(ui: &Ui, path: &Path, scale: u16) -> Option<()> {
-    let (w, h) = (ui.window.width(), ui.window.height());
+    shoot_widget(&ui.window, &ui.window, path, scale)
+}
+
+pub fn shoot_widget(window: &adw::ApplicationWindow, widget: &impl IsA<gtk::Widget>, path: &Path, scale: u16) -> Option<()> {
+    let (w, h) = (widget.width(), widget.height());
     let snapshot = gtk::Snapshot::new();
     snapshot.scale(scale.into(), scale.into());
-    gtk::WidgetPaintable::new(Some(&ui.window)).snapshot(&snapshot, w.into(), h.into());
-    let texture = ui.window.renderer()?.render_texture(snapshot.to_node()?, None);
+    gtk::WidgetPaintable::new(Some(widget)).snapshot(&snapshot, w.into(), h.into());
+    let texture = window.renderer()?.render_texture(snapshot.to_node()?, None);
     texture.save_to_png(path).ok()
 }
 

@@ -3,7 +3,7 @@ use crate::{disk, formula_text, i18n, inherit, local, memory, paste, reach};
 use gridcraft_core::{CellRef, RangeRef, Region, Value, parse, region};
 use gridcraft_engine::{DocState, EngineError, Selection, Session, Trust, compare::Compare, display, formula::FormulaLocale, io};
 use gridcraft_engine::cmd::data::{FilterChoice, filter_choices};
-use gridcraft_model::{AutoFilter, Chart, Color, LineDash, Sheet, Trendline, TrendlineKind, Visibility, Workbook};
+use gridcraft_model::{AutoFilter, CalcMode, Chart, Color, LineDash, Sheet, Trendline, TrendlineKind, Visibility, Workbook};
 use serde_json::{Value as Json, json};
 use std::{
     collections::BTreeMap,
@@ -28,6 +28,8 @@ pub struct Document {
     lost: Vec<String>,
     title: String,
     recent: Vec<Repeat>,
+    /// El cálculo manual que trae el archivo. Aquí se calcula siempre.
+    mode: Option<CalcMode>,
 }
 
 /// Una orden de formato o de estructura, con lo que se eligió.
@@ -104,7 +106,7 @@ impl Document {
             d.undo.clear();
             d.saved = d.wb.clone();
         }
-        Document { session, path: None, origin: None, password: None, relocked: false, lost: Vec::new(), unread: Vec::new(), cut: Vec::new(), title, recent: Vec::new() }
+        Document { session, path: None, origin: None, password: None, relocked: false, lost: Vec::new(), unread: Vec::new(), cut: Vec::new(), title, recent: Vec::new(), mode: None }
     }
 
     pub fn open(path: &Path, password: Option<&str>) -> Result<Document, OpenError> {
@@ -155,12 +157,14 @@ impl Document {
         let mut session = new_session();
         let mut calc = gridcraft_calc::Calc::new();
         wb.source_path = source.and_then(|p| io::source_path(p.to_str()?));
+        // Con el cálculo manual, lo que depende de una celda corregida se quedaría como estaba.
+        let mode = (wb.calc.mode == CalcMode::Manual).then(|| std::mem::take(&mut wb.calc.mode));
         calc.recalc_opened(&mut wb);
         let title = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
         let mut state = DocState::from_saved(wb, Some(name), title.clone(), Trust::FromFile);
         state.calc = calc;
         session.add_document(state);
-        Ok(Document { session, path: Some(path.to_path_buf()), origin: None, password: password.and_then(|p| io::Password::new(p).ok()), relocked: false, lost: Vec::new(), unread: unread(&warnings), cut: cut(&warnings), title, recent: Vec::new() })
+        Ok(Document { session, path: Some(path.to_path_buf()), origin: None, password: password.and_then(|p| io::Password::new(p).ok()), relocked: false, lost: Vec::new(), unread: unread(&warnings), cut: cut(&warnings), title, recent: Vec::new(), mode })
     }
 
     /// Los formatos de datos no guardan el ancho de las columnas: se ensanchan las que enseñarían
@@ -479,8 +483,9 @@ impl Document {
         }
         let extension = self.path.as_deref()?.extension()?.to_str()?.to_lowercase();
         match extension.as_str() {
-            "ods" | "ots" if self.unread.is_empty() => None,
+            "ods" | "ots" | "xls" | "xlt" if self.unread.is_empty() => None,
             "ods" | "ots" => Some(crate::t!("Some parts of this OpenDocument workbook could not be read.")),
+            "xls" | "xlt" => Some(crate::t!("Some parts of this .xls workbook could not be read.")),
             "xlsb" => Some(crate::t!("Only the data and formulas of .xlsb workbooks can be read. Formats, charts and images are missing.")),
             _ => None,
         }
@@ -657,9 +662,19 @@ impl Document {
         disk::write(path, &pdf).map_err(|e| disk_error(&e))
     }
 
+    /// El libro como se escribe en un archivo, que conserva su cálculo manual aunque aquí se
+    /// calcule siempre.
+    pub fn to_write(&self) -> Arc<Workbook> {
+        let mut wb = self.wb().clone();
+        if let Some(mode) = self.mode {
+            Arc::make_mut(&mut wb).calc.mode = mode;
+        }
+        wb
+    }
+
     pub fn save(&mut self, path: &Path) -> Result<(), String> {
         let name = path.to_str().ok_or_else(|| crate::t!("The file name is not valid"))?;
-        let wb = self.wb().clone();
+        let wb = self.to_write();
         if !memory::can_save(&wb) {
             return Err(crate::t!("There is not enough free memory to save it. Your changes are still here: close other apps or workbooks and try again."));
         }
@@ -702,12 +717,29 @@ pub(crate) fn edit_text(wb: &Workbook, index: usize, cell: CellRef) -> String {
     {
         return text.to_string();
     }
+    if let Some(text) = percent_text(wb, sheet, cell) {
+        return text;
+    }
     let text = display::edit_text(wb, sheet, cell);
     // Más de lo que admite Excel en una celda solo lo tiene un archivo dañado o malicioso.
     if text.len() > 4 * 32767 {
         return text.chars().take(32767).collect();
     }
     formula_text::display(&text, Document::locale(), wb, index)
+}
+
+/// Un porcentaje se edita con su signo, como en Excel: un 150 % que se leyera «1.5» pasaría a ser un
+/// 1,6 % al corregirlo a «1.6». Si así no se leyera el mismo número, se queda como está.
+fn percent_text(wb: &Workbook, sheet: &Sheet, cell: CellRef) -> Option<String> {
+    let content = sheet.cell(cell).filter(|c| c.formula.is_none() && c.py.is_none())?;
+    let Value::Number(n) = content.value else { return None };
+    if !display::number_format(wb.styles.get(content.style).num_fmt.as_str()).is_percent() {
+        return None;
+    }
+    let percent = format!("{:.14e}", n * 100.0).parse::<f64>().ok()?;
+    let text = format!("{}%", Value::Number(percent).display()).replace('.', &wb.region.decimal.to_string());
+    let back = parse::parse_input_in(&text, wb.date_system, wb.region).value.as_f64()?;
+    ((back - n).abs() <= n.abs() * 1e-14).then_some(text)
 }
 
 fn app_region() -> &'static Region {
@@ -728,6 +760,10 @@ fn read(name: &str, bytes: &[u8], password: Option<&str>) -> Result<(Workbook, V
             eprintln!("{text}");
             OpenError::Other(if text.contains("limit of") || text.contains("larger than") {
                 crate::t!("It is too large.")
+            } else if text.contains("BIFF5") {
+                crate::t!("It was saved in the Excel 95 format, which is not supported.")
+            } else if text.contains("has no worksheets") {
+                crate::t!("It has no cell sheets.")
             } else {
                 crate::t!("It is damaged or is not a spreadsheet.")
             })

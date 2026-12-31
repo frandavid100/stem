@@ -1053,6 +1053,12 @@ msgstr "No se pueden combinar celdas de una tabla."
 msgid "It is too large."
 msgstr "Es demasiado grande."
 
+msgid "It was saved in the Excel 95 format, which is not supported."
+msgstr "Está guardado en el formato de Excel 95, que no se admite."
+
+msgid "It has no cell sheets."
+msgstr "No tiene ninguna hoja de celdas."
+
 msgid "It is damaged or is not a spreadsheet."
 msgstr "Está dañado o no es una hoja de cálculo."
 
@@ -1358,6 +1364,9 @@ msgstr "De los libros .xlsb solo se leen los datos y las fórmulas. Faltan los f
 
 msgid "Some parts of this OpenDocument workbook could not be read."
 msgstr "No se han podido leer algunas partes de este libro de OpenDocument."
+
+msgid "Some parts of this .xls workbook could not be read."
+msgstr "No se han podido leer algunas partes de este libro .xls."
 
 msgid "Formulas replaced with their last result: {n}"
 msgstr "Fórmulas sustituidas por su último resultado: {n}"

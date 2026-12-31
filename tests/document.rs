@@ -379,3 +379,41 @@ fn a_trendline_is_put_changed_kept_and_removed() {
     assert!(lines(&back).is_empty());
     std::fs::remove_file(&path).unwrap();
 }
+
+/// Corregir un porcentaje no lo divide entre cien.
+#[test]
+fn a_percentage_is_edited_with_its_sign() {
+    let mut doc = Document::blank("Libro".into());
+    let at = |a1: &str| CellRef::parse(a1).unwrap();
+    for (a1, n) in [("A1", 1.5), ("A2", 1.0), ("A3", 0.07), ("A4", -0.125), ("A5", 0.0), ("A6", 1.0 / 3.0)] {
+        doc.run("cell.set", serde_json::json!({"cell": a1, "input": n.to_string()})).unwrap();
+    }
+    doc.run("home.numberFormat", serde_json::json!({"range": "A1:A6", "code": "0.0%"})).unwrap();
+    let texts: Vec<String> = (1..=5).map(|r| doc.edit_text(at(&format!("A{r}")))).collect();
+    assert_eq!(texts, ["150%", "100%", "7%", "-12.5%", "0%"].map(|t| if doc.region().decimal == ',' { t.replace('.', ",") } else { t.into() }));
+    for a1 in ["A1", "A2", "A3", "A4", "A5", "A6"] {
+        let (was, text) = (doc.sheet().value(at(a1)).as_f64().unwrap(), doc.edit_text(at(a1)));
+        doc.enter(0, at(a1), &text, false, true).unwrap();
+        assert!((doc.sheet().value(at(a1)).as_f64().unwrap() - was).abs() < 1e-14, "{a1} «{text}»");
+    }
+}
+
+/// Un libro con el cálculo manual enseña resultados al día y conserva ese ajuste en el archivo.
+#[test]
+fn a_workbook_with_manual_calculation_is_always_up_to_date() {
+    use stem::model::CalcMode;
+    let at = |a1: &str| CellRef::parse(a1).unwrap();
+    let path = std::env::temp_dir().join(format!("stem-manual-{}.xlsx", std::process::id()));
+    let mut wb = (**Document::blank("Libro".into()).wb()).clone();
+    wb.calc.mode = CalcMode::Manual;
+    std::fs::write(&path, stem::engine::io::save_file_bytes(&wb, "a.xlsx").unwrap()).unwrap();
+    let mut doc = Document::open(&path, None).unwrap();
+    doc.enter(0, at("B1"), "=A1*2", false, false).unwrap();
+    doc.enter(0, at("A1"), "21", false, false).unwrap();
+    assert_eq!(doc.sheet().value(at("B1")).as_f64(), Some(42.0));
+    doc.save(&path).unwrap();
+    assert!(!doc.is_dirty());
+    let bytes = std::fs::read(&path).unwrap();
+    std::fs::remove_file(&path).unwrap();
+    assert_eq!(stem::engine::io::open_bytes("a.xlsx", &bytes).unwrap().0.calc.mode, CalcMode::Manual);
+}
