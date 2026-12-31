@@ -35,6 +35,8 @@ Stem says so in the header bar when parts of a workbook could not be read, and w
 if something would be lost. Unsaved work is copied to `~/.local/state/stem/recovery` (inside
 `~/.var/app` in Flatpak) and offered again when Stem starts.
 
+[What Stem keeps and what you can't edit yet](docs/FILES.md) · [En español](docs/FILES_ES.md)
+
 Compatibility is checked with public test workbooks. That does not prove that every Excel file is
 kept whole.
 

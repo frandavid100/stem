@@ -1,0 +1,62 @@
+# What Stem keeps and what you can't edit yet
+
+[En español](FILES_ES.md) · Written for 0.1.0-alpha.9.
+
+Stem keeps what it can't edit instead of throwing it away, and warns you when it knows that something will be lost. Until version 0.1, work on copies of important files.
+
+## Excel workbooks (`.xlsx` and `.xlsm`)
+
+| Part | Shown | Edited | Kept when saving |
+| --- | --- | --- | --- |
+| Values, formulas and formats | Yes | Yes | Yes |
+| Tables and filters | Yes | Yes | Yes |
+| Conditional formats | Yes | No | Yes |
+| Defined names | In formulas | No | Yes |
+| Data validation, such as lists of allowed values | No | No | Yes |
+| Notes, links and images | Yes | Yes | Yes |
+| Several fonts or colors in one cell | Yes | Only the text | Yes |
+| Password to open | Yes | Yes | Yes |
+| Charts | Yes | In part | Yes, unless you edit the chart: [see below](#editing-a-chart) |
+| Sheets that are only a chart | Yes | No | Yes |
+| Pivot tables | Yes, as last updated | No | Yes |
+| Slicers and timelines | Yes | No | Yes. Stem asks before saving if one would be lost because its table changed |
+| Shapes and text boxes | Yes | Only their place | Yes |
+| Grouped shapes, diagrams, form controls, embedded objects | Yes | No | Yes |
+| Macros (`.xlsm`) | No | No | Yes, but they never run. A copy saved as `.xlsx` doesn't have them |
+| Results that depend on another workbook | Yes, the last ones | No | Yes |
+
+Data in Power Query, connections and custom XML is not shown. In the workbooks we checked, it was kept.
+
+These are not kept: the history of a shared workbook, saved custom views, XML maps of single cells and the order last used to sort a range. The data itself, already sorted, is.
+
+Some things look different on purpose, but don't change in the file: icon sets are colored dots, data bars are plain, and frozen rows end in a thin line.
+
+### Editing a chart
+
+A chart you don't touch is saved as it came. If you change anything in it, even its title, Stem writes the whole chart again, and **loses without a warning** what it can't edit:
+
+- error bars;
+- fixed limits of the axes and the space between columns;
+- the position of labels, and labels changed one by one;
+- the fonts of its texts and the place of its parts;
+- 3D: the chart becomes flat.
+
+If a chart has any of these, edit the workbook without changing the chart, or keep a copy.
+
+## Other formats
+
+| Format | Open | Save |
+| --- | --- | --- |
+| `.csv`, `.tsv` | Yes. If it doesn't fit in a sheet, Stem says what is missing and asks before saving over it | Yes. Only the values of one sheet, with the same encoding and separator |
+| `.xls` (Excel 97 to 2003) | Yes, with charts, images, shapes, notes and filters. Form controls and pivot tables are missing | As a copy in another format |
+| `.xls` from Excel 95 or earlier | No | No |
+| `.ods`, `.ots` | Yes. The header bar says what could not be read, such as some shapes and conditional formats | As a copy in another format |
+| `.xlsb` | Data and formulas only | As a copy in another format |
+
+Stem never saves over a file in a format it can't write: it offers a copy.
+
+## If something goes missing
+
+[Tell us](https://github.com/frandavid100/stem/issues), with a small workbook with made-up data if you can. Losing something without a warning is the kind of problem we most want to know about.
+
+These tables come from opening and saving thousands of public and real workbooks and comparing the results. They have not been compared with Microsoft Excel.
