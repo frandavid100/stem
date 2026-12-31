@@ -2,7 +2,7 @@
 use super::{bar::Bar, dialogs, files, grid::{Event, Grid}, recent, sidebar::Sidebar, start::{self, Backup}};
 use adw::prelude::*;
 use gtk::{gdk, gio, glib};
-use posy_ui::{History, LossesButton, Room, Zoom, icons};
+use posy_ui::{FileWatch, History, LossesButton, Room, Zoom, icons};
 use serde_json::{Value as Json, json};
 use std::{
     cell::{Cell, OnceCell, RefCell},
@@ -20,6 +20,8 @@ pub struct Page {
     pub doc: Rc<RefCell<Document>>,
     pub tab: adw::TabPage,
     pub backup: Backup,
+    /// Por si otro programa cambia su archivo.
+    pub watch: FileWatch,
     /// Ya se ha hecho algo en él, aunque después se haya deshecho.
     touched: Cell<bool>,
     /// Por qué no se han podido recuperar algunas diferencias con otra versión.
@@ -28,6 +30,12 @@ pub struct Page {
     chart: Cell<Option<usize>>,
     stack: gtk::Stack,
     picture: gtk::Picture,
+}
+
+/// Lo que necesita un libro recién leído antes de enseñarse.
+fn prepare(doc: &mut Document) {
+    doc.session.text_width = Some(std::sync::Arc::new(super::grid::text_width));
+    doc.fit_imported();
 }
 
 impl Page {
@@ -52,6 +60,12 @@ impl Page {
         let mut all: Vec<Place> = (0..n).flat_map(|i| at(i).chain([Place::Sheet(i)])).collect();
         all.extend(charts.list.iter().enumerate().filter(|(_, c)| c.before >= n).map(|(i, _)| Place::Chart(i)));
         all
+    }
+
+    /// Mientras se vuelve a leer su archivo no se puede cambiar nada.
+    pub fn lock(&self, on: bool) {
+        self.grid.cancel();
+        self.stack.set_sensitive(!on);
     }
 
     /// El teclado, para lo que se está viendo.
@@ -176,6 +190,10 @@ impl Ui {
     pub fn open_window(app: &adw::Application) -> Rc<Ui> {
         let window = adw::ApplicationWindow::builder().application(app).default_width(1240).default_height(780).title("Stem").build();
         window.set_size_request(360, 294);
+        if super::app_id() == super::DEVEL_ID {
+            // La cabecera a rayas de las versiones de prueba de GNOME.
+            window.add_css_class("devel");
+        }
         let tabs = adw::TabView::new();
         tabs.remove_shortcuts(adw::TabViewShortcuts::ALL_SHORTCUTS);
         tabs.add_shortcuts(adw::TabViewShortcuts::CONTROL_TAB | adw::TabViewShortcuts::CONTROL_SHIFT_TAB | adw::TabViewShortcuts::ALT_DIGITS);
@@ -476,7 +494,11 @@ impl Ui {
             }),
             ("open", |ui| files::choose(ui)),
             ("save", |ui| files::save(ui)),
-            ("save-as", |ui| files::save_as(ui)),
+            ("save-as", |ui| {
+                if let Some(page) = ui.page() {
+                    files::save_as(ui, &page);
+                }
+            }),
             ("export-pdf", |ui| files::export_pdf(ui)),
             ("print", |ui| files::print(ui)),
             ("protect", |ui| files::protect(ui)),
@@ -775,8 +797,8 @@ impl Ui {
         self.split.set_show_sidebar(true);
     }
 
-    pub fn add_page(self: &Rc<Self>, doc: Document) {
-        self.add(doc, None, true);
+    pub fn add_page(self: &Rc<Self>, doc: Document) -> Rc<Page> {
+        self.add(doc, None, true)
     }
 
     /// Un libro que ya tiene su copia de recuperación.
@@ -784,9 +806,19 @@ impl Ui {
         self.add(doc, copy, true);
     }
 
-    fn add(self: &Rc<Self>, mut doc: Document, copy: Option<stem::recovery::Copy>, touched: bool) {
-        doc.session.text_width = Some(std::sync::Arc::new(super::grid::text_width));
-        doc.fit_imported();
+    /// Otra vez el mismo archivo, en su misma pestaña.
+    pub fn put_back(&self, page: &Page, mut doc: Document) {
+        prepare(&mut doc);
+        doc.resume(&page.doc.borrow());
+        page.doc.replace(doc);
+        page.problems.borrow_mut().clear();
+        page.chart.set(None);
+        page.grid.set_document(page.doc.clone());
+        self.update();
+    }
+
+    fn add(self: &Rc<Self>, mut doc: Document, copy: Option<stem::recovery::Copy>, touched: bool) -> Rc<Page> {
+        prepare(&mut doc);
         // Un libro nuevo sin tocar deja su sitio al que se abre.
         let spare = self.page().filter(|p| touched && p.is_untouched());
         let grid = Grid::default();
@@ -816,14 +848,35 @@ impl Ui {
         let stack = gtk::Stack::new();
         stack.add_child(&scrolled);
         stack.add_child(&picture);
-        let tab = self.tabs.append(&stack);
+        let watch = |page: &std::rc::Weak<Page>| {
+            let with = |act: fn(&Rc<Ui>, &Rc<Page>)| {
+                let (ui, page) = (Rc::downgrade(self), page.clone());
+                move || {
+                    if let (Some(ui), Some(page)) = (ui.upgrade(), page.upgrade()) {
+                        act(&ui, &page);
+                    }
+                }
+            };
+            let page = page.clone();
+            let dirty = move || page.upgrade().is_some_and(|p| p.grid.is_editing() || p.doc.borrow().is_dirty());
+            (dirty, with(files::reload), with(files::save_as))
+        };
+        let content = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        stack.set_vexpand(true);
+        let tab = self.tabs.append(&content);
         grid.connect(glib::clone!(
             #[weak(rename_to = ui)]
             self,
             move |event| ui.event(event)
         ));
-        let page = Rc::new(Page { grid: grid.clone(), doc: doc.clone(), tab: tab.clone(), backup: Backup::new(copy), touched: Cell::new(touched), problems: RefCell::default(), chart: Cell::default(), stack, picture });
-        self.pages.borrow_mut().push(page);
+        content.append(&stack);
+        let page = Rc::new_cyclic(|page| {
+            let (dirty, reload, save_copy) = watch(page);
+            let watch = FileWatch::new(dirty, reload, save_copy);
+            content.prepend(&watch.root);
+            Page { grid: grid.clone(), doc: doc.clone(), tab: tab.clone(), backup: Backup::new(copy), watch, touched: Cell::new(touched), problems: RefCell::default(), chart: Cell::default(), stack, picture }
+        });
+        self.pages.borrow_mut().push(page.clone());
         grid.set_document(doc);
         self.tabs.set_selected_page(&tab);
         self.formula.set_buffer(Some(&grid.buffer()));
@@ -832,6 +885,7 @@ impl Ui {
         }
         self.update();
         grid.grab_focus();
+        page
     }
 
     fn event(self: &Rc<Self>, event: Event) {

@@ -194,6 +194,20 @@ impl Document {
         }
     }
 
+    /// Al recargar el archivo se sigue viendo la misma hoja y la misma celda, si todavía están.
+    pub fn resume(&mut self, before: &Document) {
+        let name = &before.sheet().name;
+        let Some(sheet) = self.wb().sheets.iter().position(|s| s.name == *name) else { return };
+        if sheet != self.sheet_index() && self.session.execute("sheet.activate", json!({"sheet": sheet})).is_err() {
+            return;
+        }
+        if let Some(state) = self.session.active_mut() {
+            state.selection = before.selection().clone();
+            state.undo.clear();
+            state.saved = state.wb.clone();
+        }
+    }
+
     /// Otra versión de un libro, para comparar. Se queda como está en su archivo, sin calcular.
     pub fn read_version(path: &Path, password: Option<&str>) -> Result<Workbook, OpenError> {
         let bytes = std::fs::read(path).map_err(|e| OpenError::Other(disk_error(&e)))?;
