@@ -13,8 +13,10 @@ uninstalls. [The workflow](../.github/workflows/microsoft-store.yml) also runs t
 Certification Kit. It publishes nothing.
 
 - `packaging/microsoft-store/identity.json` holds the values of **Product identity** in Partner
-  Center. They are public and must match exactly. The publisher is the one of Leaf. **The name is
-  provisional until it is reserved.**
+  Center. They are public and must match exactly. The publisher is the one of Leaf.
+- **Stem Spreadsheets** was reserved on 31 December 2026, with the Store ID `9N2DW8QBRZZL` and the
+  package family name `davidprieto.StemSpreadsheets_3hq3e5fv1z2fj`. The reservation lapses after
+  three months without a submission. The Start menu shows this name; inside, the app is still Stem.
 - Store versions are four numbers that always grow: alpha.7-windows.1 is 1.0.71.0 and
   beta.1-windows.1 is 1.0.10011.0. A final version still needs its own rule.
 - Settings and recovery copies are in the private folder of the package
