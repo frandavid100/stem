@@ -71,7 +71,8 @@ pub fn run() -> glib::ExitCode {
         gtk::Window::set_default_icon_name(app_id());
         if let Some(display) = gdk::Display::default() {
             let css = gtk::CssProvider::new();
-            css.load_from_string(&format!("{CSS}{}", include_str!("../../data/theme-selector.css")));
+            let bars = if stem::graphics::draws_itself() { stem::graphics::BARS } else { "" };
+            css.load_from_string(&format!("{CSS}{}{bars}", include_str!("../../data/theme-selector.css")));
             gtk::style_context_add_provider_for_display(&display, &css, gtk::STYLE_PROVIDER_PRIORITY_APPLICATION);
             add_icons(&gtk::IconTheme::for_display(&display));
         }

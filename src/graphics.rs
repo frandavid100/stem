@@ -23,6 +23,20 @@ pub fn choose_renderer() {
     }
 }
 
+/// Si dibuja GTK por sí mismo, sin OpenGL ni Vulkan.
+pub fn draws_itself() -> bool {
+    std::env::var_os("GSK_RENDERER").is_some_and(|chosen| chosen == "cairo")
+}
+
+/// Las barras, cuando dibuja GTK por sí mismo. Al redibujar solo lo que hay bajo una sombra, sin
+/// tocar lo que la echa, GTK no la pinta (`gsk_outset_shadow_node_draw`), y la de las barras se
+/// perdía al desplazarse. Aquí la línea va dentro de la barra. Redibujar siempre la ventana entera
+/// (`GSK_DEBUG=full-redraw`) también lo arregla, pero desplazarse gasta el triple de procesador.
+pub const BARS: &str = "
+toolbarview > .top-bar.raised { box-shadow: inset 0 -1px @headerbar_shade_color; }
+toolbarview > .bottom-bar.raised { box-shadow: inset 0 1px @headerbar_shade_color; }
+";
+
 /// Si el sistema ofrece una tarjeta gráfica, en `dev` (`/dev`) y `sys` (`/sys`). Sin ella, OpenGL
 /// lo hace el procesador: cargarlo ocupa más de 100 MB y tarda medio segundo.
 fn has_card(dev: &Path, sys: &Path) -> bool {
