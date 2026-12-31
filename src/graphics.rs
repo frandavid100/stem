@@ -23,6 +23,11 @@ pub fn choose_renderer() {
     }
 }
 
+/// Si dibuja GTK por sí mismo, sin OpenGL ni Vulkan.
+pub fn draws_itself() -> bool {
+    std::env::var_os("GSK_RENDERER").is_some_and(|chosen| chosen == "cairo")
+}
+
 /// Si el sistema ofrece una tarjeta gráfica, en `dev` (`/dev`) y `sys` (`/sys`). Sin ella, OpenGL
 /// lo hace el procesador: cargarlo ocupa más de 100 MB y tarda medio segundo.
 fn has_card(dev: &Path, sys: &Path) -> bool {

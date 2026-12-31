@@ -183,6 +183,8 @@ mod imp {
         pub layouts: RefCell<HashMap<paint::TextKey, pango::Layout>>,
         /// Por dónde están los datos de cada imagen. La referencia débil evita que otra ocupe ese sitio.
         pub textures: RefCell<HashMap<usize, (std::sync::Weak<Vec<u8>>, Option<gdk::Texture>)>>,
+        /// Las imágenes grandes ya reducidas al tamaño en que se ven, cuando dibuja GTK por sí mismo.
+        pub reduced: RefCell<HashMap<(usize, i32, i32), (std::sync::Weak<Vec<u8>>, Option<gdk::MemoryTexture>)>>,
         /// Los dibujos EMF y WMF ya pintados, por imagen y tamaño.
         pub drawings: RefCell<HashMap<(usize, u32, u32), (std::sync::Weak<Vec<u8>>, Option<gsk::RenderNode>)>>,
         pub charts: RefCell<HashMap<objects::ChartKey, gsk::RenderNode>>,
@@ -229,6 +231,7 @@ mod imp {
                 cf: RefCell::new(CfCache::new()),
                 layouts: Default::default(),
                 textures: Default::default(),
+                reduced: Default::default(),
                 drawings: Default::default(),
                 charts: Default::default(),
                 chart_sheets: Default::default(),
