@@ -17,7 +17,7 @@ through your software manager. You can also
 [download the Flatpak](https://github.com/frandavid100/stem/releases/tag/v0.1.0-alpha.9) and open it with
 GNOME Software; you then update it by hand. There are packages for x86_64 and for ARM (aarch64).
 [Installation](packaging/INSTALL.md) ·
-[What is new and what is missing](docs/releases/v0.1.0-alpha.7.md)
+[What is new and what is missing](docs/releases/v0.1.0-alpha.9.md)
 
 There are also experimental builds [for Windows](docs/WINDOWS.md) and [for Mac](docs/MACOS.md), which
 nobody has tried by hand.
