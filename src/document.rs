@@ -157,8 +157,7 @@ impl Document {
         wb.source_path = source.and_then(|p| io::source_path(p.to_str()?));
         calc.recalc_opened(&mut wb);
         let title = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-        let mut state = DocState::from_saved(wb, Some(name), title.clone(), Trust::FromFile);
-        state.calc = calc;
+        let state = DocState::opened(wb, calc, Some(name), title.clone(), Trust::FromFile);
         session.add_document(state);
         Ok(Document { session, path: Some(path.to_path_buf()), origin: None, password: password.and_then(|p| io::Password::new(p).ok()), relocked: false, lost: Vec::new(), unread: unread(&warnings), cut: cut(&warnings), title, recent: Vec::new() })
     }
