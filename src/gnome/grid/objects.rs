@@ -432,7 +432,9 @@ impl Grid {
         } else if drawn && !f.no_line && width > 0.0 {
             s.append_stroke(&path, &gsk::Stroke::new(width), &color(&shape.line).unwrap_or(p.ink));
         }
-        if !matches!(shape.kind, ShapeKind::Ink | ShapeKind::Icon) && let Some(text) = gridcraft_xlsx::shape_text(shape) {
+        // En una forma aplastada, sin ancho o sin alto, Excel no enseña el texto.
+        let written = !matches!(shape.kind, ShapeKind::Ink | ShapeKind::Icon) && w.min(h) >= 0.5;
+        if written && let Some(text) = gridcraft_xlsx::shape_text(shape) {
             let inside = figure.as_ref().map_or([0.0, 0.0, w, h], |f| f.text.map(|v| v * g.z as f32));
             // El texto puede ir de lado, o derecho en una figura girada.
             let [x, y, w, h] = inside;
@@ -442,7 +444,7 @@ impl Grid {
             let (w, h) = if text.sideways { (h, w) } else { (w, h) };
             self.paint_shape_text(s, g.z as f32, p, wb, &text, [-w / 2.0, -h / 2.0, w, h]);
             s.restore();
-        } else if !matches!(shape.kind, ShapeKind::Ink | ShapeKind::Icon) && !shape.text.is_empty() {
+        } else if written && !shape.text.is_empty() {
             let boxed = shape.kind == ShapeKind::TextBox;
             let size = f.font_size.unwrap_or(if shape.kind == ShapeKind::WordArt { 36.0 } else { 11.0 }) * 4.0 / 3.0 * g.z as f32;
             let tight = pad == CONTROL_PAD;
