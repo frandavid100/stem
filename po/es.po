@@ -1542,6 +1542,69 @@ msgstr "«{name}» eliminado"
 msgid "“{name}” is now {cells}"
 msgstr "«{name}» es ahora {cells}"
 
+msgid "Cells That Can Still Be Changed"
+msgstr "Celdas que se pueden seguir cambiando"
+
+msgid "It prevents changes made by mistake. Anyone who opens the workbook can still see the sheet."
+msgstr "Evita cambios sin querer. Quien abra el libro puede seguir viendo la hoja."
+
+msgid "Password"
+msgstr "Contraseña"
+
+msgid "Password (Optional)"
+msgstr "Contraseña (opcional)"
+
+msgid "Protect"
+msgstr "Proteger"
+
+msgid "Protect “{name}”"
+msgstr "Proteger «{name}»"
+
+msgid "Protected sheet"
+msgstr "Hoja protegida"
+
+msgid "Protect…"
+msgstr "Proteger…"
+
+msgid "Repeat Password"
+msgstr "Repetir contraseña"
+
+msgid "The selected cells"
+msgstr "Las celdas seleccionadas"
+
+msgid "This sheet is protected"
+msgstr "Esta hoja está protegida"
+
+msgid "Unprotect"
+msgstr "Desproteger"
+
+msgid "Unprotect “{name}”"
+msgstr "Desproteger «{name}»"
+
+msgid "Use {cells}"
+msgstr "Usar {cells}"
+
+msgid "“{name}” is no longer protected"
+msgstr "«{name}» ya no está protegida"
+
+msgid "Protect Sheet"
+msgstr "Proteger hoja"
+
+msgid "Unprotect Sheet"
+msgstr "Desproteger hoja"
+
+msgid "Define Name"
+msgstr "Poner nombre"
+
+msgid "Define Name…"
+msgstr "Poner nombre"
+
+msgid "Delete Name"
+msgstr "Eliminar nombre"
+
+msgid "That is not the password of “{name}”. Try again."
+msgstr "Esa no es la contraseña de «{name}». Inténtalo de nuevo."
+
 msgid "Allowed Values…"
 msgstr "Valores permitidos…"
 

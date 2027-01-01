@@ -12,7 +12,7 @@ use std::{
 use stem::{
     document::Document,
     model::{ObjKind, ObjRef},
-    names, search, t,
+    names, protect, search, t,
 };
 
 pub struct Page {
@@ -517,6 +517,12 @@ impl Ui {
             ("print", |ui| printing::print(ui)),
             ("page-setup", |ui| printing::page_setup(ui)),
             ("protect", |ui| files::protect(ui)),
+            ("unprotect-sheet", |ui| {
+                if let Some(page) = ui.page() {
+                    let sheet = page.doc.borrow().sheet_index();
+                    dialogs::unprotect_sheet(ui, sheet);
+                }
+            }),
             ("number-format", |ui| {
                 if let Some(bar) = ui.bar.get() {
                     bar.toolbar.open("format");
@@ -791,11 +797,16 @@ impl Ui {
 
     pub fn toast(&self, text: &str) {
         let toast = adw::Toast::builder().title(text).use_markup(false).build();
+        // Quien quería cambiar algo tiene a mano cómo poder hacerlo.
+        if text == protect::refusal() {
+            toast.set_button_label(Some(&t!("Unprotect")));
+            toast.set_action_name(Some("win.unprotect-sheet"));
+        }
         self.toasts.add_toast(toast);
     }
 
     /// Un aviso de algo que quizá no se quería, con un botón para deshacerlo mientras sea lo último.
-    fn toast_undo(&self, text: &str) {
+    pub fn toast_undo(&self, text: &str) {
         let Some(page) = self.page() else { return };
         let steps = page.doc.borrow().state().undo.len();
         let toast = adw::Toast::builder().title(text).use_markup(false).button_label(t!("Undo")).build();
@@ -1083,7 +1094,7 @@ impl Ui {
         let sheet = doc.sheet();
         let selection = doc.selection();
         let object = page.grid.selected_object();
-        self.formula.set_editable(object.is_none() && shown.is_none());
+        self.formula.set_editable(object.is_none() && shown.is_none() && !protect::is_locked(doc.wb(), sheet, selection.active));
         if self.name_box.focus_child().is_none() {
             self.name_box.set_text(&match object.map(|o| o.kind) {
                 Some(ObjKind::Chart) => t!("Chart"),

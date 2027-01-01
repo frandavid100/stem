@@ -2,7 +2,7 @@
 //! celda y la barra de fórmulas.
 use super::paint::REFERENCE_COLORS;
 use super::*;
-use stem::{core::addr::quote_sheet, engine::formula, formula_text, names};
+use stem::{core::addr::quote_sheet, engine::formula, formula_text, names, protect};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Mode {
@@ -188,6 +188,9 @@ impl Grid {
 
     /// Empieza a escribir. `clear` quita lo que había, como al teclear sobre una celda.
     pub fn start_edit(&self, mode: Mode, clear: bool) {
+        if self.read(|d| protect::is_locked(d.wb(), d.sheet(), d.selection().active)) == Some(true) {
+            return self.emit(Event::Error(protect::refusal()));
+        }
         self.begin(mode, clear);
         let imp = self.imp();
         imp.editor.grab_focus();

@@ -7,7 +7,7 @@ use std::{cell::RefCell, rc::Rc};
 use stem::{
     core::{CellRef, addr::col_to_letters},
     engine::cmd::data::{FilterChoice, filter_choices_params},
-    names,
+    names, protect,
     t,
 };
 
@@ -251,6 +251,7 @@ pub fn name(ui: &Rc<Ui>, index: usize) {
         }
         let changed = names::change(&mut page.doc.borrow_mut(), index, &new, (to != cells).then_some(to.as_str()));
         ui.refresh(&page);
+        ui.take_keyboard();
         if let Err(error) = changed {
             ui.toast(&error);
         }
@@ -269,12 +270,121 @@ pub fn name(ui: &Rc<Ui>, index: usize) {
             move |_| {
                 let right = [names::can_be(&wb, index, title_row.text().trim()), names::parse(&wb, Some(0), &place_row.text()).is_some()];
                 for (row, right) in [&title_row, &place_row].into_iter().zip(right) {
-                    if right { row.remove_css_class("error") } else { row.add_css_class("error") }
+                    mark(row, right);
                 }
                 dialog.set_response_enabled("save", right == [true; 2]);
             }
         ));
     }
+}
+
+/// Protege una hoja, con o sin contraseña, y deja elegir qué celdas se podrán cambiar.
+pub fn protect_sheet(ui: &Rc<Ui>, sheet: usize) {
+    let Some(page) = ui.page() else { return };
+    let (wb, name, free, selected) = {
+        let doc = page.doc.borrow();
+        let Some(s) = doc.wb().sheet(sheet) else { return };
+        let selected = (doc.sheet_index() == sheet).then(|| names::text(&doc.selection().ranges));
+        (doc.wb().clone(), s.name.clone(), protect::free_cells(doc.wb(), s), selected)
+    };
+    let list = gtk::ListBox::builder().selection_mode(gtk::SelectionMode::None).width_request(340).css_classes(["boxed-list"]).build();
+    let before = free.as_deref().map(names::text).unwrap_or_default();
+    let cells = adw::EntryRow::builder().title(t!("Cells That Can Still Be Changed")).text(&before).activates_default(true).build();
+    if free.is_some() {
+        list.append(&cells);
+    }
+    if let Some(selected) = selected.filter(|s| *s != before && s.chars().count() < 16) {
+        let take = gtk::Button::builder().label(t!("Use {cells}", cells = selected)).tooltip_text(t!("The selected cells")).valign(gtk::Align::Center).css_classes(["flat"]).build();
+        take.connect_clicked(glib::clone!(
+            #[weak]
+            cells,
+            move |take| {
+                cells.set_text(&selected);
+                take.set_visible(false);
+            }
+        ));
+        cells.add_suffix(&take);
+    }
+    let password = adw::PasswordEntryRow::builder().title(t!("Password (Optional)")).activates_default(true).build();
+    let again = adw::PasswordEntryRow::builder().title(t!("Repeat Password")).activates_default(true).visible(false).build();
+    list.append(&password);
+    list.append(&again);
+    let book = wb.clone();
+    let (cells_row, password_row, again_row) = (cells.clone(), password.clone(), again.clone());
+    let dialog = ask(ui, t!("Protect “{name}”", name = name), &list, &cells.clone(), move |ui| {
+        let text = cells.text();
+        let to = if text.trim().is_empty() { Some(Vec::new()) } else { names::parse(&wb, Some(sheet), &text).map(|(_, ranges)| ranges) };
+        let to = to.filter(|_| free.is_some() && text != before);
+        let done = protect::protect(&mut page.doc.borrow_mut(), sheet, to.as_deref(), &password.text());
+        ui.refresh(&page);
+        ui.take_keyboard();
+        if let Err(error) = done {
+            ui.toast(&error);
+        }
+    });
+    dialog.set_body(&t!("It prevents changes made by mistake. Anyone who opens the workbook can still see the sheet."));
+    dialog.set_response_label("save", &t!("Protect"));
+    for row in [cells_row.upcast_ref::<gtk::Editable>(), password_row.upcast_ref(), again_row.upcast_ref()] {
+        row.connect_changed(glib::clone!(
+            #[weak]
+            dialog,
+            #[weak]
+            cells_row,
+            #[weak]
+            password_row,
+            #[weak]
+            again_row,
+            #[strong(rename_to = wb)]
+            book,
+            move |_| {
+                again_row.set_visible(!password_row.text().is_empty());
+                let text = cells_row.text();
+                let right = text.trim().is_empty() || names::parse(&wb, Some(sheet), &text).is_some_and(|(on, _)| on == sheet);
+                let same = password_row.text() == again_row.text() || password_row.text().is_empty();
+                mark(&cells_row, right);
+                mark(&again_row, same || again_row.text().is_empty());
+                dialog.set_response_enabled("save", right && same);
+            }
+        ));
+    }
+}
+
+/// Quita la protección de una hoja; si tiene contraseña, la pide hasta que sea esa.
+pub fn unprotect_sheet(ui: &Rc<Ui>, sheet: usize) {
+    ask_to_unprotect(ui, sheet, false);
+}
+
+fn ask_to_unprotect(ui: &Rc<Ui>, sheet: usize, wrong: bool) {
+    let Some(page) = ui.page() else { return };
+    let Some((name, asks)) = page.doc.borrow().wb().sheet(sheet).filter(|s| s.is_protected()).map(|s| (s.name.clone(), protect::has_password(s))) else { return };
+    let said = t!("That is not the password of “{name}”. Try again.", name = name);
+    let remove = move |ui: &Rc<Ui>, password: &str| {
+        let done = protect::unprotect(&mut page.doc.borrow_mut(), sheet, password);
+        ui.refresh(&page);
+        ui.take_keyboard();
+        done
+    };
+    if !asks {
+        match remove(ui, "") {
+            Ok(()) => ui.toast_undo(&t!("“{name}” is no longer protected", name = name)),
+            Err(error) => ui.toast(&error),
+        }
+        return;
+    }
+    let entry = gtk::PasswordEntry::builder().show_peek_icon(true).activates_default(true).placeholder_text(t!("Password")).build();
+    let dialog = ask(ui, t!("Unprotect “{name}”", name = name), &entry.clone(), &entry.clone(), move |ui| {
+        if remove(ui, &entry.text()).is_err() {
+            ask_to_unprotect(ui, sheet, true);
+        }
+    });
+    if wrong {
+        dialog.set_body(&said);
+    }
+    dialog.set_response_label("save", &t!("Unprotect"));
+}
+
+fn mark(row: &impl IsA<gtk::Widget>, right: bool) {
+    if right { row.remove_css_class("error") } else { row.add_css_class("error") }
 }
 
 /// Al soltar unas celdas sobre otras con datos.
