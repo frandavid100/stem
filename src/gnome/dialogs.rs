@@ -577,6 +577,7 @@ pub fn shortcuts(ui: &Rc<Ui>) {
                 (t!("Whole Column"), "<Control>space"),
                 (t!("Whole Row"), "<Shift>space"),
                 (t!("The Data Around, Then Everything"), "<Control>a"),
+                (t!("Charts and Images, One After Another"), "<Control><Alt>5 Tab"),
             ],
         ),
         (

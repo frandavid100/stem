@@ -22,7 +22,8 @@ use stem::{
     document::Document,
     engine::cf::CfCache,
     glide::Glide,
-    model::{ObjRef, Sheet, Workbook, sheet::LineIndex},
+    model::{ObjKind, ObjRef, Sheet, Workbook, sheet::LineIndex},
+    t,
 };
 
 /// Lo que la cuadrícula cuenta a su ventana.
@@ -195,6 +196,8 @@ mod imp {
         pub pixels: RefCell<HashMap<usize, (std::sync::Weak<Vec<u8>>, Option<objects::Pixels>)>>,
         /// Desplazamiento de cada hoja, para volver donde se estaba.
         pub places: RefCell<HashMap<u64, (f64, f64)>>,
+        /// Lo último que se ha dicho a un lector de pantalla.
+        pub(super) described: posy_ui::access::SpokenName,
         pub shown_sheet: Cell<u64>,
         pub drag: RefCell<input::Drag>,
         /// Se está arrastrando el ratón para ampliar la selección: el borde va con él.
@@ -238,6 +241,7 @@ mod imp {
                 shadows: Default::default(),
                 pixels: Default::default(),
                 places: Default::default(),
+                described: Default::default(),
                 shown_sheet: Default::default(),
                 drag: Default::default(),
                 dragged: Default::default(),
@@ -442,6 +446,7 @@ impl Grid {
     pub(super) fn set_object(&self, object: Option<ObjRef>) {
         self.imp().object.set(object);
         self.load_text();
+        self.describe();
         self.queue_draw();
     }
     pub fn set_copied(&self, on: bool) {
@@ -493,13 +498,32 @@ impl Grid {
         self.queue_draw();
     }
 
-    fn describe(&self) {
+    /// El nombre de la cuadrícula es lo elegido: al cambiar, el lector de pantalla lo dice.
+    pub(super) fn describe(&self) {
+        let object = self.imp().object.get();
         let text = self.read(|d| {
+            if let Some(object) = object {
+                let (kind, name) = match object.kind {
+                    ObjKind::Chart => (t!("Chart"), d.sheet().charts.iter().find(|c| c.id == object.id).and_then(|c| c.title.as_deref())),
+                    ObjKind::Image => (t!("Image"), d.sheet().images.iter().find(|i| i.id == object.id).map(|i| i.alt.as_str())),
+                    _ => (t!("Object"), None),
+                };
+                let object_name = name.map(str::trim).filter(|name| !name.is_empty()).map_or(kind.to_string(), |name| format!("{kind}: {name}"));
+                // Con su sitio, dos imágenes sin título no suenan igual.
+                let cell = d.sheet().object_anchor(object).map(|a| a.cell.a1()).unwrap_or_default();
+                return t!("{object} in {cell}", object = object_name, cell = cell);
+            }
             let c = d.selection().active;
-            format!("{} {}", c.a1(), stem::engine::display::cell_text(d.wb(), d.sheet(), c))
+            let cell = stem::engine::display::cell_text(d.wb(), d.sheet(), c);
+            let cell = if cell.trim().is_empty() { t!("{cell}, empty", cell = c.a1()) } else { format!("{}, {cell}", c.a1()) };
+            match d.selection().ranges.last() {
+                // Lo elegido crece sin que cambie la celda activa.
+                Some(range) if range.start != range.end && !d.selection().is_one_merged_cell(d.sheet()) => t!("{from} to {to} selected. {cell}", from = range.start.a1(), to = range.end.a1(), cell = cell),
+                _ => cell,
+            }
         });
         if let Some(text) = text {
-            self.update_property(&[gtk::accessible::Property::Label(&text)]);
+            self.imp().described.set(self, &text);
         }
     }
 

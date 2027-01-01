@@ -6,6 +6,7 @@ use serde_json::json;
 use stem::{
     core::addr::col_to_letters,
     engine::{Selection, selection::jump},
+    model::Underline,
     reach,
 };
 
@@ -294,6 +295,7 @@ impl Grid {
         }
         self.imp().object.set(None);
         self.load_text();
+        self.describe();
         self.queue_draw();
         self.emit(Event::Changed);
     }
@@ -713,9 +715,17 @@ impl Grid {
 
     /// Selecciona un gráfico y lo trae a la vista.
     pub fn show_object(&self, object: ObjRef) {
-        let Some(cell) = self.read(|d| d.sheet().object_anchor(object).map(|a| a.cell)).flatten() else { return };
+        let corners = self.read(|d| {
+            let sheet = d.sheet();
+            let a = sheet.object_anchor(object)?;
+            let (x, y) = (sheet.col_left(a.cell.col) + (a.dx + a.width) as f64, sheet.row_top(a.cell.row) + (a.dy + a.height) as f64);
+            Some((a.cell, CellRef::new(sheet.row_at(y), sheet.col_at(x))))
+        });
+        let Some((start, end)) = corners.flatten() else { return };
         self.set_object(Some(object));
-        self.scroll_to(cell);
+        // Entero si cabe y, si no, desde su principio.
+        self.scroll_to(end);
+        self.scroll_to(start);
         self.queue_draw();
         self.emit(Event::Changed);
     }
@@ -752,6 +762,10 @@ impl Grid {
                 Key::Escape => {
                     self.clear_object();
                     self.emit(Event::Changed);
+                    return true;
+                }
+                Key::Tab | Key::KP_Tab | Key::ISO_Left_Tab if !ctrl => {
+                    self.step_object(shift || key == Key::ISO_Left_Tab);
                     return true;
                 }
                 _ => {}
@@ -827,6 +841,8 @@ impl Grid {
                 self.run("edit.clearClipboard", json!({}));
                 self.set_copied(false);
             }
+            // Como en Excel. Después, Tab pasa al siguiente.
+            Key::_5 | Key::KP_5 if ctrl && alt => self.step_object(false),
             Key::Menu => self.menu_here(),
             Key::F10 if shift => self.menu_here(),
             Key::space if ctrl && !shift => self.lines_of_selection(true),
@@ -838,6 +854,9 @@ impl Grid {
     }
 
     fn menu_here(&self) {
+        if let Some(r) = self.selected_object().and_then(|o| self.object_rect(o)) {
+            return self.emit(Event::Context((r.x() + r.width() / 2.0) as f64, (r.y() + r.height() / 2.0) as f64));
+        }
         let r = self.active_rectangle();
         self.emit(Event::Context((r.x() + r.width() / 2) as f64, (r.y() + r.height()) as f64));
     }
@@ -894,13 +913,13 @@ impl Grid {
                 self.run("edit.fillRight", json!({}));
             }
             Key::b => {
-                self.run("home.bold", json!({}));
+                self.switch_font("home.bold");
             }
             Key::i => {
-                self.run("home.italic", json!({}));
+                self.switch_font("home.italic");
             }
             Key::u => {
-                self.run("home.underline", json!({}));
+                self.switch_font("home.underline");
             }
             Key::z if shift => {
                 self.run("edit.redo", json!({}));
@@ -914,6 +933,23 @@ impl Grid {
             _ => return false,
         }
         true
+    }
+
+    /// Pone o quita negrita, cursiva o subrayado y lo dice al lector de pantalla: en la celda no se oye.
+    fn switch_font(&self, command: &str) {
+        if !self.run(command, json!({})) {
+            return;
+        }
+        let text = self.read(|d| {
+            let font = &d.wb().styles.get(d.sheet().style_id(d.selection().active)).font;
+            let (name, on) = match command {
+                "home.bold" => (t!("Bold"), font.bold),
+                "home.italic" => (t!("Italic"), font.italic),
+                _ => (t!("Underline"), font.underline != Underline::None),
+            };
+            if on { t!("{name}: on", name = name) } else { t!("{name}: off", name = name) }
+        });
+        posy_ui::access::announce(self, &text.unwrap_or_default());
     }
 
     pub fn copy(&self, cut: bool) {
