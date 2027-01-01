@@ -1,8 +1,8 @@
 //! Los formatos de número que escribe uno mismo. El archivo los guarda a la americana (`#,##0.00`); aquí
 //! se escriben con el separador decimal y las letras de la región, como en Excel (`#.##0,00`, `dd/mm/aaaa`).
 use gridcraft_core::{Region, Value};
-use gridcraft_model::Workbook;
-use std::collections::BTreeMap;
+use gridcraft_model::{StyleId, Workbook};
+use std::collections::{BTreeMap, HashMap};
 
 /// Lo que puede tener Excel en un formato.
 const LONGEST: usize = 255;
@@ -172,18 +172,20 @@ fn date_letters(word: &str, region: &Region, eras: bool) -> Option<String> {
 
 /// Los formatos del libro que no están en `known`, del más usado al menos.
 pub fn in_book(wb: &Workbook, known: &[String], most: usize) -> Vec<String> {
-    let mut found: BTreeMap<String, usize> = BTreeMap::new();
-    for cell in wb.sheets.iter().flat_map(|s| s.cells.iter()).map(|(_, cell)| cell) {
-        let code = wb.styles.get(cell.style).num_fmt.as_str();
-        match found.get_mut(code) {
-            Some(n) => *n += 1,
-            None if code.is_empty() || known.iter().any(|k| k == code) => {}
-            None => drop(found.insert(code.to_string(), 1)),
+    let mut styles: HashMap<StyleId, usize> = HashMap::new();
+    for (_, cell) in wb.sheets.iter().flat_map(|s| s.cells.iter()) {
+        *styles.entry(cell.style).or_default() += 1;
+    }
+    let mut found: BTreeMap<&str, usize> = BTreeMap::new();
+    for (style, n) in styles {
+        let code = wb.styles.get(style).num_fmt.as_str();
+        if !code.is_empty() && !known.iter().any(|k| k == code) {
+            *found.entry(code).or_default() += n;
         }
     }
     let mut found: Vec<_> = found.into_iter().collect();
     found.sort_by_key(|(_, n)| std::cmp::Reverse(*n));
-    found.into_iter().take(most).map(|(code, _)| code).collect()
+    found.into_iter().take(most).map(|(code, _)| code.to_string()).collect()
 }
 
 /// Formatos que no están en el menú, con un valor que los enseña bien.
@@ -237,6 +239,18 @@ mod tests {
         for (here, code) in [("0 kg", "0 \"kg\""), ("0 m", "0 \"m\""), ("0,5 días", "0.5 \"días\""), ("Estándar", "General"), ("0 por hora", "0 \"por hora\""), ("d \"de\" mmmm", "d \"de\" mmmm"), ("d de mmmm", "d \"de\" mmmm")] {
             assert_eq!(typed(here, es).as_deref(), Some(code), "{here}");
         }
+    }
+
+    #[test]
+    fn the_formats_of_the_book_come_by_use() {
+        let mut doc = crate::document::Document::blank("Prueba".into());
+        for (range, code) in [("A1:A3", "0.0\" kg\""), ("B1", "mmm-yy"), ("C1:C9", "0%")] {
+            doc.run("range.setValues", serde_json::json!({"range": range, "values": vec![[1]; 9]})).unwrap();
+            doc.run("home.numberFormat", serde_json::json!({"range": range, "code": code})).unwrap();
+        }
+        let known = ["General", "0%"].map(String::from);
+        assert_eq!(super::in_book(doc.wb(), &known, 5), ["0.0\" kg\"", "mmm-yy"]);
+        assert_eq!(super::in_book(doc.wb(), &known, 1).len(), 1);
     }
 
     #[test]

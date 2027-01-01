@@ -781,7 +781,10 @@ impl Ui {
             let Some(focus) = gtk::prelude::GtkWindowExt::focus(&window) else { return };
             let button = focus.ancestor(gtk::MenuButton::static_type()).and_downcast::<gtk::MenuButton>();
             let open = button.as_ref().is_some_and(|b| b.is_active());
-            if (focus.is_ancestor(&bar) || button.is_some()) && !open && !focus.is::<gtk::Text>() && focus.ancestor(gtk::Popover::static_type()).is_none_or(|p| !p.is_visible()) {
+            let menu = focus.ancestor(gtk::Popover::static_type());
+            // En el tamaño de la letra, que está en la propia barra. Un campo de un menú se cierra con él.
+            let writing = focus.is::<gtk::Text>() && menu.is_none();
+            if (focus.is_ancestor(&bar) || button.is_some()) && !open && !writing && menu.is_none_or(|m| !m.is_visible()) {
                 page.focus();
             }
         });

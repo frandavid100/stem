@@ -25,7 +25,7 @@ gtk = { package = "gtk4", version = "0.10", features = ["v4_14"] }
 # Solo para poder justificar también la última línea de un texto.
 pango = { version = "0.21", features = ["v1_50"] }
 # Piezas de interfaz comunes con Leaf y Petal, en una versión fija.
-posy-ui = { git = "https://github.com/frandavid100/posy-ui", rev = "ccea82a0d6b8cd7161dab025fbfaaab6ae9bf32c" }
+posy-ui = { git = "https://github.com/frandavid100/posy-ui", rev = "d56e4bf8af5aed9dcd67d12af7ec3af4738b4127" }
 adw = { package = "libadwaita", version = "0.8", features = ["v1_5"] }
 
 [target.'cfg(windows)'.dependencies]
