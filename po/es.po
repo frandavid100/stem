@@ -1511,3 +1511,102 @@ msgstr "Buscar actualizaciones…"
 
 msgid "Check for Updates Automatically"
 msgstr "Buscar actualizaciones automáticamente"
+
+msgid "Copy Formatting"
+msgstr "Copiar formato"
+
+msgid "Select the cells to apply the formatting to. Escape cancels."
+msgstr "Selecciona las celdas a las que aplicar el formato. Escape cancela."
+
+msgid "By Several Columns…"
+msgstr "Por varias columnas…"
+
+msgid "Sort By"
+msgstr "Ordenar por"
+
+msgid "Then By"
+msgstr "Después por"
+
+msgid "Add Column"
+msgstr "Añadir columna"
+
+msgid "Keep the First Row on Top"
+msgstr "Mantener la primera fila arriba"
+
+msgid "Include the Columns Beside"
+msgstr "Incluir las columnas de al lado"
+
+msgid "Column {letter}"
+msgstr "Columna {letter}"
+
+msgid "Select some data first"
+msgstr "Selecciona antes unos datos"
+
+msgid "Duplicate Rows…"
+msgstr "Filas duplicadas…"
+
+msgid "Delete Duplicate Rows…"
+msgstr "Eliminar filas duplicadas…"
+
+msgid "Delete Duplicate Rows"
+msgstr "Eliminar filas duplicadas"
+
+msgid "Rows with the same content in these columns are deleted, except the first one."
+msgstr "Se eliminan las filas con el mismo contenido en estas columnas, menos la primera."
+
+msgid "The First Row Has the Titles"
+msgstr "La primera fila son los títulos"
+
+msgid "There are no duplicate rows"
+msgstr "No hay filas duplicadas"
+
+msgid "1 row deleted"
+msgstr "1 fila eliminada"
+
+msgid "{n} rows deleted"
+msgstr "{n} filas eliminadas"
+
+msgid "Split Text into Columns…"
+msgstr "Separar texto en columnas…"
+
+msgid "Split Text into Columns"
+msgstr "Separar texto en columnas"
+
+msgid "The selected texts don't have that separator"
+msgstr "Los textos seleccionados no tienen ese separador"
+
+msgid "Select texts from a single column"
+msgstr "Selecciona textos de una sola columna"
+
+msgid "There are no texts in the selection"
+msgstr "No hay textos en la selección"
+
+msgid "Separator"
+msgstr "Separador"
+
+msgid "Other Separator"
+msgstr "Otro separador"
+
+msgid "Split"
+msgstr "Separar"
+
+msgid "Tab"
+msgstr "Tabulador"
+
+msgid "Semicolon"
+msgstr "Punto y coma"
+
+msgid "Vertical Bar"
+msgstr "Barra vertical"
+
+msgid "Comma"
+msgstr "Coma"
+
+msgid "Line Break"
+msgstr "Salto de línea"
+
+msgid "Space"
+msgstr "Espacio"
+
+msgid "Other"
+msgstr "Otro"

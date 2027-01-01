@@ -203,6 +203,7 @@ impl Grid {
         if self.selected_object().is_some() {
             self.clear_object();
         }
+        self.cancel_format();
         self.set_copied(false);
         let original = self.read(|d| d.edit_text(cell)).unwrap_or_default();
         if !clear && original.chars().nth(MAX_PREVIEW).is_some() {

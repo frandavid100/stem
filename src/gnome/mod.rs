@@ -2,6 +2,7 @@
 mod bar;
 mod check;
 mod check_books;
+mod check_tidy;
 mod dialogs;
 mod files;
 mod grid;
@@ -9,6 +10,7 @@ mod recent;
 mod review;
 mod sidebar;
 mod start;
+mod tidy;
 mod ui;
 mod updates;
 

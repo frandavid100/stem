@@ -15,6 +15,7 @@ pub mod reach;
 pub mod recovery;
 pub mod search;
 pub mod system;
+pub mod tidy;
 
 pub use gridcraft_core as core;
 pub use gridcraft_engine as engine;
