@@ -173,13 +173,24 @@ fn file_name(path: &Path) -> String {
 /// La carpeta de un libro, para leerla. El portal de Flatpak da a cada archivo una ruta propia y
 /// guarda la de verdad en un atributo.
 fn folder(path: &Path) -> String {
+    short(real(path).parent().unwrap_or(Path::new("")))
+}
+
+/// La ruta de un archivo o de una carpeta, para leerla.
+pub fn shown(path: &Path) -> String {
+    short(&real(path))
+}
+
+fn real(path: &Path) -> PathBuf {
     const REAL: &str = "xattr::document-portal.host-path";
-    let real = gio::File::for_path(path)
+    gio::File::for_path(path)
         .query_info(REAL, gio::FileQueryInfoFlags::NONE, gio::Cancellable::NONE)
         .ok()
         .and_then(|info| info.attribute_as_string(REAL))
-        .map_or_else(|| path.to_path_buf(), |real| PathBuf::from(real.trim_end_matches("\\x00")));
-    let folder = real.parent().unwrap_or(Path::new(""));
+        .map_or_else(|| path.to_path_buf(), |real| PathBuf::from(real.trim_end_matches("\\x00")))
+}
+
+fn short(folder: &Path) -> String {
     match folder.strip_prefix(glib::home_dir()) {
         _ if cfg!(windows) => folder.display().to_string(),
         Ok(inside) if inside.as_os_str().is_empty() => "~".into(),

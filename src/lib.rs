@@ -2,6 +2,7 @@
 mod disk;
 pub mod document;
 pub mod formula_text;
+pub mod function_help;
 pub mod glide;
 pub mod graphics;
 mod functions_es;
@@ -11,12 +12,16 @@ pub mod limits;
 pub mod local;
 pub mod look;
 pub mod memory;
+pub mod names;
 mod paste;
 pub mod printing;
+pub mod protect;
+pub mod queries;
 pub mod reach;
 pub mod recovery;
 pub mod rules;
 pub mod search;
+pub mod shapes;
 pub mod system;
 pub mod tidy;
 

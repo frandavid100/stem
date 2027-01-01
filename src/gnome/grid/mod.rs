@@ -6,6 +6,7 @@ mod input;
 mod limits;
 mod objects;
 mod paint;
+mod shapes;
 
 pub use edit::Mode;
 pub use paint::{HASHES, text_width};
@@ -222,6 +223,11 @@ mod imp {
         pub editor: gtk::TextView,
         pub buffer: gtk::TextBuffer,
         pub edit: RefCell<Option<edit::Edit>>,
+        /// Donde se escribe el texto de una forma.
+        pub writer: gtk::TextView,
+        pub writing: RefCell<Option<shapes::Writing>>,
+        /// Pinta la forma sin su texto.
+        pub bare: Cell<bool>,
         pub loading: Cell<bool>,
         pub completion: edit::Completion,
         /// El mensaje que trae el límite de la celda activa.
@@ -269,6 +275,9 @@ mod imp {
                 editor,
                 buffer,
                 edit: Default::default(),
+                writer: Default::default(),
+                writing: Default::default(),
+                bare: Default::default(),
                 loading: Default::default(),
                 completion: Default::default(),
                 hint: Default::default(),
@@ -328,6 +337,7 @@ mod imp {
             grid.set_overflow(gtk::Overflow::Hidden);
             grid.setup_hint();
             grid.setup_editor();
+            grid.setup_writer();
             grid.setup_input();
             grid.set_has_tooltip(true);
         }
@@ -340,6 +350,7 @@ mod imp {
             }
             self.completion.dispose();
             self.editor.unparent();
+            self.writer.unparent();
             self.hint.unparent();
         }
     }
@@ -371,18 +382,26 @@ mod imp {
             let grid = self.obj();
             grid.update_adjustments();
             grid.place_editor();
+            grid.place_writer();
             grid.place_hint();
-            self.completion.present();
+            // Al menú que se abre sobre la hoja le toca su tamaño aquí: sin esto se quedaría con el primero,
+            // que es corto, y no se vería la última opción.
+            std::iter::successors(grid.first_child(), |w| w.next_sibling()).filter_map(|w| w.downcast::<gtk::Popover>().ok()).for_each(|p| p.present());
         }
         fn snapshot(&self, snapshot: &gtk::Snapshot) {
             let grid = self.obj();
             grid.paint(snapshot);
-            if self.editor.is_visible() {
+            if self.editor.is_visible() || self.writer.is_visible() {
                 // El editor no debe tapar las cabeceras cuando su celda queda detrás de ellas.
                 let head = grid.geometry().map_or((0.0, 0.0), |g| g.head);
                 snapshot.push_clip(&rect(head.0, head.1, grid.width() as f64 - head.0, grid.height() as f64 - head.1));
-                grid.snapshot_child(&self.editor, snapshot);
-                grid.paint_editor_border(snapshot);
+                if self.editor.is_visible() {
+                    grid.snapshot_child(&self.editor, snapshot);
+                    grid.paint_editor_border(snapshot);
+                } else {
+                    grid.snapshot_child(&self.writer, snapshot);
+                    grid.paint_bullets(snapshot);
+                }
                 snapshot.pop();
             }
             if self.hint.is_visible() {
@@ -444,6 +463,8 @@ impl Grid {
         if state(&doc.borrow()) {
             return false;
         }
+        // Con una forma elegida, el formato es para ella.
+        let (id, params) = self.for_shape(id, &params).map_or((id, params), |change| ("shape.edit", change));
         let result = doc.borrow_mut().run(id, params);
         self.report(result.map(|_| ()))
     }
@@ -553,6 +574,11 @@ impl Grid {
                 h.set_value(x);
                 v.set_value(y);
             }
+        }
+        if imp.object.get().is_none() {
+            // Se ha deshecho o borrado la forma en la que se escribía.
+            imp.writing.replace(None);
+            imp.writer.set_visible(false);
         }
         self.update_adjustments();
         self.load_text();
