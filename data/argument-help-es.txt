@@ -1,0 +1,87 @@
+SUM|number|Un número, una celda o un rango que se suma. En los rangos no cuentan el texto ni los valores lógicos.
+AVERAGE|number|Un número, una celda o un rango. En los rangos no cuentan el texto, los valores lógicos ni las celdas vacías.
+MAX|number|Un número, una celda o un rango en el que buscar el número mayor.
+MIN|number|Un número, una celda o un rango en el que buscar el número menor.
+COUNT|value|Un valor, una celda o un rango cuyos números se cuentan.
+COUNTA|value|Un valor, una celda o un rango cuyas celdas no vacías se cuentan.
+IF|logical_test|La condición que se comprueba: cualquier valor o expresión que dé VERDADERO o FALSO.
+IF|value_if_true|El resultado cuando se cumple la condición.
+IF|value_if_false|El resultado cuando no se cumple. Si no se pone, es FALSO.
+IFERROR|value|El valor, la referencia o la expresión que puede dar un error.
+IFERROR|value_if_error|El resultado cuando hay un error, como #N/D, #¡VALOR! o #¡DIV/0!.
+IFNA|value|El valor, la referencia o la expresión que puede dar #N/D.
+IFNA|value_if_na|El resultado cuando el valor es #N/D.
+IFS|logical_test|Una condición. El resultado lo da la primera que se cumple.
+IFS|value_if_true|El resultado si la condición anterior es la primera que se cumple.
+AND|logical|Una condición, un valor o un rango. El resultado es VERDADERO si se cumplen todas.
+OR|logical|Una condición, un valor o un rango. El resultado es VERDADERO si se cumple alguna.
+NOT|logical|Un valor o una expresión que dé VERDADERO o FALSO, para darle la vuelta.
+VLOOKUP|lookup_value|El valor que se busca en la primera columna de la tabla.
+VLOOKUP|table_array|La tabla en la que se busca. El valor buscado debe estar en su primera columna.
+VLOOKUP|col_index_num|La columna de la tabla de la que sale el resultado; la primera es la 1.
+VLOOKUP|range_lookup|FALSO busca el valor exacto. VERDADERO, o nada, busca el menor más cercano, y la primera columna debe estar ordenada de menor a mayor.
+HLOOKUP|lookup_value|El valor que se busca en la primera fila de la tabla.
+HLOOKUP|table_array|La tabla en la que se busca. El valor buscado debe estar en su primera fila.
+HLOOKUP|row_index_num|La fila de la tabla de la que sale el resultado; la primera es la 1.
+HLOOKUP|range_lookup|FALSO busca el valor exacto. VERDADERO, o nada, busca el menor más cercano, y la primera fila debe estar ordenada de menor a mayor.
+XLOOKUP|lookup_value|El valor que se busca.
+XLOOKUP|lookup_array|La fila, la columna o la matriz en la que se busca.
+XLOOKUP|return_array|El rango del que sale el resultado, tan largo como aquel en el que se busca.
+XLOOKUP|if_not_found|Lo que se da cuando no se encuentra. Si no se pone, #N/D.
+XLOOKUP|match_mode|0 o nada: exacta. -1: exacta o el valor menor más cercano. 1: exacta o el valor mayor más cercano. 2: comodines *, ? y ~.
+XLOOKUP|search_mode|1 o nada: del primero al último. -1: del último al primero. 2: búsqueda binaria de menor a mayor. -2: búsqueda binaria de mayor a menor.
+XMATCH|lookup_value|El valor que se busca.
+XMATCH|lookup_array|La fila, la columna o la matriz en la que se busca.
+XMATCH|match_mode|0 o nada: exacta. -1: exacta o el valor menor más cercano. 1: exacta o el valor mayor más cercano. 2: comodines *, ? y ~.
+XMATCH|search_mode|1 o nada: del primero al último. -1: del último al primero. 2: búsqueda binaria de menor a mayor. -2: búsqueda binaria de mayor a menor.
+MATCH|lookup_value|El valor que se busca.
+MATCH|lookup_array|La fila o la columna en la que se busca.
+MATCH|match_type|1 o nada: el valor mayor que no pase del buscado (de menor a mayor). 0: el valor exacto. -1: el valor menor que llegue al buscado (de mayor a menor).
+INDEX|array|El rango o la matriz de la que sale el valor.
+INDEX|row_num|La fila, contando desde 1; 0 da la columna entera.
+INDEX|column_num|La columna, contando desde 1; 0 da la fila entera.
+INDEX|area_num|Si la referencia tiene varias áreas, cuál se usa; la primera es la 1.
+CHOOSE|index_num|El valor que se elige, contando desde 1.
+CHOOSE|value|Un valor, una referencia o una expresión entre los que elegir.
+COUNTIF|range|Las celdas entre las que se cuenta.
+COUNTIF|criteria|La condición que debe cumplir una celda: un número, una expresión o un texto, como 32, ">32", B4 o "manzanas".
+COUNTIFS|criteria_range|Un rango en el que se comprueba el criterio que va detrás.
+COUNTIFS|criteria|La condición que debe cumplir una celda: un número, una expresión o un texto, como 32, ">32", B4 o "manzanas".
+SUMIF|range|Las celdas en las que se comprueba el criterio.
+SUMIF|criteria|La condición que debe cumplir una celda: un número, una expresión o un texto, como 32, ">32", B4 o "manzanas".
+SUMIF|sum_range|Las celdas que se suman. Si no se ponen, se suman las del rango.
+SUMIFS|sum_range|Las celdas que se suman.
+SUMIFS|criteria_range|Un rango en el que se comprueba el criterio que va detrás.
+SUMIFS|criteria|La condición que debe cumplir una celda: un número, una expresión o un texto, como 32, ">32", B4 o "manzanas".
+AVERAGEIF|range|Las celdas en las que se comprueba el criterio.
+AVERAGEIF|criteria|La condición que debe cumplir una celda: un número, una expresión o un texto, como 32, ">32", B4 o "manzanas".
+AVERAGEIF|average_range|Las celdas de las que se hace la media. Si no se ponen, se usan las del rango.
+AVERAGEIFS|average_range|Las celdas de las que se hace la media.
+AVERAGEIFS|criteria_range|Un rango en el que se comprueba el criterio que va detrás.
+AVERAGEIFS|criteria|La condición que debe cumplir una celda: un número, una expresión o un texto, como 32, ">32", B4 o "manzanas".
+ROUND|number|El número que se redondea.
+ROUND|num_digits|A cuántos decimales se redondea: 0 da un número entero; uno negativo redondea a decenas, centenas, etc.
+ROUNDUP|number|El número que se redondea alejándose de cero.
+ROUNDUP|num_digits|A cuántos decimales se redondea: 0 da un número entero; uno negativo redondea a decenas, centenas, etc.
+ROUNDDOWN|number|El número que se redondea hacia cero.
+ROUNDDOWN|num_digits|A cuántos decimales se redondea: 0 da un número entero; uno negativo redondea a decenas, centenas, etc.
+TEXT|value|El número, la fecha o la hora.
+TEXT|format_text|Un formato de número escrito como texto, por ejemplo "0,00", "#.##0" o "dd/mm/aaaa".
+DATE|year|El año. De 0 a 1899 se cuenta a partir de 1900.
+DATE|month|El mes, de 1 a 12. Si se pasa, sigue en los años de después o de antes.
+DATE|day|El día del mes. Si se pasa, sigue en los meses de después o de antes.
+CONCAT|text|Un texto, un número, una celda o un rango que se une.
+CONCATENATE|text|Un texto, un número o una celda que se une.
+TEXTJOIN|delimiter|El texto que se pone entre los valores; puede estar vacío.
+TEXTJOIN|ignore_empty|VERDADERO se salta las celdas vacías; FALSO también las une.
+TEXTJOIN|text|Un texto, un número, una celda o un rango que se une.
+LEFT|text|El texto del que se sacan los caracteres.
+LEFT|num_chars|Cuántos caracteres se toman desde el principio. Si no se pone, 1.
+RIGHT|text|El texto del que se sacan los caracteres.
+RIGHT|num_chars|Cuántos caracteres se toman desde el final. Si no se pone, 1.
+MID|text|El texto del que se sacan los caracteres.
+MID|start_num|La posición del primer carácter; el texto empieza en 1.
+MID|num_chars|Cuántos caracteres se toman.
+LEN|text|El texto cuyos caracteres se cuentan.
+TRIM|text|El texto al que se le quitan los espacios de más.
+SUMPRODUCT|array|Un rango cuyos elementos se multiplican por los de los demás en el mismo lugar, y luego se suman.
