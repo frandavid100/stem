@@ -35,7 +35,7 @@ pub struct Page {
 
 /// Lo que necesita un libro recién leído antes de enseñarse.
 fn prepare(doc: &mut Document) {
-    doc.session.text_width = Some(std::sync::Arc::new(super::grid::text_width));
+    doc.session.measure_with(std::sync::Arc::new(super::grid::text_width));
     doc.fit_imported();
 }
 
@@ -1093,8 +1093,32 @@ impl Ui {
         }
         self.update();
         grid.grab_focus();
+        self.calculated(&page);
         release_memory_soon();
         page
+    }
+
+    /// Un libro con muchas fórmulas se enseña con los resultados de su archivo: al acabar de
+    /// calcularlo se ponen los suyos.
+    fn calculated(self: &Rc<Self>, page: &Rc<Page>) {
+        if !page.doc.borrow().session.is_calculating() {
+            page.doc.borrow_mut().session.settle();
+            return;
+        }
+        let (ui, page) = (Rc::downgrade(self), Rc::downgrade(page));
+        glib::timeout_add_local(std::time::Duration::from_millis(20), move || {
+            let (Some(ui), Some(page)) = (ui.upgrade(), page.upgrade()) else { return glib::ControlFlow::Break };
+            let Ok(mut doc) = page.doc.try_borrow_mut() else { return glib::ControlFlow::Continue };
+            if doc.session.is_calculating() {
+                return glib::ControlFlow::Continue;
+            }
+            doc.session.settle();
+            drop(doc);
+            page.grid.queue_draw();
+            ui.update();
+            release_memory_soon();
+            glib::ControlFlow::Break
+        });
     }
 
     fn event(self: &Rc<Self>, event: Event) {

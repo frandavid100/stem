@@ -40,7 +40,7 @@ glib::wrapper! {
 /// Lee un libro y apunta cómo estaba antes de leerlo: si cambia mientras tanto, se sabrá.
 pub fn read(path: &Path, password: Option<&str>) -> Read {
     let stamp = Stamp::of(path);
-    Document::open(path, password).map(|doc| (doc, stamp))
+    Document::open_soon(path, password).map(|doc| (doc, stamp))
 }
 
 fn start() {
@@ -56,7 +56,7 @@ fn start() {
     }
     stem::document::know_region();
     let from = path.clone();
-    if let Ok(reading) = std::thread::Builder::new().name("stem-open".into()).spawn(move || read(&from, None)) {
+    if let Ok(reading) = std::thread::Builder::new().name("stem-open".into()).stack_size(8 << 20).spawn(move || read(&from, None)) {
         READING.set(Some((path, reading)));
     }
 }
