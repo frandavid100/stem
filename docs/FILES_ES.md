@@ -47,7 +47,7 @@ Si cambias el tipo de gráfico, pierde lo que el tipo nuevo no puede tener: uno 
 | Formato | Abrir | Guardar |
 | --- | --- | --- |
 | `.csv`, `.tsv` | Sí. Si no cabe en una hoja, Stem dice qué falta y pregunta antes de guardar encima | Sí. Solo los valores de una hoja, con la misma codificación y el mismo separador |
-| `.xls` (Excel 97 a 2003) | Sí, con gráficos, imágenes, formas, notas, filtros, controles de formulario, tablas dinámicas y fórmulas a otros libros | Como copia en otro formato |
+| `.xls` (Excel 97 a 2003) | Sí, con gráficos, imágenes, formas, controles de formulario, tablas dinámicas, formatos condicionales, notas, filtros y fórmulas a otros libros. Faltan las tablas dinámicas con elementos agrupados o calculados | Como copia en otro formato |
 | `.xls` de Excel 95 o anterior | No | No |
 | `.ods`, `.ots` | Sí. La cabecera dice lo que no se ha podido leer, como algunas formas y formatos condicionales | Como copia en otro formato |
 | `.xlsb` | Solo datos y fórmulas | Como copia en otro formato |
