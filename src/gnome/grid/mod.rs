@@ -5,6 +5,7 @@ mod edit;
 mod input;
 mod limits;
 mod objects;
+mod outline;
 mod paint;
 mod shapes;
 
@@ -24,7 +25,8 @@ use stem::{
     document::Document,
     engine::cf::CfCache,
     glide::Glide,
-    model::{ObjRef, Sheet, Workbook, sheet::LineIndex},
+    model::{ObjKind, ObjRef, Sheet, Workbook, sheet::LineIndex},
+    t,
 };
 
 /// Lo que la cuadrícula cuenta a su ventana.
@@ -59,6 +61,7 @@ pub(super) struct Lines {
     sheet: usize,
     pub cols: LineIndex,
     pub rows: LineIndex,
+    pub outline: outline::Outline,
 }
 
 impl Lines {
@@ -68,6 +71,7 @@ impl Lines {
             sheet: si,
             cols: LineIndex::new(&sheet.cols, sheet.default_col_width, MAX_COLS),
             rows: LineIndex::new(&sheet.rows, sheet.default_row_height, MAX_ROWS),
+            outline: outline::Outline::new(sheet),
         }
     }
 
@@ -91,8 +95,10 @@ impl Lines {
 pub(super) struct Geometry {
     pub lines: Rc<Lines>,
     pub z: f64,
-    /// Ancho de los números de fila y alto de las letras de columna.
+    /// Ancho de los números de fila y alto de las letras de columna, con las franjas de los grupos.
     pub head: (f64, f64),
+    /// Ancho y alto de esas franjas, que van por fuera.
+    pub gutter: (f64, f64),
     pub scroll: (f64, f64),
     /// Filas y columnas inmovilizadas.
     pub frozen: (u32, u32),
@@ -201,6 +207,8 @@ mod imp {
         pub pixels: RefCell<HashMap<usize, (std::sync::Weak<Vec<u8>>, Option<objects::Pixels>)>>,
         /// Desplazamiento de cada hoja, para volver donde se estaba.
         pub places: RefCell<HashMap<u64, (f64, f64)>>,
+        /// Lo último que se ha dicho a un lector de pantalla.
+        pub(super) described: posy_ui::access::SpokenName,
         pub shown_sheet: Cell<u64>,
         pub drag: RefCell<input::Drag>,
         /// Se está arrastrando el ratón para ampliar la selección: el borde va con él.
@@ -259,6 +267,7 @@ mod imp {
                 shadows: Default::default(),
                 pixels: Default::default(),
                 places: Default::default(),
+                described: Default::default(),
                 shown_sheet: Default::default(),
                 drag: Default::default(),
                 dragged: Default::default(),
@@ -487,6 +496,7 @@ impl Grid {
     pub(super) fn set_object(&self, object: Option<ObjRef>) {
         self.imp().object.set(object);
         self.load_text();
+        self.describe();
         self.queue_draw();
     }
     pub fn set_copied(&self, on: bool) {
@@ -588,13 +598,33 @@ impl Grid {
         self.queue_draw();
     }
 
-    fn describe(&self) {
+    /// El nombre de la cuadrícula es lo elegido: al cambiar, el lector de pantalla lo dice.
+    pub(super) fn describe(&self) {
+        let object = self.imp().object.get();
         let text = self.read(|d| {
+            if let Some(object) = object {
+                let (kind, name) = match object.kind {
+                    ObjKind::Chart => (t!("Chart"), d.sheet().charts.iter().find(|c| c.id == object.id).and_then(|c| c.title.as_deref())),
+                    ObjKind::Image => (t!("Image"), d.sheet().images.iter().find(|i| i.id == object.id).map(|i| i.alt.as_str())),
+                    ObjKind::Shape => (t!("Shape"), stem::shapes::find(d, object.id).map(|s| s.text.as_str())),
+                    _ => (t!("Object"), None),
+                };
+                let object_name = name.map(str::trim).filter(|name| !name.is_empty()).map_or(kind.to_string(), |name| format!("{kind}: {name}"));
+                // Con su sitio, dos imágenes sin título no suenan igual.
+                let cell = d.sheet().object_anchor(object).map(|a| a.cell.a1()).unwrap_or_default();
+                return t!("{object} in {cell}", object = object_name, cell = cell);
+            }
             let c = d.selection().active;
-            format!("{} {}", c.a1(), stem::engine::display::cell_text(d.wb(), d.sheet(), c))
+            let cell = stem::engine::display::cell_text(d.wb(), d.sheet(), c);
+            let cell = if cell.trim().is_empty() { t!("{cell}, empty", cell = c.a1()) } else { format!("{}, {cell}", c.a1()) };
+            match d.selection().ranges.last() {
+                // Lo elegido crece sin que cambie la celda activa.
+                Some(range) if range.start != range.end && !d.selection().is_one_merged_cell(d.sheet()) => t!("{from} to {to} selected. {cell}", from = range.start.a1(), to = range.end.a1(), cell = cell),
+                _ => cell,
+            }
         });
         if let Some(text) = text {
-            self.update_property(&[gtk::accessible::Property::Label(&text)]);
+            self.imp().described.set(self, &text);
         }
     }
 
@@ -646,10 +676,11 @@ impl Grid {
         let scroll = (self.hadj().map_or(0.0, |a| a.value().round()), self.vadj().map_or(0.0, |a| a.value().round()));
         let frozen = sheet.freeze.unwrap_or_default();
         let size = (self.width() as f64, self.height() as f64);
-        let mut g = Geometry { lines, z, head: (0.0, 0.0), scroll, frozen, size };
+        let gutter = lines.outline.size();
+        let mut g = Geometry { lines, z, head: gutter, gutter, scroll, frozen, size };
         if sheet.show_headings {
             let digits = (g.row_at(size.1) + 1).to_string().len().max(3) as f64;
-            g.head = ((digits * 8.0 + 14.0).round(), 24.0);
+            g.head = (gutter.0 + (digits * 8.0 + 14.0).round(), gutter.1 + 24.0);
         }
         g
     }

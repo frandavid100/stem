@@ -2,7 +2,10 @@
 use super::ui::{item, section};
 use adw::prelude::*;
 use gtk::{gio, glib};
-use std::path::{Path, PathBuf};
+use std::{
+    cell::RefCell,
+    path::{Path, PathBuf},
+};
 use stem::t;
 
 pub const NAME: &str = "Stem";
@@ -33,10 +36,17 @@ fn books() -> Vec<gtk::RecentInfo> {
     items
 }
 
+/// La lista avisa de cualquier cambio, también al guardar otra vez el mismo libro. El menú se rehace
+/// solo si cambia algo de él: GTK no suelta los elementos que ya no están.
 fn fill(menu: &gio::Menu) {
-    menu.remove_all();
+    thread_local!(static SHOWN: RefCell<Option<Vec<glib::GString>>> = const { RefCell::new(None) });
     let name = |path: &Path| path.file_name().unwrap_or_default().to_string_lossy().into_owned();
     let files: Vec<_> = books().into_iter().filter(|i| i.exists()).filter_map(|i| Some((i.uri(), gio::File::for_uri(&i.uri()).path()?))).take(LIMIT).collect();
+    let now: Vec<_> = files.iter().map(|(uri, _)| uri.clone()).collect();
+    if SHOWN.replace(Some(now.clone())).as_ref() == Some(&now) {
+        return;
+    }
+    menu.remove_all();
     if files.is_empty() {
         // La acción no existe, así que solo se lee, en gris.
         return section(menu, [item(t!("No Recent Workbooks"), "win.no-recent")]);

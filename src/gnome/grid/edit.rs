@@ -237,6 +237,16 @@ impl Grid {
         self.imp().editor.is_visible() && self.imp().editor.grab_focus()
     }
 
+    /// Lo que tiene el teclado en la hoja: la celda o la forma en la que se escribe o, si no, la hoja.
+    pub fn keyboard_place(&self) -> gtk::Widget {
+        let writer = &self.imp().writer;
+        if writer.is_visible() {
+            return writer.clone().upcast();
+        }
+        let editor = &self.imp().editor;
+        if self.is_editing() && editor.is_visible() { editor.clone().upcast() } else { self.clone().upcast() }
+    }
+
     /// Empieza a escribir. `clear` quita lo que había, como al teclear sobre una celda.
     pub fn start_edit(&self, mode: Mode, clear: bool) {
         if self.read(|d| protect::is_locked(d.wb(), d.sheet(), d.selection().active)) == Some(true) {
@@ -276,6 +286,16 @@ impl Grid {
         self.emit(Event::Changed);
     }
 
+    /// Escribe algo donde está el cursor, o al final de la celda si no se estaba escribiendo en ella.
+    pub fn insert_text(&self, text: &str) {
+        if !self.is_editing() {
+            self.start_edit(Mode::Edit, false);
+        }
+        let buffer = &self.imp().buffer;
+        buffer.delete_selection(true, true);
+        buffer.insert_at_cursor(text);
+    }
+
     /// Escribe la fecha de hoy donde está el cursor.
     pub(super) fn write_today(&self) {
         let short = self.read(|d| d.region().short_date).unwrap_or("yyyy-mm-dd");
@@ -283,9 +303,7 @@ impl Grid {
         let text = short.replace("yyyy", &now.year().to_string());
         let text = if text.contains("mm") { text.replace("mm", &format!("{:02}", now.month())) } else { text.replace('m', &now.month().to_string()) };
         let text = if text.contains("dd") { text.replace("dd", &format!("{:02}", now.day_of_month())) } else { text.replace('d', &now.day_of_month().to_string()) };
-        let buffer = &self.imp().buffer;
-        buffer.delete_selection(true, true);
-        buffer.insert_at_cursor(&text);
+        self.insert_text(&text);
     }
 
     fn style_editor(&self, cell: CellRef) {

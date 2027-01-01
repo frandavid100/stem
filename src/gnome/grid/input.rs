@@ -1,5 +1,6 @@
 //! Ratón y teclado sobre la cuadrícula.
 use super::objects::Contains;
+use super::outline::Toggle;
 use super::paint::{filter_button_rect, filter_buttons, handle_rect};
 use super::*;
 use serde_json::json;
@@ -42,6 +43,8 @@ pub(super) fn arrow(key: gdk::Key) -> Option<(i64, i64)> {
 /// Qué hay debajo del puntero.
 enum Spot {
     Corner,
+    /// Las franjas de los grupos, con el botón que haya debajo.
+    Outline(Option<Toggle>),
     Col(u32),
     Row(u32),
     ColEdge(u32),
@@ -216,6 +219,9 @@ impl Grid {
     fn spot(&self, x: f64, y: f64) -> Option<Spot> {
         let g = self.geometry()?;
         let near = |a: f64, b: f64| (a - b).abs() <= 4.0;
+        if x < g.gutter.0 || y < g.gutter.1 {
+            return Some(Spot::Outline(self.toggle_at(&g, x, y)));
+        }
         if x < g.head.0 && y < g.head.1 {
             return Some(Spot::Corner);
         }
@@ -283,6 +289,7 @@ impl Grid {
             Some(Spot::Cell(_) | Spot::Border(_) | Spot::FillHandle | Spot::Filter(..)) if self.imp().painting.get() => "crosshair",
             Some(Spot::ColEdge(_)) => "col-resize",
             Some(Spot::RowEdge(_)) => "row-resize",
+            Some(Spot::Outline(Some(_))) => "pointer",
             Some(Spot::FillHandle) => "crosshair",
             Some(Spot::Object(_) | Spot::Border(_)) => "move",
             Some(Spot::Handle(object, _)) if self.line_slope(object).is_some() => "crosshair",
@@ -316,6 +323,7 @@ impl Grid {
         self.imp().object.set(None);
         self.load_text();
         self.show_hint();
+        self.describe();
         self.queue_draw();
         self.emit(Event::Changed);
     }
@@ -371,6 +379,12 @@ impl Grid {
         let drag = match spot {
             Spot::Corner => {
                 self.run("edit.selectAll", json!({}));
+                Drag::None
+            }
+            Spot::Outline(toggle) => {
+                if let Some(toggle) = toggle {
+                    self.toggle(toggle);
+                }
                 Drag::None
             }
             Spot::ColEdge(col) if n == 2 => {
@@ -703,6 +717,7 @@ impl Grid {
         }
         self.grab_focus();
         match self.spot(x, y) {
+            Some(Spot::Outline(_)) => return,
             Some(Spot::Object(o) | Spot::Handle(o, _)) => {
                 self.set_object(Some(o));
                 self.emit(Event::Changed);
@@ -764,9 +779,17 @@ impl Grid {
 
     /// Selecciona un gráfico y lo trae a la vista.
     pub fn show_object(&self, object: ObjRef) {
-        let Some(cell) = self.read(|d| d.sheet().object_anchor(object).map(|a| a.cell)).flatten() else { return };
+        let corners = self.read(|d| {
+            let sheet = d.sheet();
+            let a = sheet.object_anchor(object)?;
+            let (x, y) = (sheet.col_left(a.cell.col) + (a.dx + a.width) as f64, sheet.row_top(a.cell.row) + (a.dy + a.height) as f64);
+            Some((a.cell, CellRef::new(sheet.row_at(y), sheet.col_at(x))))
+        });
+        let Some((start, end)) = corners.flatten() else { return };
         self.set_object(Some(object));
-        self.scroll_to(cell);
+        // Entero si cabe y, si no, desde su principio.
+        self.scroll_to(end);
+        self.scroll_to(start);
         self.queue_draw();
         self.emit(Event::Changed);
     }
@@ -805,6 +828,10 @@ impl Grid {
                     self.emit(Event::Changed);
                     return true;
                 }
+                Key::Tab | Key::KP_Tab | Key::ISO_Left_Tab if !ctrl => {
+                    self.step_object(shift || key == Key::ISO_Left_Tab);
+                    return true;
+                }
                 _ => {}
             }
             if let (Some((dr, dc)), Some(a)) = (arrow(key), self.read(|d| d.sheet().object_anchor(object)).flatten()) {
@@ -817,6 +844,15 @@ impl Grid {
             }
         }
         if let Some((dr, dc)) = arrow(key) {
+            if alt && shift && !ctrl {
+                // Como en Excel: a la derecha agrupa y a la izquierda desagrupa.
+                match dc {
+                    1 => self.group_selection(true),
+                    -1 => self.group_selection(false),
+                    _ => return false,
+                }
+                return true;
+            }
             if alt {
                 return self.open_filter_here(dr);
             }
@@ -884,6 +920,8 @@ impl Grid {
                 self.run("edit.clearClipboard", json!({}));
                 self.set_copied(false);
             }
+            // Como en Excel. Después, Tab pasa al siguiente.
+            Key::_5 | Key::KP_5 if ctrl && alt => self.step_object(false),
             Key::Menu => self.menu_here(),
             Key::F10 if shift => self.menu_here(),
             Key::space if ctrl && !shift => self.lines_of_selection(true),
@@ -895,6 +933,9 @@ impl Grid {
     }
 
     fn menu_here(&self) {
+        if let Some(r) = self.selected_object().and_then(|o| self.object_rect(o)) {
+            return self.emit(Event::Context((r.x() + r.width() / 2.0) as f64, (r.y() + r.height() / 2.0) as f64));
+        }
         let r = self.active_rectangle();
         self.emit(Event::Context((r.x() + r.width() / 2) as f64, (r.y() + r.height()) as f64));
     }

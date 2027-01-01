@@ -12,6 +12,7 @@ pub mod limits;
 pub mod local;
 pub mod look;
 pub mod memory;
+pub mod numbers;
 pub mod names;
 mod paste;
 pub mod printing;
@@ -22,6 +23,7 @@ pub mod recovery;
 pub mod rules;
 pub mod search;
 pub mod shapes;
+pub mod subtotals;
 pub mod system;
 pub mod tidy;
 

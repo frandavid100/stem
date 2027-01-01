@@ -1,5 +1,5 @@
 //! Una ventana: pestañas con sus libros y las herramientas, que siguen a la pestaña visible.
-use super::{bar::Bar, dialogs, files, functions, grid::{Event, Grid}, limits, printing, queries, recent, rules, shapes, sidebar::Sidebar, start::{self, Backup}, tidy};
+use super::{bar::Bar, dialogs, files, functions, grid::{Event, Grid}, limits, printing, queries, recent, rules, shapes, sidebar::Sidebar, start::{self, Backup}, subtotals, tidy};
 use adw::prelude::*;
 use gtk::{gdk, gio, glib};
 use posy_ui::{FileWatch, History, LossesButton, Room, Zoom, icons};
@@ -140,7 +140,13 @@ pub fn popup(popover: &impl IsA<gtk::Popover>, parent: &impl IsA<gtk::Widget>, x
     popover.set_has_arrow(false);
     popover.set_halign(gtk::Align::Start);
     popover.set_pointing_to(Some(&gdk::Rectangle::new(x as i32, y as i32, 1, 1)));
-    popover.connect_closed(|p| {
+    let owner = parent.as_ref().clone().downgrade();
+    let had_keyboard = parent.as_ref().has_focus();
+    popover.connect_closed(move |p| {
+        // Si la acción cambia lo que se ve, GTK puede llevarse el teclado al primer botón de la ventana.
+        if let Some(owner) = owner.upgrade().filter(|_| had_keyboard) {
+            owner.grab_focus();
+        }
         // La acción elegida se ejecuta después de cerrarse: hay que dejarle el menú vivo.
         let p = p.clone();
         glib::idle_add_local_once(move || p.unparent());
@@ -344,6 +350,16 @@ impl Ui {
         view.add_bottom_bar(&bar.toolbar.root);
         let _ = ui.bar.set(bar);
         ui.connect();
+        // En la hoja, Tab pasa de celda: para salir de ella con el teclado está F6.
+        let weak = Rc::downgrade(&ui);
+        let tops = [formula_bar.upcast::<gtk::Widget>(), header.upcast()];
+        posy_ui::access::cycle_zones(&ui.window, move || {
+            let Some(ui) = weak.upgrade() else { return vec![] };
+            let sheet = ui.page().map(|page| page.grid.keyboard_place());
+            let panel = ui.sidebar.get().map(|sidebar| sidebar.panel.root.clone().upcast());
+            let bar = ui.bar.get().map(|bar| bar.toolbar.root.clone());
+            sheet.into_iter().chain(panel).chain(bar).chain(tops.iter().cloned()).collect()
+        });
         WINDOWS.with_borrow_mut(|w| w.push(ui.clone()));
         ui.window.present();
         ui
@@ -568,7 +584,11 @@ impl Ui {
             ("link-add", |ui| dialogs::link(ui)),
             ("link-edit", |ui| dialogs::link(ui)),
             ("limits", |ui| limits::edit(ui)),
+            ("subtotals", |ui| subtotals::edit(ui)),
+            ("group", |ui| ui.group(true)),
+            ("ungroup", |ui| ui.group(false)),
             ("picture", |ui| files::insert_picture(ui)),
+            ("symbols", |ui| dialogs::symbols(ui)),
             ("shape-text", |ui| {
                 if let Some(page) = ui.page() {
                     page.grid.write_in_shape(None);
@@ -694,6 +714,12 @@ impl Ui {
                 }
             ));
             self.window.add_action(&action);
+        }
+    }
+
+    fn group(&self, on: bool) {
+        if let Some(page) = self.page().filter(|p| p.grid.commit(false)) {
+            page.grid.group_selection(on);
         }
     }
 
@@ -849,7 +875,10 @@ impl Ui {
             let Some(focus) = gtk::prelude::GtkWindowExt::focus(&window) else { return };
             let button = focus.ancestor(gtk::MenuButton::static_type()).and_downcast::<gtk::MenuButton>();
             let open = button.as_ref().is_some_and(|b| b.is_active());
-            if (focus.is_ancestor(&bar) || button.is_some()) && !open && !focus.is::<gtk::Text>() && focus.ancestor(gtk::Popover::static_type()).is_none_or(|p| !p.is_visible()) {
+            let menu = focus.ancestor(gtk::Popover::static_type());
+            // En el tamaño de la letra, que está en la propia barra. Un campo de un menú se cierra con él.
+            let writing = focus.is::<gtk::Text>() && menu.is_none();
+            if (focus.is_ancestor(&bar) || button.is_some()) && !open && !writing && menu.is_none_or(|m| !m.is_visible()) {
                 page.focus();
             }
         });
@@ -1137,8 +1166,10 @@ impl Ui {
         for p in self.pages.borrow().iter() {
             if let Ok(d) = p.doc.try_borrow() {
                 p.tab.set_title(d.title());
-                p.tab.set_indicator_icon(d.is_dirty().then(|| gio::ThemedIcon::new(icons::UNSAVED)).as_ref());
-                p.tab.set_indicator_tooltip(&t!("Unsaved Changes"));
+                if p.tab.indicator_icon().is_some() != d.is_dirty() {
+                    p.tab.set_indicator_icon(d.is_dirty().then(|| gio::ThemedIcon::new(icons::UNSAVED)).as_ref());
+                    p.tab.set_indicator_tooltip(&t!("Unsaved Changes"));
+                }
             }
         }
         let charts = page.grid.chart_sheets(&doc);
@@ -1157,7 +1188,7 @@ impl Ui {
         let shape = object.filter(|o| o.kind == ObjKind::Shape).and_then(|o| stem::shapes::find(&doc, o.id));
         self.formula.set_editable(object.is_none() && shown.is_none() && !protect::is_locked(doc.wb(), sheet, selection.active));
         if self.name_box.focus_child().is_none() {
-            self.name_box.set_text(&match object.map(|o| o.kind) {
+            let name = match object.map(|o| o.kind) {
                 Some(ObjKind::Chart) => t!("Chart"),
                 Some(ObjKind::Image) => t!("Image"),
                 Some(ObjKind::Shape) if shape.is_some_and(|s| s.kind == ShapeKind::TextBox) => t!("Text"),
@@ -1165,7 +1196,10 @@ impl Ui {
                 Some(_) => t!("Object"),
                 None if shown.is_some() => t!("Chart"),
                 None => names::of_selection(&doc).unwrap_or_else(|| selection.active.a1()),
-            });
+            };
+            if self.name_box.text() != name {
+                self.name_box.set_text(&name);
+            }
         }
         self.zoom.set(sheet.zoom as f64);
         self.enable("page-setup", shown.is_none());
@@ -1292,12 +1326,18 @@ impl Ui {
         let Some(page) = self.page() else { return };
         let menu = gio::Menu::new();
         let object = page.grid.selected_object();
-        let (cols, rows, note, link) = {
+        let (cols, rows, grouped, list, note, link) = {
             let doc = page.doc.borrow();
             let s = doc.selection();
             (
                 s.ranges.iter().all(|r| r.is_full_cols()),
                 s.ranges.iter().all(|r| r.is_full_rows()),
+                // Filas y columnas que ya están en un grupo.
+                (
+                    s.ranges.iter().any(|r| doc.sheet().rows.range(r.start.row..=r.end.row).any(|(_, l)| l.outline > 0)),
+                    s.ranges.iter().any(|r| doc.sheet().cols.range(r.start.col..=r.end.col).any(|(_, l)| l.outline > 0)),
+                ),
+                stem::subtotals::list(&doc).is_some(),
                 doc.sheet().comments.contains_key(&s.active),
                 doc.sheet().hyperlinks.contains_key(&s.active),
             )
@@ -1371,11 +1411,26 @@ impl Ui {
                 ],
             );
         }
+        if cols != rows {
+            let (group, ungroup, grouped) =
+                if cols { (t!("Group Columns"), t!("Ungroup Columns"), grouped.1) } else { (t!("Group Rows"), t!("Ungroup Rows"), grouped.0) };
+            let mut items = vec![item(group, "win.group")];
+            if grouped {
+                items.push(item(ungroup, "win.ungroup"));
+            }
+            section(&menu, items);
+        }
         let sort = gio::Menu::new();
         sort.append_item(&run_item(t!("Ascending"), "run", "data.sortAscending", json!({})));
         sort.append_item(&run_item(t!("Descending"), "run", "data.sortDescending", json!({})));
         sort.append_item(&item(t!("By Several Columns…"), "win.sort"));
-        section(&menu, [gio::MenuItem::new_submenu(Some(&t!("Sort")), &sort), item(t!("Filter"), "win.filter"), item(t!("Split Text into Columns…"), "win.split"), item(t!("Allowed Values…"), "win.limits")]);
+        let mut data = vec![gio::MenuItem::new_submenu(Some(&t!("Sort")), &sort), item(t!("Filter"), "win.filter")];
+        if list {
+            data.push(item(t!("Subtotals…"), "win.subtotals"));
+        }
+        data.push(item(t!("Split Text into Columns…"), "win.split"));
+        data.push(item(t!("Allowed Values…"), "win.limits"));
+        section(&menu, data);
         let mut extra = vec![item(if note { t!("Edit Note…") } else { t!("Insert Note…") }, "win.note")];
         if note {
             extra.push(run_item(t!("Delete Note"), "run-note", "review.deleteComment", json!({})));

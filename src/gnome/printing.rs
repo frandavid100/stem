@@ -216,6 +216,8 @@ struct Form {
     percent: adw::SpinRow,
     area: adw::ExpanderRow,
     range: adw::EntryRow,
+    /// El área del archivo cuando son varios rangos o una tabla: se conserva si no se toca.
+    kept: Option<String>,
     repeat: adw::ExpanderRow,
     rows: adw::EntryRow,
     columns: adw::EntryRow,
@@ -232,7 +234,7 @@ fn read<T>(row: &adw::EntryRow, parse: impl Fn(&str) -> Option<T>) -> Option<Opt
 }
 
 impl Form {
-    fn new(before: PrintSettings, selection: String, frozen: u32) -> Form {
+    fn new(before: PrintSettings, kept: Option<String>, selection: String, frozen: u32) -> Form {
         let mut papers: Vec<String> = PAPERS.iter().map(|p| p.to_string()).collect();
         let current = paper::canonical(&before.paper).unwrap_or("Letter").to_string();
         if !papers.contains(&current) {
@@ -269,8 +271,8 @@ impl Form {
         percent.set_title(&t!("Percentage"));
         percent.set_value(before.scale.into());
 
-        let range = entry(t!("Cells, Such as A1:F40"), &before.print_area.map_or(selection, |r| r.a1()));
-        let area = option(t!("Print Only Some Cells"), before.print_area.is_some(), &[&range]);
+        let range = entry(t!("Cells, Such as A1:F40"), &kept.clone().unwrap_or_else(|| before.print_area.map_or(selection, |r| r.a1())));
+        let area = option(t!("Print Only Some Cells"), before.print_area.is_some() || kept.is_some(), &[&range]);
         let repeats = before.title_rows.is_some() || before.title_cols.is_some();
         // Lo habitual es repetir la cabecera, que son las filas inmovilizadas si las hay.
         let first = if repeats { before.title_rows } else { Some((0, frozen.clamp(1, 10) - 1)) };
@@ -279,7 +281,7 @@ impl Form {
         let repeat = option(t!("Repeat Rows on Every Page"), repeats, &[&rows, &columns]);
         let header = Header::new(t!("Header"), &before.header);
         let footer = Header::new(t!("Footer"), &before.footer);
-        Form { before, papers, paper, orientation, margins, sides, unit, fits, fit, percent, area, range, repeat, rows, columns, header, footer }
+        Form { before, papers, paper, orientation, margins, sides, unit, fits, fit, percent, area, range, kept, repeat, rows, columns, header, footer }
     }
 
     fn page(&self) -> adw::PreferencesPage {
@@ -309,6 +311,14 @@ impl Form {
         self.footer.summarize();
     }
 
+    fn keeps_area(&self) -> bool {
+        self.area.enables_expansion() && self.kept.as_deref() == Some(self.range.text().trim())
+    }
+    /// El área del archivo deja de valer.
+    fn drops_area(&self) -> bool {
+        self.kept.is_some() && !self.keeps_area()
+    }
+
     /// Los ajustes elegidos, si se entienden todos.
     fn read(&self) -> Option<PrintSettings> {
         let mut new = self.before.clone();
@@ -335,10 +345,11 @@ impl Form {
         }
         self.fits.get(self.fit.selected() as usize)?.apply(&mut new, self.percent.value() as u16);
         // Se leen todos, para señalar todos los que estén mal.
-        let area = read(&self.range, |t| RangeRef::parse(&t.replace('$', "").to_uppercase()));
+        let same = self.keeps_area();
+        let area = read(&self.range, |t| if same { Some(RangeRef::default()) } else { RangeRef::parse(&t.replace('$', "").to_uppercase()) });
         let rows = read(&self.rows, |t| printing::lines(t, false));
         let columns = read(&self.columns, |t| printing::lines(t, true));
-        new.print_area = if self.area.enables_expansion() { area? } else { None };
+        new.print_area = if same { self.before.print_area } else if self.area.enables_expansion() { area? } else { None };
         (new.title_rows, new.title_cols) = if self.repeat.enables_expansion() { (rows?, columns?) } else { (None, None) };
         for (header, spec) in [(&self.header, &mut new.header), (&self.footer, &mut new.footer)] {
             *spec = printing::header(spec, &header.read());
@@ -373,14 +384,14 @@ impl Form {
 
 pub fn page_setup(ui: &Rc<Ui>) {
     let Some(page) = ui.page().filter(|p| p.grid.commit(false)) else { return };
-    let (wb, name, before, selection, frozen) = {
+    let (wb, name, before, kept, selection, frozen) = {
         let doc = page.doc.borrow();
         let sheet = doc.sheet();
         let selected = doc.selection().current();
         let range = if selected.is_single() { sheet.used_range().map(|r| r.a1()).unwrap_or_default() } else { selected.a1() };
-        (doc.wb().clone(), sheet.name.clone(), sheet.print.clone(), range, sheet.freeze.map_or(0, |f| f.0))
+        (doc.wb().clone(), sheet.name.clone(), sheet.print.clone(), printing::kept_area(doc.wb(), doc.sheet_index()), range, sheet.freeze.map_or(0, |f| f.0))
     };
-    let form = Rc::new(Form::new(before, selection, frozen));
+    let form = Rc::new(Form::new(before, kept, selection, frozen));
     let title = adw::WindowTitle::new(&t!("Page Setup"), &name);
     let cancel = gtk::Button::with_label(&t!("Cancel"));
     let apply = gtk::Button::builder().label(t!("Apply")).css_classes(["suggested-action"]).build();
@@ -399,6 +410,7 @@ pub fn page_setup(ui: &Rc<Ui>) {
             form.refresh();
             let settings = form.read();
             apply.set_sensitive(settings.is_some());
+            let drop = form.drops_area();
             wait.set(wait.get() + 1);
             let Some(settings) = settings else { return };
             // Las páginas se cuentan aparte, cuando se deja de teclear.
@@ -408,7 +420,7 @@ pub fn page_setup(ui: &Rc<Ui>) {
                 if wait.get() != turn {
                     return;
                 }
-                let count = gio::spawn_blocking(move || printing::count(&wb, &settings)).await;
+                let count = gio::spawn_blocking(move || printing::count(&wb, &settings, drop)).await;
                 if let (Ok(count), Some(title), true) = (count, title.upgrade(), wait.get() == turn) {
                     let pages = if count == 1 { t!("1 page") } else { t!("{n} pages", n = count) };
                     title.set_subtitle(&format!("{name} · {pages}"));
@@ -435,7 +447,7 @@ pub fn page_setup(ui: &Rc<Ui>) {
         move |_| {
             let Some(new) = form.read() else { return };
             dialog.close();
-            if let Some(params) = printing::changes(&form.before, &new) {
+            if let Some(params) = printing::changes(&form.before, &new, form.drops_area()) {
                 ui.run("pageLayout.pageSetup", params);
             }
         }
@@ -444,6 +456,7 @@ pub fn page_setup(ui: &Rc<Ui>) {
 }
 
 /// Si abrir y aceptar sin tocar nada deja la hoja como estaba. Para las pruebas con libros.
-pub fn keeps(settings: &PrintSettings) -> bool {
-    Form::new(settings.clone(), String::new(), 0).read().as_ref() == Some(settings)
+pub fn keeps(settings: &PrintSettings, kept: Option<String>) -> bool {
+    let form = Form::new(settings.clone(), kept, String::new(), 0);
+    form.read().as_ref() == Some(settings) && !form.drops_area()
 }
