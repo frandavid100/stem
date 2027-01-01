@@ -16,7 +16,7 @@ Stem conserva lo que no sabe editar en vez de tirarlo, y avisa cuando sabe que a
 | Notas, enlaces e imágenes | Sí | Sí | Sí |
 | Varias letras o colores en una celda | Sí | Solo el texto | Sí |
 | Contraseña para abrir | Sí | Sí | Sí |
-| Gráficos | Sí | En parte | Sí, salvo que edites el gráfico: [ver más abajo](#editar-un-gráfico) |
+| Gráficos | Sí | En parte | Sí, también si lo editas: [ver más abajo](#editar-un-gráfico) |
 | Hojas que son solo un gráfico | Sí | No | Sí |
 | Tablas dinámicas | Sí, como se actualizaron por última vez | No | Sí |
 | Segmentaciones y escalas de tiempo | Sí | No | Sí. Stem pregunta antes de guardar si se va a perder alguna porque su tabla ha cambiado |
@@ -33,15 +33,9 @@ Algunas cosas se ven distintas a propósito, pero no cambian en el archivo: los 
 
 ### Editar un gráfico
 
-Un gráfico que no tocas se guarda como venía. Si cambias algo en él, aunque sea el título, Stem escribe otra vez el gráfico entero y **pierde sin avisar** lo que no sabe editar:
+Un gráfico que no tocas se guarda como venía. Si cambias algo en él, Stem cambia solo eso: los límites de los ejes, la separación entre columnas, las etiquetas, la letra, el sitio de cada parte, el 3D y las barras de error siguen como estaban, en la pantalla y en el archivo.
 
-- las barras de error;
-- los límites fijos de los ejes y la separación entre columnas;
-- la posición de las etiquetas, y las etiquetas cambiadas una a una;
-- la letra de sus textos y el sitio de sus partes;
-- el 3D: el gráfico pasa a ser plano.
-
-Si un gráfico tiene algo de esto, edita el libro sin cambiar el gráfico, o guarda una copia.
+Si cambias el tipo de gráfico, pierde lo que el tipo nuevo no puede tener: uno circular no tiene ejes ni barras de error, y uno en 3D pasa a ser plano.
 
 ## Otros formatos
 
