@@ -2483,3 +2483,15 @@ msgstr "Actualizar datos"
 
 msgid "Column{n}"
 msgstr "Columna{n}"
+
+msgid "{cell}, empty"
+msgstr "{cell}, vacía"
+
+msgid "{from} to {to} selected. {cell}"
+msgstr "De {from} a {to}, seleccionadas. {cell}"
+
+msgid "Charts, Images and Shapes, One After Another"
+msgstr "Gráficos, imágenes y formas, uno tras otro"
+
+msgid "{object} in {cell}"
+msgstr "{object}, en {cell}"
