@@ -13,17 +13,7 @@ const LIMIT: usize = 10;
 
 thread_local! {
     // Todas las ventanas enseñan la misma lista, así que comparten el menú.
-    static MENU: gio::Menu = {
-        let menu = gio::Menu::new();
-        let weak = menu.downgrade();
-        gtk::RecentManager::default().connect_changed(move |_| {
-            if let Some(menu) = weak.upgrade() {
-                fill(&menu);
-            }
-        });
-        fill(&menu);
-        menu
-    };
+    static MENU: gio::Menu = gio::Menu::new();
 }
 
 pub fn menu() -> gio::Menu {
@@ -36,8 +26,12 @@ fn books() -> Vec<gtk::RecentInfo> {
     items
 }
 
-/// La lista avisa de cualquier cambio, también al guardar otra vez el mismo libro. El menú se rehace
-/// solo si cambia algo de él: GTK no suelta los elementos que ya no están.
+/// Se llama al abrir el menú, y no cada vez que se guarda un libro, y lo rehace solo si ha cambiado:
+/// GTK no suelta los elementos que ya no están.
+pub fn refresh() {
+    MENU.with(fill);
+}
+
 fn fill(menu: &gio::Menu) {
     thread_local!(static SHOWN: RefCell<Option<Vec<glib::GString>>> = const { RefCell::new(None) });
     let name = |path: &Path| path.file_name().unwrap_or_default().to_string_lossy().into_owned();

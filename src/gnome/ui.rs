@@ -173,6 +173,7 @@ pub fn main_menu() -> gtk::MenuButton {
     section(&menu, [item(t!("Keyboard Shortcuts"), "win.shortcuts"), item(t!("About Stem"), "win.about")]);
     let popover = gtk::PopoverMenu::from_model(Some(&menu));
     popover.add_child(&recent::theme_selector(), "theme");
+    popover.connect_show(|_| recent::refresh());
     popover.connect_closed(|popover| {
         let ui = WINDOWS.with_borrow(|w| w.iter().find(|ui| popover.root().is_some_and(|r| r == *ui.window.upcast_ref::<gtk::Root>())).cloned());
         if let Some(ui) = ui {
