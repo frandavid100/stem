@@ -24,8 +24,8 @@
     </ul>
     <p>Stem is in beta. Work on copies of important files: compatibility is still being improved. Stem can't save ODS files, pivot tables are kept but can't be edited, and macros are kept but don't run. It tells you when parts of a workbook could not be read, and warns before saving if it knows something would be lost.</p>
     <p xml:lang="es">Stem está en fase beta. Trabaja con copias de los archivos importantes: la compatibilidad sigue mejorando. Stem no guarda archivos ODS, las tablas dinámicas se conservan pero no se pueden editar, y las macros se conservan pero no se ejecutan. Avisa cuando no ha podido leer partes de un libro, y antes de guardar si sabe que se perdería algo.</p>
-    <p>Stem uses the existing GridCraft spreadsheet engine, with fixes of its own. Most of Stem's code, tests and documentation are written by AI agents (Claude), directed and tested by its developer.</p>
-    <p xml:lang="es">Stem utiliza el motor de hojas de cálculo GridCraft, con correcciones propias. La mayor parte del código, las pruebas y la documentación de Stem las escriben agentes de IA (Claude), dirigidos y probados por su desarrollador.</p>
+    <p>Stem uses the existing GridCraft spreadsheet engine, with fixes of its own. Most of Stem's code, tests and documentation are written by AI agents (Claude). Its developer has devised or chosen every detail of the interface, and tests the app.</p>
+    <p xml:lang="es">Stem utiliza el motor de hojas de cálculo GridCraft, con correcciones propias. La mayor parte del código, las pruebas y la documentación de Stem las escriben agentes de IA (Claude). Su desarrollador ha ideado o elegido cada detalle de la interfaz, y prueba la app.</p>
   </description>
   <branding>
     <color type="primary" scheme_preference="light">#D5F5E3</color>
