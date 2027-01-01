@@ -2,7 +2,7 @@
 //! celda y la barra de fórmulas.
 use super::paint::REFERENCE_COLORS;
 use super::*;
-use stem::{core::addr::quote_sheet, engine::formula, formula_text};
+use stem::{core::addr::quote_sheet, engine::formula, formula_text, names};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Mode {
@@ -566,7 +566,7 @@ impl Grid {
         imp.completion.close();
     }
 
-    /// Ofrece funciones que empiecen por lo que se está escribiendo.
+    /// Ofrece nombres y funciones que empiecen por lo que se está escribiendo.
     fn suggest(&self) {
         let completion = &self.imp().completion;
         let text = self.text();
@@ -581,19 +581,22 @@ impl Grid {
         if !text.starts_with('=') || quoted || next_is_word || after_sheet || !prefix.starts_with(char::is_alphabetic) {
             return completion.close();
         }
-        let found = formula_text::completions(&prefix, Document::locale());
+        // Primero los nombres y las tablas del libro, que son menos y los ha puesto alguien.
+        let mut found = self.read(|d| names::starting_with(d, &prefix)).unwrap_or_default();
+        found.extend(formula_text::completions(&prefix, Document::locale()).into_iter().map(|f| f.0 + "("));
+        found.truncate(8);
         if found.is_empty() {
             return completion.close();
         }
         while let Some(row) = completion.list.row_at_index(0) {
             completion.list.remove(&row);
         }
-        for (name, _) in &found {
-            let label = gtk::Label::builder().label(name).xalign(0.0).margin_start(6).margin_end(18).build();
+        for name in &found {
+            let label = gtk::Label::builder().label(name.trim_end_matches('(')).xalign(0.0).margin_start(6).margin_end(18).build();
             completion.list.append(&label);
         }
         completion.list.select_row(completion.list.row_at_index(0).as_ref());
-        completion.names.replace(found.into_iter().map(|f| f.0).collect());
+        completion.names.replace(found);
         completion.start.set(start as i32);
         if let Some(popover) = completion.popover.borrow().as_ref() {
             popover.set_pointing_to(Some(&self.cursor_rectangle()));
@@ -627,7 +630,7 @@ impl Grid {
         let mut start = buffer.iter_at_offset(imp.completion.start.get());
         let mut end = buffer.iter_at_offset(buffer.cursor_position());
         buffer.delete(&mut start, &mut end);
-        buffer.insert(&mut start, &format!("{name}("));
+        buffer.insert(&mut start, &name);
         buffer.place_cursor(&start);
         imp.completion.close();
     }

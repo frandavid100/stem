@@ -12,7 +12,7 @@ use std::{
 use stem::{
     document::Document,
     model::{ObjKind, ObjRef},
-    search, t,
+    names, search, t,
 };
 
 pub struct Page {
@@ -248,7 +248,7 @@ impl Ui {
         let losses = LossesButton::new("win.save-as");
         header.pack_end(&losses.root);
 
-        let name_box = gtk::Entry::builder().width_chars(8).max_width_chars(10).tooltip_text(t!("Go To")).valign(gtk::Align::Start).build();
+        let name_box = gtk::Entry::builder().width_chars(8).max_width_chars(10).tooltip_text(t!("Go to a Cell, or Name the Selected Ones")).valign(gtk::Align::Start).build();
         let formula = gtk::TextView::builder().wrap_mode(gtk::WrapMode::WordChar).accepts_tab(false).hexpand(true).left_margin(10).right_margin(10).top_margin(7).bottom_margin(7).build();
         formula.update_property(&[gtk::accessible::Property::Label(&t!("Cell Contents"))]);
         let field = gtk::ScrolledWindow::builder()
@@ -418,7 +418,7 @@ impl Ui {
             self,
             move |entry| {
                 if let Some(page) = ui.page()
-                    && ui.run("edit.goTo", json!({"reference": entry.text().as_str()})).is_some()
+                    && ui.go_or_name(entry.text().trim())
                 {
                     page.grid.clear_object();
                     page.grid.show_active();
@@ -745,7 +745,7 @@ impl Ui {
         }
     }
 
-    fn refresh(&self, page: &Page) {
+    pub fn refresh(&self, page: &Page) {
         page.grid.refresh();
         self.update();
         self.back_to_sheet();
@@ -789,6 +789,62 @@ impl Ui {
     pub fn toast(&self, text: &str) {
         let toast = adw::Toast::builder().title(text).use_markup(false).build();
         self.toasts.add_toast(toast);
+    }
+
+    /// Un aviso de algo que quizá no se quería, con un botón para deshacerlo mientras sea lo último.
+    fn toast_undo(&self, text: &str) {
+        let Some(page) = self.page() else { return };
+        let steps = page.doc.borrow().state().undo.len();
+        let toast = adw::Toast::builder().title(text).use_markup(false).button_label(t!("Undo")).build();
+        toast.connect_button_clicked(glib::clone!(
+            #[weak]
+            page,
+            #[weak(rename_to = root)]
+            self.window,
+            move |_| {
+                let ui = windows().into_iter().find(|ui| ui.window == root);
+                let last = page.doc.borrow().state().undo.len() == steps;
+                if let Some(ui) = ui.filter(|ui| last && ui.page().is_some_and(|p| Rc::ptr_eq(&p, &page))) {
+                    ui.run("edit.undo", json!({}));
+                }
+            }
+        ));
+        self.toasts.add_toast(toast);
+    }
+
+    /// Lo escrito en la casilla del sitio: va a unas celdas o a un nombre, y si es un nombre nuevo, se
+    /// lo pone a lo seleccionado, como en Excel.
+    fn go_or_name(&self, text: &str) -> bool {
+        let error = match self.try_run("edit.goTo", json!({"reference": text})) {
+            Ok(_) => return true,
+            Err(error) => error,
+        };
+        let Some(page) = self.page().filter(|p| p.grid.selected_object().is_none() && p.chart.get().is_none()) else { return false };
+        if !names::looks_like_name(text) {
+            self.toast(&error);
+            return false;
+        }
+        let named = names::name_selection(&mut page.doc.borrow_mut(), text);
+        self.refresh(&page);
+        match named {
+            Ok(cells) => self.toast_undo(&t!("“{name}” is now {cells}", name = text, cells = cells)),
+            Err(error) => {
+                self.toast(&error);
+                return false;
+            }
+        }
+        true
+    }
+
+    pub fn delete_name(self: &Rc<Self>, index: usize) {
+        let Some(page) = self.page() else { return };
+        let Some(name) = page.doc.borrow().wb().names.get(index).map(|n| n.name.clone()) else { return };
+        let deleted = names::delete(&mut page.doc.borrow_mut(), index);
+        self.refresh(&page);
+        match deleted {
+            Ok(()) => self.toast_undo(&t!("“{name}” deleted", name = name)),
+            Err(error) => self.toast(&error),
+        }
     }
 
     pub fn new_document(self: &Rc<Self>) {
@@ -1029,7 +1085,7 @@ impl Ui {
                 Some(ObjKind::Image) => t!("Image"),
                 Some(_) => t!("Object"),
                 None if shown.is_some() => t!("Chart"),
-                None => selection.active.a1(),
+                None => names::of_selection(&doc).unwrap_or_else(|| selection.active.a1()),
             });
         }
         self.zoom.set(sheet.zoom as f64);

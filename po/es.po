@@ -297,9 +297,6 @@ msgstr "Funciones"
 msgid "General"
 msgstr "General"
 
-msgid "Go To"
-msgstr "Ir a"
-
 msgid "Green"
 msgstr "Verde"
 
@@ -1511,3 +1508,36 @@ msgstr "Buscar actualizaciones…"
 
 msgid "Check for Updates Automatically"
 msgstr "Buscar actualizaciones automáticamente"
+
+msgid "Cells in {sheet}"
+msgstr "Celdas de {sheet}"
+
+msgid "Edit Name"
+msgstr "Editar nombre"
+
+msgid "Edit…"
+msgstr "Editar…"
+
+msgid "Go to a Cell, or Name the Selected Ones"
+msgstr "Ir a una celda, o poner nombre a las seleccionadas"
+
+msgid "Name"
+msgstr "Nombre"
+
+msgid "Names can't have spaces"
+msgstr "Los nombres no pueden llevar espacios"
+
+msgid "That name no longer exists"
+msgstr "Ese nombre ya no existe"
+
+msgid "Write cells such as B2:B9"
+msgstr "Escribe celdas, como B2:B9"
+
+msgid "“{name}” already exists, and it isn't a group of cells"
+msgstr "«{name}» ya existe, y no es un grupo de celdas"
+
+msgid "“{name}” deleted"
+msgstr "«{name}» eliminado"
+
+msgid "“{name}” is now {cells}"
+msgstr "«{name}» es ahora {cells}"

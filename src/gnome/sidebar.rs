@@ -1,5 +1,6 @@
 //! El panel lateral: la pieza común, con las hojas y la búsqueda de Stem.
 use super::{
+    dialogs,
     review, start,
     ui::{Page, Place, Ui, item, main_menu, run_item},
 };
@@ -101,6 +102,12 @@ impl Sidebar {
             if let Some(ui) = ui.upgrade() {
                 review::follow(&ui, id);
             }
+        });
+        let weak = Rc::downgrade(self);
+        self.panel.outline.connect_menu(move |id, x, y| {
+            let Some((this, index)) = weak.upgrade().zip(review::name_in(id)) else { return false };
+            this.name_menu(index, x, y);
+            true
         });
         let ui = self.ui.clone();
         self.panel.review.connect_act(move |act| {
@@ -575,6 +582,29 @@ impl Sidebar {
                 }
             });
         });
+    }
+
+    /// El menú de un nombre, en Estructura.
+    fn name_menu(&self, index: usize, x: f64, y: f64) {
+        let Some(ui) = self.ui.upgrade() else { return };
+        let menu = gio::Menu::new();
+        menu.append_item(&item(t!("Edit…"), "name.edit"));
+        menu.append_item(&item(t!("Delete"), "name.delete"));
+        let popover = gtk::PopoverMenu::from_model(Some(&menu));
+        let entry = |name: &str, run: fn(&Rc<Ui>, usize)| {
+            let ui = self.ui.clone();
+            let act = move |_: &gio::SimpleActionGroup, _: &gio::SimpleAction, _: Option<&glib::Variant>| {
+                if let Some(ui) = ui.upgrade() {
+                    run(&ui, index);
+                }
+            };
+            gio::ActionEntry::builder(name).activate(act).build()
+        };
+        let actions = gio::SimpleActionGroup::new();
+        actions.add_action_entries([entry("edit", dialogs::name), entry("delete", Ui::delete_name)]);
+        popover.insert_action_group("name", Some(&actions));
+        super::ui::popup(&popover, &self.panel.outline.root, x, y);
+        drop(ui);
     }
 
     /// Abre un menú junto a una miniatura. No cuelga de ella, porque lo que se elija puede rehacer la

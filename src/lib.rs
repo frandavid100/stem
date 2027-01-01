@@ -10,6 +10,7 @@ mod inherit;
 pub mod local;
 pub mod look;
 pub mod memory;
+pub mod names;
 mod paste;
 pub mod reach;
 pub mod recovery;

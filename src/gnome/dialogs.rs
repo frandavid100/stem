@@ -7,6 +7,7 @@ use std::{cell::RefCell, rc::Rc};
 use stem::{
     core::{CellRef, addr::col_to_letters},
     engine::cmd::data::{FilterChoice, filter_choices_params},
+    names,
     t,
 };
 
@@ -156,7 +157,7 @@ pub fn filter(ui: &Rc<Ui>, cell: CellRef, at: gdk::Rectangle) {
     search.grab_focus();
 }
 
-fn ask(ui: &Rc<Ui>, title: String, child: &impl IsA<gtk::Widget>, focus: &impl IsA<gtk::Widget>, done: impl FnOnce(&Rc<Ui>) + 'static) {
+fn ask(ui: &Rc<Ui>, title: String, child: &impl IsA<gtk::Widget>, focus: &impl IsA<gtk::Widget>, done: impl FnOnce(&Rc<Ui>) + 'static) -> adw::AlertDialog {
     let dialog = adw::AlertDialog::new(Some(&title), None);
     dialog.set_extra_child(Some(child));
     dialog.add_responses(&[("cancel", &t!("Cancel")), ("save", &t!("OK"))]);
@@ -164,12 +165,13 @@ fn ask(ui: &Rc<Ui>, title: String, child: &impl IsA<gtk::Widget>, focus: &impl I
     dialog.set_default_response(Some("save"));
     dialog.set_close_response("cancel");
     dialog.set_focus(Some(focus));
-    let ui = ui.clone();
+    let (ui, shown) = (ui.clone(), dialog.clone());
     glib::spawn_future_local(async move {
         if dialog.choose_future(Some(&ui.window)).await == "save" {
             done(&ui);
         }
     });
+    shown
 }
 
 /// Quien firma las notas y las respuestas.
@@ -223,6 +225,56 @@ pub fn link(ui: &Rc<Ui>) {
         }
         ui.run("insert.link", params);
     });
+}
+
+/// Cambia un nombre o las celdas que nombra.
+pub fn name(ui: &Rc<Ui>, index: usize) {
+    let Some(page) = ui.page() else { return };
+    let Some((name, cells, sheet)) = ({
+        let doc = page.doc.borrow();
+        let found = doc.wb().names.get(index).and_then(|n| Some((n.name.clone(), names::cells(doc.wb(), n)?)));
+        found.map(|(name, (sheet, ranges))| (name, names::text(&ranges), doc.wb().sheets[sheet].name.clone()))
+    }) else {
+        return;
+    };
+    let list = gtk::ListBox::builder().selection_mode(gtk::SelectionMode::None).width_request(320).css_classes(["boxed-list"]).build();
+    let title = adw::EntryRow::builder().title(t!("Name")).text(&name).activates_default(true).build();
+    let place = adw::EntryRow::builder().title(t!("Cells in {sheet}", sheet = sheet)).text(&cells).activates_default(true).build();
+    list.append(&title);
+    list.append(&place);
+    let wb = page.doc.borrow().wb().clone();
+    let (title_row, place_row) = (title.clone(), place.clone());
+    let dialog = ask(ui, t!("Edit Name"), &list, &title.clone(), move |ui| {
+        let (new, to) = (title.text().trim().to_string(), place.text().trim().to_string());
+        if new == name && to == cells {
+            return;
+        }
+        let changed = names::change(&mut page.doc.borrow_mut(), index, &new, (to != cells).then_some(to.as_str()));
+        ui.refresh(&page);
+        if let Err(error) = changed {
+            ui.toast(&error);
+        }
+    });
+    // Lo que no vale se señala antes de aceptar, para no perder lo escrito.
+    for row in [&title_row, &place_row] {
+        row.connect_changed(glib::clone!(
+            #[weak]
+            dialog,
+            #[weak]
+            title_row,
+            #[weak]
+            place_row,
+            #[strong]
+            wb,
+            move |_| {
+                let right = [names::can_be(&wb, index, title_row.text().trim()), names::parse(&wb, Some(0), &place_row.text()).is_some()];
+                for (row, right) in [&title_row, &place_row].into_iter().zip(right) {
+                    if right { row.remove_css_class("error") } else { row.add_css_class("error") }
+                }
+                dialog.set_response_enabled("save", right == [true; 2]);
+            }
+        ));
+    }
 }
 
 /// Al soltar unas celdas sobre otras con datos.
