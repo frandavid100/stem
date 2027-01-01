@@ -65,6 +65,26 @@ fn free() -> Option<u64> {
     (found == 0).then_some(total)
 }
 
+/// Los bloques grandes se piden y se devuelven al sistema de uno en uno. Si no se le dice nada, glibc
+/// sube ese límite solo, hasta 32 MB, la primera vez que se suelta uno: desde entonces los mezcla con
+/// los pequeños, y el hueco que dejan no vuelve. Se llama al arrancar, antes de crear otros hilos.
+pub fn prepare() {
+    #[cfg(all(target_os = "linux", target_env = "gnu"))]
+    {
+        const M_TRIM_THRESHOLD: i32 = -1;
+        const M_MMAP_THRESHOLD: i32 = -3;
+        const LARGE: i32 = 256 << 10;
+        unsafe extern "C" {
+            fn mallopt(param: i32, value: i32) -> i32;
+        }
+        // SAFETY: mallopt solo cambia los ajustes de malloc.
+        unsafe {
+            mallopt(M_MMAP_THRESHOLD, LARGE);
+            mallopt(M_TRIM_THRESHOLD, LARGE);
+        }
+    }
+}
+
 /// Devuelve al sistema lo que glibc se guarda después de soltarlo: abrir un libro grande usa varios
 /// hilos, y cada uno se queda con lo que necesitó. Se hace aparte, porque tarda unos milisegundos.
 pub fn release_unused() {
