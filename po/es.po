@@ -15,6 +15,36 @@ msgstr "Recuperar de otra versión"
 msgid "Accounting"
 msgstr "Contabilidad"
 
+msgid "Arrow"
+msgstr "Flecha"
+
+msgid "Block Arrow"
+msgstr "Flecha gruesa"
+
+msgid "Delete Shape"
+msgstr "Eliminar forma"
+
+msgid "Edit Text"
+msgstr "Editar texto"
+
+msgid "Ellipse"
+msgstr "Elipse"
+
+msgid "Fill"
+msgstr "Relleno"
+
+msgid "Flip Horizontally"
+msgstr "Voltear horizontalmente"
+
+msgid "Flip Vertically"
+msgstr "Voltear verticalmente"
+
+msgid "Format Shape"
+msgstr "Cambiar forma"
+
+msgid "Height"
+msgstr "Alto"
+
 msgid "Insert Chart"
 msgstr "Insertar gráfico"
 
@@ -29,6 +59,9 @@ msgstr "Insertar enlace…"
 
 msgid "Insert Note…"
 msgstr "Insertar nota…"
+
+msgid "Insert Shape"
+msgstr "Insertar forma"
 
 msgid "Insert Table"
 msgstr "Insertar tabla"
@@ -297,20 +330,50 @@ msgstr "Funciones"
 msgid "General"
 msgstr "General"
 
-msgid "Go To"
-msgstr "Ir a"
-
 msgid "Green"
 msgstr "Verde"
 
 msgid "Grid Lines"
 msgstr "Líneas de cuadrícula"
 
+msgid "Insert Text Box"
+msgstr "Insertar cuadro de texto"
+
+msgid "Rectangle"
+msgstr "Rectángulo"
+
+msgid "Rotation (degrees)"
+msgstr "Rotación (grados)"
+
+msgid "Rounded Rectangle"
+msgstr "Rectángulo redondeado"
+
+msgid "Shape"
+msgstr "Forma"
+
+msgid "Shape Options"
+msgstr "Opciones de la forma"
+
+msgid "Shape Options…"
+msgstr "Opciones de la forma…"
+
 msgid "Show #### When a Number Doesn't Fit"
 msgstr "Mostrar #### si un número no cabe"
 
 msgid "Header Row"
 msgstr "Fila de encabezado"
+
+msgid "Straight Line"
+msgstr "Línea recta"
+
+msgid "Text Box"
+msgstr "Cuadro de texto"
+
+msgid "Text Box or Shape"
+msgstr "Cuadro de texto o forma"
+
+msgid "Thickness (pt)"
+msgstr "Grosor (pt)"
 
 msgid "This sheet is only a chart"
 msgstr "Esta hoja es solo un gráfico"
@@ -650,6 +713,9 @@ msgstr "Columna entera"
 
 msgid "Whole Row"
 msgstr "Fila entera"
+
+msgid "Width"
+msgstr "Ancho"
 
 msgid "Workbook"
 msgstr "Libro"
@@ -1512,6 +1578,228 @@ msgstr "Buscar actualizaciones…"
 msgid "Check for Updates Automatically"
 msgstr "Buscar actualizaciones automáticamente"
 
+msgid "Copy Formatting"
+msgstr "Copiar formato"
+
+msgid "Select the cells to apply the formatting to. Escape cancels."
+msgstr "Selecciona las celdas a las que aplicar el formato. Escape cancela."
+
+msgid "By Several Columns…"
+msgstr "Por varias columnas…"
+
+msgid "Sort By"
+msgstr "Ordenar por"
+
+msgid "Then By"
+msgstr "Después por"
+
+msgid "Add Column"
+msgstr "Añadir columna"
+
+msgid "Keep the First Row on Top"
+msgstr "Mantener la primera fila arriba"
+
+msgid "Include the Columns Beside"
+msgstr "Incluir las columnas de al lado"
+
+msgid "Column {letter}"
+msgstr "Columna {letter}"
+
+msgid "Select some data first"
+msgstr "Selecciona antes unos datos"
+
+msgid "Duplicate Rows…"
+msgstr "Filas duplicadas…"
+
+msgid "Delete Duplicate Rows…"
+msgstr "Eliminar filas duplicadas…"
+
+msgid "Delete Duplicate Rows"
+msgstr "Eliminar filas duplicadas"
+
+msgid "Rows with the same content in these columns are deleted, except the first one."
+msgstr "Se eliminan las filas con el mismo contenido en estas columnas, menos la primera."
+
+msgid "There are no duplicate rows"
+msgstr "No hay filas duplicadas"
+
+msgid "1 row deleted"
+msgstr "1 fila eliminada"
+
+msgid "{n} rows deleted"
+msgstr "{n} filas eliminadas"
+
+msgid "Split Text into Columns…"
+msgstr "Separar texto en columnas…"
+
+msgid "Split Text into Columns"
+msgstr "Separar texto en columnas"
+
+msgid "The selected texts don't have that separator"
+msgstr "Los textos seleccionados no tienen ese separador"
+
+msgid "Select texts from a single column"
+msgstr "Selecciona textos de una sola columna"
+
+msgid "There are no texts in the selection"
+msgstr "No hay textos en la selección"
+
+msgid "Separator"
+msgstr "Separador"
+
+msgid "Other Separator"
+msgstr "Otro separador"
+
+msgid "Split"
+msgstr "Separar"
+
+msgid "Tab"
+msgstr "Tabulador"
+
+msgid "Semicolon"
+msgstr "Punto y coma"
+
+msgid "Vertical Bar"
+msgstr "Barra vertical"
+
+msgid "Comma"
+msgstr "Coma"
+
+msgid "Line Break"
+msgstr "Salto de línea"
+
+msgid "Space"
+msgstr "Espacio"
+
+msgid "Other"
+msgstr "Otro"
+
+msgid "Custom…"
+msgstr "Personalizado…"
+
+msgid "Result"
+msgstr "Resultado"
+
+msgid "In This Workbook"
+msgstr "En este libro"
+
+msgid "Examples"
+msgstr "Ejemplos"
+
+msgid "Superscript"
+msgstr "Superíndice"
+
+msgid "Subscript"
+msgstr "Subíndice"
+
+msgid "Rotate Text Up"
+msgstr "Girar el texto hacia arriba"
+
+msgid "Rotate Text Down"
+msgstr "Girar el texto hacia abajo"
+
+msgid "Text Angle"
+msgstr "Ángulo del texto"
+
+msgid "Symbols and Emoji…"
+msgstr "Símbolos y emojis…"
+
+msgid "Cells in {sheet}"
+msgstr "Celdas de {sheet}"
+
+msgid "Edit Name"
+msgstr "Editar nombre"
+
+msgid "Edit…"
+msgstr "Editar…"
+
+msgid "Go to a Cell, or Name the Selected Ones"
+msgstr "Ir a una celda, o poner nombre a las seleccionadas"
+
+msgid "Name"
+msgstr "Nombre"
+
+msgid "Names can't have spaces"
+msgstr "Los nombres no pueden llevar espacios"
+
+msgid "That name no longer exists"
+msgstr "Ese nombre ya no existe"
+
+msgid "Write cells such as B2:B9"
+msgstr "Escribe celdas, como B2:B9"
+
+msgid "“{name}” already exists, and it isn't a group of cells"
+msgstr "«{name}» ya existe, y no es un grupo de celdas"
+
+msgid "“{name}” deleted"
+msgstr "«{name}» eliminado"
+
+msgid "“{name}” is now {cells}"
+msgstr "«{name}» es ahora {cells}"
+
+msgid "Cells That Can Still Be Changed"
+msgstr "Celdas que se pueden seguir cambiando"
+
+msgid "It prevents changes made by mistake. Anyone who opens the workbook can still see the sheet."
+msgstr "Evita cambios sin querer. Quien abra el libro puede seguir viendo la hoja."
+
+msgid "Password"
+msgstr "Contraseña"
+
+msgid "Password (Optional)"
+msgstr "Contraseña (opcional)"
+
+msgid "Protect"
+msgstr "Proteger"
+
+msgid "Protect “{name}”"
+msgstr "Proteger «{name}»"
+
+msgid "Protected sheet"
+msgstr "Hoja protegida"
+
+msgid "Protect…"
+msgstr "Proteger…"
+
+msgid "Repeat Password"
+msgstr "Repetir contraseña"
+
+msgid "The selected cells"
+msgstr "Las celdas seleccionadas"
+
+msgid "This sheet is protected"
+msgstr "Esta hoja está protegida"
+
+msgid "Unprotect"
+msgstr "Desproteger"
+
+msgid "Unprotect “{name}”"
+msgstr "Desproteger «{name}»"
+
+msgid "Use {cells}"
+msgstr "Usar {cells}"
+
+msgid "“{name}” is no longer protected"
+msgstr "«{name}» ya no está protegida"
+
+msgid "Protect Sheet"
+msgstr "Proteger hoja"
+
+msgid "Unprotect Sheet"
+msgstr "Desproteger hoja"
+
+msgid "Define Name"
+msgstr "Poner nombre"
+
+msgid "Define Name…"
+msgstr "Poner nombre"
+
+msgid "Delete Name"
+msgstr "Eliminar nombre"
+
+msgid "That is not the password of “{name}”. Try again."
+msgstr "Esa no es la contraseña de «{name}». Inténtalo de nuevo."
+
 msgid "Allowed Values…"
 msgstr "Valores permitidos…"
 
@@ -1866,6 +2154,138 @@ msgstr "Total"
 msgid "Middle"
 msgstr "Centro"
 
+msgid "{name} Total"
+msgstr "Total {name}"
+
+msgid "{name} Count"
+msgstr "Recuento {name}"
+
+msgid "{name} Average"
+msgstr "Promedio {name}"
+
+msgid "{name} Maximum"
+msgstr "Máximo {name}"
+
+msgid "{name} Minimum"
+msgstr "Mínimo {name}"
+
+msgid "Grand Total"
+msgstr "Total general"
+
+msgid "Grand Count"
+msgstr "Recuento general"
+
+msgid "Grand Average"
+msgstr "Promedio general"
+
+msgid "Grand Maximum"
+msgstr "Máximo general"
+
+msgid "Grand Minimum"
+msgstr "Mínimo general"
+
+msgid "Column {name}"
+msgstr "Columna {name}"
+
+msgid "Subtotals"
+msgstr "Subtotales"
+
+msgid "Subtotals…"
+msgstr "Subtotales…"
+
+msgid "Subtotal"
+msgstr "Subtotales"
+
+msgid "Remove Subtotals"
+msgstr "Quitar subtotales"
+
+msgid "Group By"
+msgstr "Agrupar por"
+
+msgid "Calculate"
+msgstr "Calcular"
+
+msgid "The rows will be sorted by this column"
+msgstr "Las filas se ordenarán por esta columna"
+
+msgid "Choose a cell in a list with a name over each column"
+msgstr "Elige una celda de una lista con un nombre encima de cada columna"
+
+msgid "Group Rows"
+msgstr "Agrupar filas"
+
+msgid "Ungroup Rows"
+msgstr "Desagrupar filas"
+
+msgid "Group Columns"
+msgstr "Agrupar columnas"
+
+msgid "Ungroup Columns"
+msgstr "Desagrupar columnas"
+
+msgid "Group Rows or Columns"
+msgstr "Agrupar filas o columnas"
+
+msgid "Ungroup Rows or Columns"
+msgstr "Desagrupar filas o columnas"
+
+msgid "Group"
+msgstr "Agrupar"
+
+msgid "Ungroup"
+msgstr "Desagrupar"
+
+msgid "Hide Detail"
+msgstr "Cerrar grupo"
+
+msgid "Show Detail"
+msgstr "Abrir grupo"
+
+msgid "Show Outline Levels"
+msgstr "Abrir o cerrar un nivel"
+
+msgid "Math"
+msgstr "Matemáticas"
+
+msgid "Logic"
+msgstr "Lógica"
+
+msgid "Date and Time"
+msgstr "Fecha y hora"
+
+msgid "Lookup"
+msgstr "Búsqueda"
+
+msgid "Statistics"
+msgstr "Estadística"
+
+msgid "Finance"
+msgstr "Finanzas"
+
+msgid "Information"
+msgstr "Información"
+
+msgid "Databases"
+msgstr "Bases de datos"
+
+msgid "Engineering"
+msgstr "Ingeniería"
+
+msgid "Compatibility with Older Files"
+msgstr "Compatibilidad con archivos antiguos"
+
+msgid "All Functions"
+msgstr "Todas las funciones"
+
+msgid "All Functions…"
+msgstr "Todas las funciones…"
+
+msgid "Search Functions"
+msgstr "Buscar funciones"
+
+msgid "No Results Found"
+msgstr "Sin resultados"
+
 msgid "Above Average"
 msgstr "Por encima de la media"
 
@@ -2192,6 +2612,18 @@ msgstr "Actualizar datos"
 
 msgid "Column{n}"
 msgstr "Columna{n}"
+
+msgid "{cell}, empty"
+msgstr "{cell}, vacía"
+
+msgid "{from} to {to} selected. {cell}"
+msgstr "De {from} a {to}, seleccionadas. {cell}"
+
+msgid "Charts, Images and Shapes, One After Another"
+msgstr "Gráficos, imágenes y formas, uno tras otro"
+
+msgid "{object} in {cell}"
+msgstr "{object}, en {cell}"
 
 msgid "Change Query Files Location"
 msgstr "Cambiar dónde están los archivos"

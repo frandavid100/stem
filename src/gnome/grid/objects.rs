@@ -60,6 +60,17 @@ fn shaded(color: [u8; 3], shade: f32) -> [u8; 3] {
     color.map(|v| (f32::from(v) + (to - f32::from(v)) * shade.abs()).round() as u8)
 }
 
+/// Lo que se puede elegir en la hoja además de las celdas, de abajo arriba.
+fn selectable(sh: &Sheet) -> Vec<(ObjRef, Anchor)> {
+    let stacked = sh.stacked().into_iter().filter_map(|at| match at {
+        StackedAt::Image(i) => sh.images.get(i).map(|o| (ObjRef::new(ObjKind::Image, o.id), o.anchor)),
+        StackedAt::Shape(i) => sh.shapes.get(i).and_then(|o| Some((sh.object_ref(o.id)?, o.anchor))),
+        StackedAt::Chart(i) => sh.charts.get(i).map(|o| (ObjRef::new(ObjKind::Chart, o.id), o.anchor)),
+        StackedAt::Kept(_) => None,
+    });
+    stacked.chain(sh.slicers.iter().map(|o| (ObjRef::new(ObjKind::Slicer, o.id), o.anchor))).collect()
+}
+
 impl Grid {
     fn chart_layout(&self, text: &str, size: f32, bold: bool) -> pango::Layout {
         self.layout(TextKey::plain(text.to_string(), (size * pango::SCALE as f32) as i32, bold))
@@ -80,17 +91,32 @@ impl Grid {
         }
         self.read(|d| {
             let sh = d.sheet();
-            let mut all: Vec<(ObjRef, Anchor)> = Vec::new();
-            all.extend(sh.stacked().into_iter().filter_map(|at| match at {
-                StackedAt::Image(i) => sh.images.get(i).map(|o| (ObjRef::new(ObjKind::Image, o.id), o.anchor)),
-                StackedAt::Shape(i) => sh.shapes.get(i).and_then(|o| Some((sh.object_ref(o.id)?, o.anchor))),
-                StackedAt::Chart(i) => sh.charts.get(i).map(|o| (ObjRef::new(ObjKind::Chart, o.id), o.anchor)),
-                StackedAt::Kept(_) => None,
-            }));
-            all.extend(sh.slicers.iter().map(|o| (ObjRef::new(ObjKind::Slicer, o.id), o.anchor)));
-            all.into_iter().rev().map(|(o, a)| (o, anchor_rect(&g, &a))).find(|(_, r)| r.expand_contains(x, y))
+            let pressed = |o: &ObjRef, r: &Rect| match (o.kind == ObjKind::Shape).then(|| stem::shapes::find(d, o.id)).flatten() {
+                Some(shape) => self.shape_has(shape, r, g.z, x, y),
+                None => r.expand_contains(x, y),
+            };
+            selectable(sh).into_iter().rev().map(|(o, a)| (o, anchor_rect(&g, &a))).find(|(o, r)| pressed(o, r))
         })
         .flatten()
+    }
+
+    /// Elige el gráfico, la imagen o la forma siguiente, o la anterior, de arriba abajo en la hoja.
+    /// Sin ninguno elegido, el primero.
+    pub(super) fn step_object(&self, back: bool) {
+        let now = self.selected_object();
+        let to = self.read(|d| {
+            let mut all = selectable(d.sheet());
+            all.sort_by_key(|(_, a)| (a.cell.row, a.cell.col));
+            let count = all.len();
+            let to = match all.iter().position(|(o, _)| Some(*o) == now) {
+                Some(i) => (i + if back { count - 1 } else { 1 }) % count,
+                None => 0,
+            };
+            all.get(to).map(|(o, _)| *o)
+        });
+        if let Some(object) = to.flatten() {
+            self.show_object(object);
+        }
     }
 
     pub(super) fn object_rect(&self, o: ObjRef) -> Option<Rect> {
@@ -115,6 +141,12 @@ impl Grid {
         for at in sh.stacked() {
             match at {
                 StackedAt::Image(i) => self.paint_image(s, g, p, wb, &sh.images[i], area),
+                // El texto que se está escribiendo lo enseña el editor.
+                StackedAt::Shape(i) if self.is_written(sh.shapes[i].id) => {
+                    self.imp().bare.set(true);
+                    self.paint_shape(s, g, p, wb, &sh.shapes[i], PAD, area);
+                    self.imp().bare.set(false);
+                }
                 StackedAt::Shape(i) => self.paint_shape(s, g, p, wb, &sh.shapes[i], PAD, area),
                 StackedAt::Chart(i) => self.paint_chart(s, g, p, wb, si, &sh.charts[i], None, area),
                 StackedAt::Kept(i) => kept(i, &sh.kept_objects[i]),
@@ -131,8 +163,13 @@ impl Grid {
             && let Some(anchor) = sh.object_anchor(object)
         {
             let r = self.dragged_object().unwrap_or_else(|| anchor_rect(g, &anchor));
-            s.append_border(&gsk::RoundedRect::from_rect(r, 0.0), &[1.5; 4], &[p.accent; 4]);
-            for (_, h) in handles(&r) {
+            let grips = if let Some(down) = self.line_slope(object) {
+                self.paint_line_frame(s, &r, down != self.turned_over(), &p.accent)
+            } else {
+                s.append_border(&gsk::RoundedRect::from_rect(r, 0.0), &[1.5; 4], &[p.accent; 4]);
+                handles(&r).map(|(_, h)| h).into()
+            };
+            for h in grips {
                 let round = gsk::RoundedRect::from_rect(h, HANDLE as f32 / 2.0);
                 s.push_rounded_clip(&round);
                 s.append_color(&p.paper, &h);
@@ -456,7 +493,7 @@ impl Grid {
             s.append_stroke(&path, &gsk::Stroke::new(width), &color(&shape.line).unwrap_or(p.ink));
         }
         // En una forma aplastada, sin ancho o sin alto, Excel no enseña el texto.
-        let written = !matches!(shape.kind, ShapeKind::Ink | ShapeKind::Icon) && w.min(h) >= 0.5;
+        let written = !self.imp().bare.get() && !matches!(shape.kind, ShapeKind::Ink | ShapeKind::Icon) && w.min(h) >= 0.5;
         if written && let Some(text) = gridcraft_xlsx::shape_text(shape) {
             let inside = figure.as_ref().map_or([0.0, 0.0, w, h], |f| f.text.map(|v| v * g.z as f32));
             // El texto puede ir de lado, o derecho en una figura girada.
@@ -700,7 +737,9 @@ impl Grid {
                     if *dash {
                         stroke.set_dash(&[4.0 * z, 3.0 * z]);
                     }
-                    s.append_stroke(&polyline(pts, false), &stroke, &color(c));
+                    // Una serie de miles de valores pasa muchas veces por cada columna de puntos de la pantalla.
+                    let thinned = if *dash { None } else { stem::graphics::thin(pts, 0.5 / (z * self.scale_factor() as f32)) };
+                    s.append_stroke(&polyline(thinned.as_deref().unwrap_or(pts), false), &stroke, &color(c));
                 }
                 Prim::Polygon { pts, fill, stroke } => {
                     if pts.len() > 2 {

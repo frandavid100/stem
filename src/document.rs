@@ -1,6 +1,6 @@
 //! Un libro abierto: una sesión del motor, su archivo y lo que se perdería al guardarlo.
 use crate::{disk, formula_text, i18n, inherit, limits::{self, Choice, Refusal}, local, memory, paste, printing::{self, What}, reach};
-use gridcraft_core::{CellRef, RangeRef, Region, Value, parse, region};
+use gridcraft_core::{CellRef, RangeRef, Region, Value, letters_to_col, parse, region};
 use gridcraft_engine::{DocState, EngineError, Selection, Session, Trust, compare::Compare, display, formula::FormulaLocale, io};
 use gridcraft_engine::cmd::data::{FilterChoice, filter_choices};
 use gridcraft_model::{AutoFilter, CalcMode, Chart, Color, LineDash, Sheet, Trendline, TrendlineKind, Validation, ValidationKind, Visibility, Workbook};
@@ -42,8 +42,12 @@ struct Repeat {
 
 const MOST_REPEATS: usize = 20;
 
+/// Toma el formato de unas celdas o, con `apply`, se lo da a las seleccionadas.
+const PAINTER: &str = "edit.formatPainter";
+
 /// Lo que tiene sentido hacer otra vez en otras celdas. Lo escrito, no.
-const REPEATABLE: [&str; 36] = [
+const REPEATABLE: [&str; 37] = [
+    PAINTER,
     "home.bold",
     "home.italic",
     "home.underline",
@@ -282,6 +286,15 @@ impl Document {
         let (sheet, steps) = (self.sheet_index(), self.state().undo.len());
         let done = match id {
             "formulas.autoSum" => self.auto_sum(params)?,
+            "data.sortAscending" | "data.sortDescending" => {
+                let col = params["column"].as_str().and_then(letters_to_col);
+                self.sort_by_column(col, id == "data.sortDescending")?;
+                return Ok(Json::Null);
+            }
+            PAINTER if params.get("apply").is_some() => {
+                self.paint_format()?;
+                Json::Null
+            }
             "chart.trendline" => self.trendline(&params)?,
             "home.insertSheet" => {
                 // En el mismo papel que la hoja en la que se estaba.
@@ -308,6 +321,13 @@ impl Document {
             self.forget_after_typing(matches!(id, "cell.set" | "range.fill"));
         }
         Ok(done)
+    }
+
+    /// Varios comandos en un solo paso que deshacer.
+    pub(crate) fn grouped(&mut self, label: &str, work: impl FnOnce(&mut Session) -> Result<(), EngineError>) -> Result<(), String> {
+        self.session.grouped(label, work).map_err(|e| explain(&e))?;
+        self.forget_after_typing(false);
+        Ok(())
     }
 
     /// Inserta los datos de otros archivos, o cambia de dónde salen, con los importes con céntimos.
@@ -358,7 +378,7 @@ impl Document {
     }
 
     /// Pega texto de otra aplicación como si se escribiera.
-    fn paste_text(&mut self, mut params: Json) -> Result<Json, String> {
+    pub(crate) fn paste_text(&mut self, mut params: Json) -> Result<Json, String> {
         let text = params["text"].as_str().unwrap_or_default().to_string();
         let cells = paste::Cells::read(&text);
         let (sheet, start) = (self.sheet_index(), self.selection().current().start);
@@ -525,9 +545,10 @@ impl Document {
         let label = if list.len() == 1 { last.label.clone() } else { crate::t!("Repeat") };
         let group = self.session.group_begin(&label).map_err(|e| e.to_string())?;
         for step in list {
-            if let Err(e) = self.session.execute(&step.id, step.params) {
+            let done = if step.id == PAINTER { self.paint_format() } else { self.session.execute(&step.id, step.params).map(|_| ()).map_err(|e| explain(&e)) };
+            if let Err(e) = done {
                 let _ = self.session.group_rollback(group);
-                return Err(explain(&e));
+                return Err(e);
             }
         }
         self.session.group_end(group).map_err(|e| e.to_string())?;
@@ -537,6 +558,25 @@ impl Document {
     pub fn select(&mut self, ranges: &[RangeRef], active: CellRef) {
         let list = ranges.iter().map(RangeRef::a1).collect::<Vec<_>>().join(",");
         let _ = self.run("selection.set", json!({"range": list, "active": active.a1()}));
+    }
+
+    /// Varias órdenes que se deshacen juntas. Si una falla, no queda nada hecho.
+    pub(crate) fn as_one_step<T>(&mut self, label: &str, run: impl FnOnce(&mut Document) -> Result<T, String>) -> Result<T, String> {
+        let group = self.session.group_begin(label).map_err(|e| explain(&e))?;
+        let done = run(self);
+        let end = if done.is_ok() { self.session.group_end(group).map(|_| ()) } else { self.session.group_rollback(group) };
+        end.map_err(|e| explain(&e))?;
+        done
+    }
+
+    /// Hace algo como si la celda activa fuera A1, y vuelve a lo que estaba seleccionado.
+    pub(crate) fn from_first_cell<T>(&mut self, run: impl FnOnce(&mut Document) -> T) -> T {
+        let before = self.session.active_mut().map(|s| std::mem::replace(&mut s.selection, Selection::at(CellRef::default())));
+        let done = run(self);
+        if let (Some(state), Some(before)) = (self.session.active_mut(), before) {
+            state.selection = before;
+        }
+        done
     }
 
     /// Lo que se edita de una celda, en el idioma y la región de quien escribe.
@@ -738,14 +778,45 @@ impl Document {
         Ok(())
     }
 
+    /// Varias órdenes seguidas que se deshacen de una vez. La primera que dé un `id` de forma lo pone en
+    /// las siguientes; su respuesta es la que se devuelve.
+    pub(crate) fn in_one_step(&mut self, label: &str, steps: Vec<(&str, Json)>) -> Result<Json, String> {
+        let run = |s: &mut Session| {
+            let mut first = Json::Null;
+            for (i, (id, mut params)) in steps.into_iter().enumerate() {
+                if let Some(shape) = first.get("shape") {
+                    params["id"] = shape.clone();
+                }
+                let done = s.execute(id, params)?;
+                if i == 0 {
+                    first = done;
+                }
+            }
+            Ok(first)
+        };
+        let done = self.session.grouped(label, run).map_err(|e| explain(&e))?;
+        self.forget_after_typing(false);
+        Ok(done)
+    }
+
     fn number_format(&self, sheet: usize, cell: CellRef) -> String {
         self.wb().sheet(sheet).map(|s| self.wb().styles.get(s.style_id(cell)).num_fmt.as_str().to_string()).unwrap_or_default()
     }
 
     /// F4 repite lo último que se hizo. Después de pegar o de insertar un gráfico, repetir algo de
     /// antes sorprendería; después de escribir solo se siguen repitiendo los formatos.
-    fn forget_after_typing(&mut self, typed: bool) {
-        self.recent.retain(|r| typed && r.id.starts_with("home.") && !r.id.contains("delete") && !r.id.contains("insert"));
+    pub(crate) fn forget_after_typing(&mut self, typed: bool) {
+        self.recent.retain(|r| typed && (r.id == PAINTER || r.id.starts_with("home.")) && !r.id.contains("delete") && !r.id.contains("insert"));
+        self.forget_format(false);
+    }
+
+    /// El formato tomado retiene el libro de entonces: se suelta si ya no se va a usar. Con `cancelled`
+    /// tampoco se puede repetir.
+    pub fn forget_format(&mut self, cancelled: bool) {
+        self.recent.retain(|r| !cancelled || r.id != PAINTER);
+        if !self.recent.iter().any(|r| r.id == PAINTER) {
+            self.session.format_painter = None;
+        }
     }
 
     /// Rellena arrastrando. Las series de días y meses del motor están en inglés: se le dan las otras.
@@ -974,13 +1045,17 @@ fn name_parts(mut counts: BTreeMap<io::LeftOut, u32>) -> Vec<String> {
 }
 
 /// Un error del motor en el idioma de la interfaz.
-fn explain(error: &EngineError) -> String {
+pub(crate) fn explain(error: &EngineError) -> String {
     let error = match error {
         // Sin la orden y su nombre en inglés, que no dicen nada a quien usa la aplicación.
         EngineError::Disabled(_, why) => why,
         EngineError::BadParams { msg, .. } => msg,
         e => &e.to_string(),
     };
+    // Lo mismo con muchas palabras, y a veces con el sitio de sus menús donde se quita.
+    if error.contains("protected sheet") || error.ends_with("(Review › Allow Edit Ranges).") {
+        return crate::protect::refusal();
+    }
     let table = error.strip_prefix("The sheet has a table named ").and_then(|e| e.strip_suffix(", and the open workbook uses that name."));
     match table {
         Some(name) => crate::t!("This sheet has a table named “{name}”, and there is already another one in the workbook.", name = name),

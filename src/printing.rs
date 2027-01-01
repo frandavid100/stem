@@ -58,12 +58,22 @@ impl Job {
     }
 }
 
-/// Las páginas que ocuparía la hoja activa con otros ajustes.
-pub fn count(wb: &Arc<Workbook>, settings: &PrintSettings) -> usize {
+/// El área de impresión que no es un solo rango, como se lee: varios, o una tabla.
+pub fn kept_area(wb: &Workbook, sheet: usize) -> Option<String> {
+    let name = wb.print_area_name(sheet)?;
+    let parts = name.formula.trim_start_matches('=').split(',').map(|part| part.rsplit('!').next().unwrap_or_default().trim_end_matches(')').replace('$', ""));
+    Some(parts.collect::<Vec<_>>().join(", "))
+}
+
+/// Las páginas que ocuparía la hoja activa con otros ajustes, y sin el área del archivo si `drop`.
+pub fn count(wb: &Arc<Workbook>, settings: &PrintSettings, drop: bool) -> usize {
     let mut wb = (**wb).clone();
     let active = wb.active_sheet();
     if let Some(sheet) = wb.sheet_mut(active) {
         sheet.print = settings.clone();
+    }
+    if drop {
+        wb.drop_print_area_name(active);
     }
     pages(&wb, &What::Sheet).1.iter().map(|l| l.pages.len()).sum()
 }
@@ -117,10 +127,13 @@ pub fn margins_named(margins: &[f32; 6]) -> Option<usize> {
     MARGINS.iter().position(|m| m.iter().zip(margins).take(4).all(|(a, b)| (a - b).abs() < 0.006))
 }
 
-/// Lo que hay que pedirle al motor para pasar de unos ajustes a otros, o nada si son iguales.
-pub fn changes(from: &PrintSettings, to: &PrintSettings) -> Option<Json> {
+/// Lo que hay que pedirle al motor para pasar de unos ajustes a otros, o nada si son iguales. Con
+/// `drop`, el área que se conservaba del archivo deja su sitio a la nueva o se quita.
+pub fn changes(from: &PrintSettings, to: &PrintSettings, drop: bool) -> Option<Json> {
     let mut p = serde_json::Map::new();
-    let mut set = |key: &str, value: Json| drop(p.insert(key.into(), value));
+    let mut set = |key: &str, value: Json| {
+        p.insert(key.into(), value);
+    };
     if from.orientation != to.orientation {
         set("orientation", if to.orientation == Orientation::Landscape { "landscape" } else { "portrait" }.into());
     }
@@ -142,7 +155,7 @@ pub fn changes(from: &PrintSettings, to: &PrintSettings) -> Option<Json> {
             None => set("scale", to.scale.into()),
         }
     }
-    if from.print_area != to.print_area {
+    if from.print_area != to.print_area || drop {
         set("printArea", to.print_area.map(|r| r.a1()).unwrap_or_default().into());
     }
     if from.title_rows != to.title_rows {

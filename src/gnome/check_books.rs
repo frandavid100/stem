@@ -2,7 +2,10 @@
 //! aplicación de verdad. Lo abre, lo pinta, lo guarda sin cambios, vuelve a escribir lo que ya había
 //! en algunas celdas, lo edita al azar, deshace y rehace todo, lo guarda editado y lo vuelve a abrir.
 //! Cada vez que algo no sale como debía escribe una línea `FALLO`. Quita de la carpeta lo que deja,
-//! salvo con `STEM_CHECK_KEEP`. `STEM_CHECK_CHARTS` cambia solo los gráficos, cada cosa en una copia. `STEM_CHECK_SEED` cambia las ediciones y `STEM_CHECK_STEPS`, cuántas.
+//! salvo con `STEM_CHECK_KEEP`. `STEM_CHECK_CHARTS` cambia solo los gráficos, cada cosa en una copia, y
+//! `STEM_CHECK_TIDY` solo ordena, quita duplicados y separa textos. `STEM_CHECK_SEED` cambia las ediciones y `STEM_CHECK_STEPS`, cuántas.
+//! `STEM_CHECK_SESSION=minutos` trabaja sin parar con los libros de la lista, varios abiertos a la vez,
+//! y dice lo que ocupa la aplicación cada vez que los ha cerrado todos.
 use super::{check::settle, ui::{Page, Ui}};
 use adw::prelude::*;
 use serde_json::{Value as Json, json};
@@ -38,6 +41,11 @@ pub fn run(ui: &Rc<Ui>, list: &str, out: &Path) {
     if std::env::var_os("STEM_CHECK_KILL").is_some() {
         return files.lines().for_each(|file| keep_writing(ui, Path::new(file)));
     }
+    if let Some(minutes) = std::env::var("STEM_CHECK_SESSION").ok().and_then(|m| m.parse().ok()) {
+        session(ui, &files.lines().map(PathBuf::from).collect::<Vec<_>>(), out, minutes);
+        println!("FIN");
+        std::process::exit(0);
+    }
     for file in files.lines() {
         println!("ABRIR {file}");
         let start = Instant::now();
@@ -45,7 +53,9 @@ pub fn run(ui: &Rc<Ui>, list: &str, out: &Path) {
             Ok(doc) if std::env::var_os("STEM_CHECK_RECOVER").is_some() => recovered(&doc, Path::new(file)),
             Ok(doc) if std::env::var_os("STEM_CHECK_LOOK").is_some() => look(ui, doc, Path::new(file), out),
             Ok(doc) if std::env::var_os("STEM_CHECK_CHARTS").is_some() => charts(doc, Path::new(file), out),
+            Ok(doc) if std::env::var_os("STEM_CHECK_TIDY").is_some() => super::check_tidy::run(doc, Path::new(file), out),
             Ok(doc) if std::env::var_os("STEM_CHECK_PAGE").is_some() => page_setup(doc, Path::new(file), out),
+            Ok(doc) if std::env::var_os("STEM_CHECK_OUTLINE").is_some() => outlines(ui, doc, Path::new(file), out),
             Ok(doc) => book(ui, doc, Path::new(file), out),
             Err(e) => println!("  NO SE ABRE {e:?}"),
         }
@@ -53,6 +63,154 @@ pub fn run(ui: &Rc<Ui>, list: &str, out: &Path) {
     }
     println!("FIN");
     std::process::exit(0);
+}
+
+/// Una jornada de trabajo: abre los libros de uno en uno y deja tres abiertos, edita el que toca, deshace,
+/// rehace, guarda por el camino de siempre, comprueba lo guardado y cierra el más antiguo. Al acabar
+/// la lista cierra todo, apunta la memoria y empieza otra vez.
+fn session(ui: &Rc<Ui>, files: &[PathBuf], out: &Path, minutes: f64) {
+    const OPEN: usize = 3;
+    let seed = std::env::var("STEM_CHECK_SEED").ok().and_then(|s| s.parse().ok()).unwrap_or(1u64);
+    let steps = std::env::var("STEM_CHECK_STEPS").ok().and_then(|s| s.parse().ok()).unwrap_or(40);
+    let mut dice = Dice(seed.wrapping_mul(0x9e37_79b9_7f4a_7c15) | 1);
+    let (begin, mut edits, mut saves) = (Instant::now(), 0u32, 0u32);
+    let over = || begin.elapsed().as_secs_f64() > minutes * 60.0;
+    memory("al empezar");
+    let mut all: Vec<(String, gtk::glib::WeakRef<super::grid::Grid>, std::rc::Weak<std::cell::RefCell<Document>>, std::sync::Weak<Workbook>)> = Vec::new();
+    for lap in 1.. {
+        let mut open: Vec<Rc<Page>> = Vec::new();
+        for (number, file) in files.iter().enumerate() {
+            println!("ABRIR {}", file.display());
+            let doc = match Document::open(file, None) {
+                Ok(doc) => doc,
+                Err(e) => {
+                    println!("  NO SE ABRE {e:?}");
+                    continue;
+                }
+            };
+            ui.add_page(doc);
+            let Some(page) = ui.page() else { return };
+            settle();
+            // A partir de aquí tiene su propio archivo, y se guarda encima como cualquiera.
+            let name = file.file_stem().unwrap_or_default().to_string_lossy();
+            let path = out.join(format!("{number}-{name}.xlsx"));
+            if let Err(e) = page.doc.borrow_mut().save(&path) {
+                println!("  FALLO no se guarda al empezar: {e}");
+            }
+            all.push((format!("{lap}/{number}"), page.grid.downgrade(), Rc::downgrade(&page.doc), std::sync::Arc::downgrade(page.doc.borrow().wb())));
+            open.push(page);
+            for _ in 0..steps {
+                let page = dice.of(&open).clone();
+                ui.tabs.set_selected_page(&page.tab);
+                let what = edit(ui, &page, &mut dice);
+                edits += 1;
+                match dice.below(20) {
+                    0..=2 => drop(ui.run("edit.undo", json!({"steps": 1 + dice.below(6)}))),
+                    3 => drop(ui.run("edit.redo", json!({"steps": 1 + dice.below(6)}))),
+                    4 => page.grid.set_zoom(*dice.of(&[50.0, 100.0, 170.0])),
+                    5 => page.grid.scroll_to(CellRef::new(dice.below(5000) as u32, dice.below(80) as u32)),
+                    6 => {
+                        saves += 1;
+                        keep(ui, &page, &what);
+                    }
+                    _ => {}
+                }
+                if dice.below(3) == 0 {
+                    settle();
+                }
+            }
+            if open.len() > OPEN {
+                let page = open.remove(0);
+                keep(ui, &page, "antes de cerrar");
+                close(ui, &page);
+            }
+            println!("  HECHO");
+            if over() {
+                break;
+            }
+        }
+        // Sin ninguna pestaña la ventana se cerraría: queda un libro en blanco, que deja su sitio al siguiente.
+        let last = open.len().saturating_sub(1);
+        for (i, page) in open.drain(..).enumerate() {
+            if i == last {
+                ui.new_document();
+                settle();
+            }
+            keep(ui, &page, "antes de cerrar");
+            close(ui, &page);
+        }
+        // El segundo que espera la aplicación para devolver la memoria, y algo más.
+        let wait = Instant::now();
+        while wait.elapsed().as_millis() < 3000 {
+            settle();
+        }
+        let alive = all.iter().filter(|a| a.1.upgrade().is_some()).count();
+        let books = all.iter().filter(|a| a.3.strong_count() > 0).count();
+        for a in all.iter().filter(|a| a.1.upgrade().is_some() || a.2.strong_count() > 0 || a.3.strong_count() > 0) {
+            println!("  QUEDA {} hoja {} documento {} libro {}", a.0, a.1.upgrade().is_some_and(|g| { println!("   refs {}", g.ref_count()); true }), a.2.strong_count(), a.3.strong_count());
+        }
+        memory(&format!("vuelta {lap}, {} min, quedan {alive} pestañas y {books} libros cerrados, {edits} ediciones, {saves} guardados", begin.elapsed().as_secs() / 60));
+        if over() {
+            return;
+        }
+    }
+}
+
+fn close(ui: &Rc<Ui>, page: &Rc<Page>) {
+    page.backup.discard();
+    ui.pages.borrow_mut().retain(|p| !Rc::ptr_eq(p, page));
+    ui.tabs.close_page(&page.tab);
+    settle();
+}
+
+/// Guarda como al pulsar Ctrl+S, y compara lo guardado. Si fuera a preguntar por lo que se pierde, lo
+/// guarda sin preguntar.
+fn keep(ui: &Rc<Ui>, page: &Rc<Page>, what: &str) {
+    ui.tabs.set_selected_page(&page.tab);
+    let Some(path) = page.doc.borrow().path.clone() else { return println!("  FALLO sin archivo") };
+    if !page.doc.borrow().losses().is_empty() {
+        let _ = page.doc.borrow_mut().save(&path);
+    } else if page.doc.borrow().is_dirty() {
+        super::files::save(ui);
+        let start = Instant::now();
+        while page.doc.borrow().is_dirty() && start.elapsed().as_secs() < 60 {
+            settle();
+        }
+        if page.doc.borrow().is_dirty() {
+            return println!("  FALLO no se guarda con Ctrl+S tras {what}");
+        }
+    }
+    let wrong = match Document::open(&path, None) {
+        Ok(again) => differences(page.doc.borrow().wb(), again.wb(), false),
+        Err(e) => vec![format!("no se vuelve a abrir: {e:?}")],
+    };
+    tell("sesión", &wrong, &[what.to_string()]);
+}
+
+/// Lo que está pedido de verdad: lo demás que ocupa el proceso es espacio suelto entre medias.
+#[cfg(all(target_os = "linux", target_env = "gnu"))]
+fn in_use() -> usize {
+    /// Por orden: arena, ordblks, smblks, hblks, hblkhd, usmblks, fsmblks, uordblks, fordblks y keepcost.
+    #[repr(C)]
+    struct Info([usize; 10]);
+    unsafe extern "C" {
+        fn mallinfo2() -> Info;
+    }
+    // SAFETY: mallinfo2 solo lee las cuentas de glibc, y devuelve esos diez números seguidos.
+    let Info(info) = unsafe { mallinfo2() };
+    (info[7] + info[4]) >> 20
+}
+
+#[cfg(not(all(target_os = "linux", target_env = "gnu")))]
+fn in_use() -> usize {
+    0
+}
+
+/// Lo que ocupa el proceso, en MB.
+fn memory(when: &str) {
+    let status = std::fs::read_to_string("/proc/self/status").unwrap_or_default();
+    let of = |key: &str| status.lines().find_map(|l| l.strip_prefix(key)).and_then(|l| l.split_whitespace().next()?.parse::<u64>().ok()).unwrap_or(0) / 1024;
+    println!("MEMORIA {} MB (en uso {}, máximo {}): {when}", of("VmRSS:"), in_use(), of("VmHWM:"));
 }
 
 /// Con `STEM_CHECK_KILL` abre los libros de la lista y no para de escribir en ellos un número cada vez
@@ -88,7 +246,7 @@ fn page_setup(mut doc: Document, file: &Path, out: &Path) {
     let _ = doc.save(&out.join(format!("{name}.igual.xlsx")));
     let original = doc.wb().clone();
     for (i, sheet) in original.sheets.iter().enumerate().take(40) {
-        if !super::printing::keeps(&sheet.print) {
+        if !super::printing::keeps(&sheet.print, printing::kept_area(&original, i)) {
             println!("  FALLO aceptar sin tocar cambia la hoja {}: {:?}", sheet.name, sheet.print);
         }
         let mut new = sheet.print.clone();
@@ -101,7 +259,7 @@ fn page_setup(mut doc: Document, file: &Path, out: &Path) {
         if printing::header_texts(&new.footer) != texts {
             println!("  FALLO el pie {texts:?} queda en {:?}", new.footer);
         }
-        let Some(mut params) = printing::changes(&sheet.print, &new) else { continue };
+        let Some(mut params) = printing::changes(&sheet.print, &new, false) else { continue };
         params["sheet"] = i.into();
         match doc.run("pageLayout.pageSetup", params) {
             Ok(_) if doc.wb().sheets[i].print == new => {}
@@ -110,7 +268,7 @@ fn page_setup(mut doc: Document, file: &Path, out: &Path) {
         }
     }
     let start = Instant::now();
-    let pages = printing::count(doc.wb(), &doc.sheet().print);
+    let pages = printing::count(doc.wb(), &doc.sheet().print, false);
     println!("  PÁGINAS {pages} en {} ms", start.elapsed().as_millis());
     for what in [What::Sheet, What::Workbook] {
         if let Err(e) = doc.to_print(what).pdf() {
@@ -130,6 +288,123 @@ fn page_setup(mut doc: Document, file: &Path, out: &Path) {
     let steps = doc.state().undo.len();
     let _ = doc.run("edit.undo", json!({"steps": steps}));
     tell("deshacer la página", &differences(&original, doc.wb(), false), &[]);
+}
+
+/// Con `STEM_CHECK_OUTLINE` cierra y abre los grupos de cada hoja, pone subtotales donde se puede, los
+/// quita, guarda y compara.
+fn outlines(ui: &Rc<Ui>, doc: Document, file: &Path, out: &Path) {
+    use stem::{engine::outline::{groups_with, max_level, summary_before}, subtotals::{self, Choice, Function}};
+    let name = file.file_stem().unwrap_or_default().to_string_lossy().into_owned();
+    ui.add_page(doc);
+    let Some(page) = ui.page() else { return };
+    settle();
+    let original = page.doc.borrow().wb().clone();
+    let (mut closed, mut totals) = (0, 0);
+    let save = |what: &str| {
+        let wb = page.doc.borrow().wb().clone();
+        let path = out.join(format!("{name}.{what}.xlsx"));
+        let mut copy = page.doc.borrow_mut();
+        let place = copy.path.clone();
+        let wrong = match copy.save(&path) {
+            Ok(()) => Document::open(&path, None).map_or_else(|e| vec![format!("no se vuelve a abrir: {e:?}")], |again| differences(&wb, again.wb(), false)),
+            Err(e) => vec![format!("no se guarda: {e}")],
+        };
+        copy.path = place;
+        tell(what, &wrong, &[]);
+        let _ = std::fs::remove_file(&path);
+    };
+    for i in 0..original.sheets.len().min(12) {
+        ui.run("sheet.activate", json!({"sheet": i}));
+        let sheet = &original.sheets[i];
+        if sheet.is_protected() {
+            continue;
+        }
+        let (was, before) = (page.doc.borrow().wb().clone(), page.doc.borrow().state().undo.len());
+        for rows in [true, false] {
+            let (lines, key) = if rows { (&sheet.rows, "rows") } else { (&sheet.cols, "cols") };
+            for group in groups_with(lines, summary_before(sheet, rows)).iter().take(20) {
+                let all = if rows { RangeRef::rows(group.start, group.end) } else { RangeRef::cols(group.start, group.end) };
+                for id in ["data.hideDetail", "data.showDetail"] {
+                    if let Err(e) = ui.try_run(id, json!({key: all.a1(), "level": group.level})) {
+                        println!("  NO SE PUEDE {id} {}: {e}", all.a1());
+                    }
+                    let doc = page.doc.borrow();
+                    let lines = if rows { &doc.sheet().rows } else { &doc.sheet().cols };
+                    let hidden = (group.start..=group.end).all(|l| lines.get(&l).is_some_and(|l| l.hidden));
+                    if hidden != (id == "data.hideDetail") && group.level == lines[&group.start].outline {
+                        println!("  FALLO {id} no hace nada en {} de {}", all.a1(), sheet.name);
+                    }
+                    closed += 1;
+                }
+            }
+            for level in 1..=max_level(lines) {
+                ui.run("data.showLevels", json!({key: level}));
+            }
+        }
+        let steps = page.doc.borrow().state().undo.len() - before;
+        // El motor guarda 100 pasos.
+        if steps > 0 && before + steps < 100 {
+            let _ = page.doc.borrow_mut().run("edit.undo", json!({"steps": steps}));
+            tell("deshacer los grupos", &differences(&was, page.doc.borrow().wb(), false), &[]);
+            let _ = page.doc.borrow_mut().run("edit.redo", json!({"steps": steps}));
+        }
+        let _ = page.doc.borrow_mut().session.active_mut().map(|d| d.undo.clear());
+        settle();
+    }
+    if closed > 0 {
+        save("grupos");
+    }
+    for i in 0..original.sheets.len().min(12) {
+        ui.run("sheet.activate", json!({"sheet": i}));
+        let Some(at) = original.sheets[i].used_range().map(|r| CellRef::new((r.start.row + r.end.row) / 2, r.start.col)) else { continue };
+        page.grid.select_cell(at);
+        let Some(list) = subtotals::list(&page.doc.borrow()) else { continue };
+        let (Some(by), Some(sum)) = (list.columns.iter().find(|c| !c.numbers), list.columns.iter().rfind(|c| c.numbers)) else { continue };
+        let choice = Choice { range: list.range, by: by.index, function: Function::ALL[i % 5], columns: vec![sum.index] };
+        let before = page.doc.borrow().wb().clone();
+        let sorts = subtotals::scattered(&before, &before.sheets[i], choice.range, choice.by);
+        let start = Instant::now();
+        let steps = page.doc.borrow().state().undo.len();
+        let put = page.doc.borrow_mut().put_subtotals(&choice);
+        if start.elapsed().as_millis() > 2000 {
+            println!("  LENTO {} filas: {} ms", choice.range.height(), start.elapsed().as_millis());
+        }
+        if let Err(e) = put {
+            println!("  NO SE PUEDE en {} {}: {e}", before.sheets[i].name, choice.range.a1());
+            tell("rechazar los subtotales", &differences(&before, page.doc.borrow().wb(), false), &[]);
+            continue;
+        }
+        page.grid.refresh();
+        settle();
+        totals += 1;
+        let again = subtotals::list(&page.doc.borrow());
+        // Sin ordenar y sin grupos anteriores, al quitarlos queda todo como estaba.
+        match again.filter(|l| l.now.is_some()) {
+            Some(again) if list.now.is_none() => {
+                if let Err(e) = page.doc.borrow_mut().remove_subtotals(again.range) {
+                    println!("  FALLO no se quitan: {e}");
+                } else if !sorts && again.range.start == choice.range.start {
+                    tell("quitar los subtotales", &differences(&before, page.doc.borrow().wb(), false), &[format!("{} {}", before.sheets[i].name, choice.range.a1())]);
+                }
+                let _ = page.doc.borrow_mut().run("edit.undo", json!({}));
+            }
+            Some(_) => {}
+            None => println!("  FALLO no se reconocen los subtotales de {} {}", before.sheets[i].name, choice.range.a1()),
+        }
+        if page.doc.borrow().state().undo.len() > steps + 1 {
+            println!("  FALLO son varios pasos");
+        }
+        let _ = page.doc.borrow_mut().run("edit.undo", json!({}));
+        tell("deshacer los subtotales", &differences(&before, page.doc.borrow().wb(), false), &[]);
+        let _ = page.doc.borrow_mut().run("edit.redo", json!({}));
+    }
+    if totals > 0 {
+        save("subtotales");
+    }
+    println!("  GRUPOS {closed} SUBTOTALES {totals}");
+    ui.pages.borrow_mut().retain(|p| !Rc::ptr_eq(p, &page));
+    ui.tabs.close_page(&page.tab);
+    settle();
 }
 
 /// Una celda vacía, lejos de los datos, en la primera hoja sin proteger.
@@ -344,7 +619,7 @@ fn slow(start: Instant, what: &str) {
     }
 }
 
-fn tell(what: &str, wrong: &[String], done: &[String]) {
+pub(super) fn tell(what: &str, wrong: &[String], done: &[String]) {
     if !wrong.is_empty() {
         println!("  FALLO {what}: {}", wrong.join(" ; "));
         println!("    ediciones: {}", done.join(" | "));
@@ -451,7 +726,7 @@ fn volatile(wb: &Workbook) -> bool {
 
 /// Lo que no es igual en dos libros, lo primero de cada clase. Con `exact` han de ser el mismo; si no,
 /// uno viene del archivo del otro y sus estilos pueden tener otros números.
-fn differences(a: &Workbook, b: &Workbook, exact: bool) -> Vec<String> {
+pub(super) fn differences(a: &Workbook, b: &Workbook, exact: bool) -> Vec<String> {
     let mut found: BTreeMap<String, (usize, String)> = BTreeMap::new();
     let mut hit = |kind: &str, what: String| {
         let entry = found.entry(kind.to_string()).or_insert((0, String::new()));
