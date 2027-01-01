@@ -3,6 +3,8 @@
 //! en algunas celdas, lo edita al azar, deshace y rehace todo, lo guarda editado y lo vuelve a abrir.
 //! Cada vez que algo no sale como debía escribe una línea `FALLO`. Quita de la carpeta lo que deja,
 //! salvo con `STEM_CHECK_KEEP`. `STEM_CHECK_CHARTS` cambia solo los gráficos, cada cosa en una copia. `STEM_CHECK_SEED` cambia las ediciones y `STEM_CHECK_STEPS`, cuántas.
+//! `STEM_CHECK_SESSION=minutos` trabaja sin parar con los libros de la lista, varios abiertos a la vez,
+//! y dice lo que ocupa la aplicación cada vez que los ha cerrado todos.
 use super::{check::settle, ui::{Page, Ui}};
 use adw::prelude::*;
 use serde_json::{Value as Json, json};
@@ -38,6 +40,11 @@ pub fn run(ui: &Rc<Ui>, list: &str, out: &Path) {
     if std::env::var_os("STEM_CHECK_KILL").is_some() {
         return files.lines().for_each(|file| keep_writing(ui, Path::new(file)));
     }
+    if let Some(minutes) = std::env::var("STEM_CHECK_SESSION").ok().and_then(|m| m.parse().ok()) {
+        session(ui, &files.lines().map(PathBuf::from).collect::<Vec<_>>(), out, minutes);
+        println!("FIN");
+        std::process::exit(0);
+    }
     for file in files.lines() {
         println!("ABRIR {file}");
         let start = Instant::now();
@@ -52,6 +59,126 @@ pub fn run(ui: &Rc<Ui>, list: &str, out: &Path) {
     }
     println!("FIN");
     std::process::exit(0);
+}
+
+/// Una jornada de trabajo: abre los libros de uno en uno y deja tres abiertos, edita el que toca, deshace,
+/// rehace, guarda por el camino de siempre, comprueba lo guardado y cierra el más antiguo. Al acabar
+/// la lista cierra todo, apunta la memoria y empieza otra vez.
+fn session(ui: &Rc<Ui>, files: &[PathBuf], out: &Path, minutes: f64) {
+    const OPEN: usize = 3;
+    let seed = std::env::var("STEM_CHECK_SEED").ok().and_then(|s| s.parse().ok()).unwrap_or(1u64);
+    let steps = std::env::var("STEM_CHECK_STEPS").ok().and_then(|s| s.parse().ok()).unwrap_or(40);
+    let mut dice = Dice(seed.wrapping_mul(0x9e37_79b9_7f4a_7c15) | 1);
+    let (begin, mut edits, mut saves) = (Instant::now(), 0u32, 0u32);
+    let over = || begin.elapsed().as_secs_f64() > minutes * 60.0;
+    memory("al empezar");
+    let mut all: Vec<(std::rc::Weak<Page>, std::sync::Weak<Workbook>)> = Vec::new();
+    for lap in 1.. {
+        let mut open: Vec<Rc<Page>> = Vec::new();
+        for (number, file) in files.iter().enumerate() {
+            println!("ABRIR {}", file.display());
+            let doc = match Document::open(file, None) {
+                Ok(doc) => doc,
+                Err(e) => {
+                    println!("  NO SE ABRE {e:?}");
+                    continue;
+                }
+            };
+            ui.add_page(doc);
+            let Some(page) = ui.page() else { return };
+            settle();
+            // A partir de aquí tiene su propio archivo, y se guarda encima como cualquiera.
+            let name = file.file_stem().unwrap_or_default().to_string_lossy();
+            let path = out.join(format!("{number}-{name}.xlsx"));
+            if let Err(e) = page.doc.borrow_mut().save(&path) {
+                println!("  FALLO no se guarda al empezar: {e}");
+            }
+            all.push((Rc::downgrade(&page), std::sync::Arc::downgrade(page.doc.borrow().wb())));
+            open.push(page);
+            for _ in 0..steps {
+                let page = dice.of(&open).clone();
+                ui.tabs.set_selected_page(&page.tab);
+                let what = edit(ui, &page, &mut dice);
+                edits += 1;
+                match dice.below(20) {
+                    0..=2 => drop(ui.run("edit.undo", json!({"steps": 1 + dice.below(6)}))),
+                    3 => drop(ui.run("edit.redo", json!({"steps": 1 + dice.below(6)}))),
+                    4 => page.grid.set_zoom(*dice.of(&[50.0, 100.0, 170.0])),
+                    5 => page.grid.scroll_to(CellRef::new(dice.below(5000) as u32, dice.below(80) as u32)),
+                    6 => {
+                        saves += 1;
+                        keep(ui, &page, &what);
+                    }
+                    _ => {}
+                }
+                if dice.below(3) == 0 {
+                    settle();
+                }
+            }
+            if open.len() > OPEN {
+                let page = open.remove(0);
+                keep(ui, &page, "antes de cerrar");
+                close(ui, &page);
+            }
+            println!("  HECHO");
+            if over() {
+                break;
+            }
+        }
+        for page in open.drain(..) {
+            keep(ui, &page, "antes de cerrar");
+            close(ui, &page);
+        }
+        // El segundo que espera la aplicación para devolver la memoria, y algo más.
+        let wait = Instant::now();
+        while wait.elapsed().as_millis() < 3000 {
+            settle();
+        }
+        let alive = all.iter().filter(|(p, _)| p.strong_count() > 0).count();
+        let books = all.iter().filter(|(_, b)| b.strong_count() > 0).count();
+        memory(&format!("vuelta {lap}, {} min, quedan {alive} pestañas y {books} libros cerrados, {edits} ediciones, {saves} guardados", begin.elapsed().as_secs() / 60));
+        if over() {
+            return;
+        }
+    }
+}
+
+fn close(ui: &Rc<Ui>, page: &Rc<Page>) {
+    page.backup.discard();
+    ui.pages.borrow_mut().retain(|p| !Rc::ptr_eq(p, page));
+    ui.tabs.close_page(&page.tab);
+    settle();
+}
+
+/// Guarda como al pulsar Ctrl+S, y compara lo guardado. Si fuera a preguntar por lo que se pierde, lo
+/// guarda sin preguntar.
+fn keep(ui: &Rc<Ui>, page: &Rc<Page>, what: &str) {
+    ui.tabs.set_selected_page(&page.tab);
+    let Some(path) = page.doc.borrow().path.clone() else { return println!("  FALLO sin archivo") };
+    if !page.doc.borrow().losses().is_empty() {
+        let _ = page.doc.borrow_mut().save(&path);
+    } else if page.doc.borrow().is_dirty() {
+        super::files::save(ui);
+        let start = Instant::now();
+        while page.doc.borrow().is_dirty() && start.elapsed().as_secs() < 60 {
+            settle();
+        }
+        if page.doc.borrow().is_dirty() {
+            return println!("  FALLO no se guarda con Ctrl+S tras {what}");
+        }
+    }
+    let wrong = match Document::open(&path, None) {
+        Ok(again) => differences(page.doc.borrow().wb(), again.wb(), false),
+        Err(e) => vec![format!("no se vuelve a abrir: {e:?}")],
+    };
+    tell("sesión", &wrong, &[what.to_string()]);
+}
+
+/// Lo que ocupa el proceso, en MB.
+fn memory(when: &str) {
+    let status = std::fs::read_to_string("/proc/self/status").unwrap_or_default();
+    let of = |key: &str| status.lines().find_map(|l| l.strip_prefix(key)).and_then(|l| l.split_whitespace().next()?.parse::<u64>().ok()).unwrap_or(0) / 1024;
+    println!("MEMORIA {} MB (máximo {}): {when}", of("VmRSS:"), of("VmHWM:"));
 }
 
 /// Con `STEM_CHECK_KILL` abre los libros de la lista y no para de escribir en ellos un número cada vez
