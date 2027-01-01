@@ -12,12 +12,12 @@ path = "src/bin/stem.rs"
 
 [dependencies]
 # Copia de GridCraft con las correcciones de Stem (rama stem), anclada a una revisión concreta.
-gridcraft-engine = { git = "https://github.com/frandavid100/gridcraft", rev = "22bfa3a18f04a12a5c8576b21ed17320dd606ebb" }
-gridcraft-calc = { git = "https://github.com/frandavid100/gridcraft", rev = "22bfa3a18f04a12a5c8576b21ed17320dd606ebb" }
-gridcraft-model = { git = "https://github.com/frandavid100/gridcraft", rev = "22bfa3a18f04a12a5c8576b21ed17320dd606ebb" }
-gridcraft-core = { git = "https://github.com/frandavid100/gridcraft", rev = "22bfa3a18f04a12a5c8576b21ed17320dd606ebb" }
-gridcraft-chart = { git = "https://github.com/frandavid100/gridcraft", rev = "22bfa3a18f04a12a5c8576b21ed17320dd606ebb" }
-gridcraft-xlsx = { git = "https://github.com/frandavid100/gridcraft", rev = "22bfa3a18f04a12a5c8576b21ed17320dd606ebb" }
+gridcraft-engine = { git = "https://github.com/frandavid100/gridcraft", rev = "d530f8836e0facc19c3a0295caebb68074d1a066" }
+gridcraft-calc = { git = "https://github.com/frandavid100/gridcraft", rev = "d530f8836e0facc19c3a0295caebb68074d1a066" }
+gridcraft-model = { git = "https://github.com/frandavid100/gridcraft", rev = "d530f8836e0facc19c3a0295caebb68074d1a066" }
+gridcraft-core = { git = "https://github.com/frandavid100/gridcraft", rev = "d530f8836e0facc19c3a0295caebb68074d1a066" }
+gridcraft-chart = { git = "https://github.com/frandavid100/gridcraft", rev = "d530f8836e0facc19c3a0295caebb68074d1a066" }
+gridcraft-xlsx = { git = "https://github.com/frandavid100/gridcraft", rev = "d530f8836e0facc19c3a0295caebb68074d1a066" }
 serde_json = "1"
 base64 = "0.23"
 zip = { version = "9.8.2", default-features = false, features = ["deflate"] }
