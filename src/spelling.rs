@@ -299,7 +299,7 @@ impl Checker {
 fn suggest(dictionary: &Dictionary, word: &str) -> Vec<String> {
     let mut out = Vec::new();
     dictionary.suggest(word, &mut out);
-    out.sort_by_cached_key(|s| (distance(word, s), other_letters(word, s)));
+    out.sort_by_cached_key(|s| (sound(word) != sound(s), distance(word, s)));
     out.truncate(SUGGESTIONS);
     out
 }
@@ -322,10 +322,33 @@ fn distance(a: &str, b: &str) -> usize {
     rows[a.len()][b.len()]
 }
 
-/// Letras que están en una palabra y no en la otra: repetir una letra es una errata más corriente.
-fn other_letters(a: &str, b: &str) -> usize {
-    let (a, b): (HashSet<char>, HashSet<char>) = (a.chars().collect(), b.chars().collect());
-    a.symmetric_difference(&b).count()
+/// Una palabra como suena, más o menos: casi todas las faltas suenan igual que lo que se quería
+/// escribir. En español, «viages» y «otel»; una letra de más o una tilde, en cualquier idioma.
+fn sound(word: &str) -> String {
+    let word = word.to_lowercase().replace("ll", "y").replace("qu", "k");
+    let mut out = String::new();
+    let mut letters = word.chars().peekable();
+    while let Some(c) = letters.next() {
+        let soft = letters.peek().is_some_and(|n| "eiéí".contains(*n));
+        let c = match c {
+            'h' | '\'' | '’' | '\u{300}'..='\u{36f}' => continue,
+            'á' | 'à' | 'â' | 'ä' => 'a',
+            'é' | 'è' | 'ê' | 'ë' => 'e',
+            'í' | 'ì' | 'î' | 'ï' => 'i',
+            'ó' | 'ò' | 'ô' | 'ö' => 'o',
+            'ú' | 'ù' | 'û' | 'ü' => 'u',
+            'v' => 'b',
+            'g' if soft => 'j',
+            'z' => 's',
+            'c' if soft => 's',
+            'c' => 'k',
+            c => c,
+        };
+        if !out.ends_with(c) {
+            out.push(c);
+        }
+    }
+    out
 }
 
 /// Cambia una palabra en todas las celdas que la tienen, en un solo paso que se puede deshacer.
@@ -398,6 +421,14 @@ mod tests {
         let doc = book(&[&["Monthly sales report", "Office expences", "Total amount of units sold", "Delivery date"]]);
         let checked = check(&doc);
         assert_eq!(checked.words.iter().map(|w| w.word.as_str()).collect::<Vec<_>>(), ["expences"]);
+    }
+
+    #[test]
+    fn what_sounds_the_same_is_suggested_first() {
+        let dictionary = dictionary("es_ES").unwrap();
+        for (wrong, right) in [("viages", "viajes"), ("otel", "hotel"), ("renobación", "renovación"), ("telefono", "teléfono"), ("febrrero", "febrero"), ("balor", "valor")] {
+            assert_eq!(suggest(&dictionary, wrong).first().map(String::as_str), Some(right), "{:?}", suggest(&dictionary, wrong));
+        }
     }
 
     #[test]
