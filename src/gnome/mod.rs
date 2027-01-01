@@ -3,6 +3,7 @@ mod ahead;
 mod bar;
 mod check;
 mod check_books;
+mod check_mix;
 mod check_tidy;
 mod dialogs;
 mod files;

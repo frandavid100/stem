@@ -975,9 +975,6 @@ msgstr "Mostrar hoja"
 msgid "Remove the other filter in this sheet first"
 msgstr "Quita antes el otro filtro de esta hoja"
 
-msgid "The cell or chart you're trying to change is on a protected sheet."
-msgstr "Esa celda está en una hoja protegida."
-
 msgid "Chart Elements"
 msgstr "Elementos del gráfico"
 

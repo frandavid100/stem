@@ -14,10 +14,11 @@ Stem conserva lo que no sabe editar en vez de tirarlo, y avisa cuando sabe que a
 | Formatos condicionales | Sí | Sí, menos su orden | Sí |
 | Nombres de celdas | En el panel lateral, el cuadro de nombres y las fórmulas | Sí | Sí |
 | Nombres de fórmulas y constantes | En las fórmulas | No | Sí |
-| Hojas protegidas | Sí | Sí | Sí |
+| Hojas protegidas | Sí | Ponerles o quitarles la protección, y elegir qué celdas se pueden cambiar | Sí |
 | Valores permitidos en una celda, como las listas desplegables | Sí | Sí | Sí |
 | Notas, enlaces e imágenes | Sí | Sí | Sí |
 | Varias letras o colores en una celda | Sí | Solo el texto | Sí |
+| Página, márgenes, encabezados y zonas de impresión | Al preparar la página, imprimir y exportar a PDF | Sí, menos la letra de los encabezados y los que solo van en la primera página o en las pares | Sí |
 | Contraseña para abrir | Sí | Sí | Sí |
 | Gráficos | Sí | En parte | Sí, también si lo editas: [ver más abajo](#editar-un-gráfico) |
 | Hojas que son solo un gráfico | Sí | No | Sí |
@@ -26,9 +27,10 @@ Stem conserva lo que no sabe editar en vez de tirarlo, y avisa cuando sabe que a
 | Formas y cuadros de texto | Sí | Insertarlos y cambiar su sitio, texto, letra, relleno y contorno. La letra se cambia en todo el texto a la vez | Sí |
 | Formas agrupadas, diagramas, controles de formulario, objetos incrustados | Sí | No | Sí |
 | Macros (`.xlsm`) | No | No | Sí, pero no se ejecutan nunca. Una copia guardada como `.xlsx` no las lleva |
+| Datos traídos de otros archivos con Stem | Sí, en su tabla | Sí: actualizarlos y cambiar de dónde salen | Sí |
 | Resultados que dependen de otro libro | Sí, los últimos | No | Sí |
 
-Los datos de Power Query, las conexiones y el XML personalizado no se ven. En los libros que hemos comprobado se conservan.
+Las consultas de Power Query hechas en Excel se pueden actualizar si Stem sabe hacer todos sus pasos, y avisa cuando no sabe. No se ven esos pasos, ni las conexiones ni el XML personalizado. En los libros que hemos comprobado se conserva todo. Las consultas que se hacen en Stem van en el libro, pero en Excel solo se ve la tabla con los datos.
 
 No se conservan: el historial de un libro compartido, las vistas personalizadas guardadas, las asignaciones XML de una sola celda ni el último orden que se usó para ordenar un rango. Los datos, ya ordenados, sí.
 
