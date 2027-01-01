@@ -616,7 +616,8 @@ impl Ui {
                 }
             }),
             ("close-tab", |ui| {
-                if let Some(page) = ui.page() {
+                // Mientras una se lleva fuera, libadwaita no admite que se cierre otra.
+                if let Some(page) = ui.page().filter(|_| !ui.tabs.is_transferring_page()) {
                     ui.tabs.close_page(&page.tab);
                 }
             }),
