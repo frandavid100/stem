@@ -587,6 +587,34 @@ fn what_was_grouped_or_hidden_before_stays_so() {
     assert_eq!((0..6).filter(|r| doc.sheet().is_row_hidden(*r)).collect::<Vec<_>>(), [2]);
 }
 
+#[test]
+fn closed_subtotals_are_shown_when_put_again_and_calculated_once() {
+    use serde_json::json;
+    use stem::subtotals::{Choice, Function, list};
+    let mut doc = Document::blank("Prueba".into());
+    for row in 0..3000u32 {
+        for (col, text) in [(0, if row == 0 { "Zona".into() } else { format!("Zona {}", row / 2) }), (1, if row == 0 { "Ventas".into() } else { row.to_string() })] {
+            doc.enter(0, CellRef::new(row, col), &text, false, false).unwrap();
+        }
+    }
+    let choice = |range| Choice { range, by: 0, function: Function::Sum, columns: vec![1] };
+    let range = list(&doc).unwrap().range;
+    let start = std::time::Instant::now();
+    doc.put_subtotals(&choice(range)).unwrap();
+    let first = start.elapsed();
+    doc.run("data.showLevels", json!({"rows": 2})).unwrap();
+    assert!(doc.sheet().is_row_hidden(1) && !doc.sheet().is_row_hidden(2));
+    let range = list(&doc).unwrap().range;
+    let start = std::time::Instant::now();
+    doc.put_subtotals(&choice(range)).unwrap();
+    // Si cada grupo se enseña por separado, tarda unas treinta veces más que la primera vez.
+    assert!(start.elapsed() < first * 15, "{first:?} y {:?}", start.elapsed());
+    let range = list(&doc).unwrap().range;
+    assert!((range.start.row..=range.end.row).all(|r| !doc.sheet().is_row_hidden(r)));
+    doc.remove_subtotals(range).unwrap();
+    assert_eq!(list(&doc).unwrap().range.a1(), "A1:B3000");
+}
+
 /// Cuánto tarda en listas largas: `cargo test --release subtotals_speed -- --ignored --nocapture`.
 #[test]
 #[ignore]

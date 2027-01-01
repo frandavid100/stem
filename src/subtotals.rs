@@ -244,11 +244,13 @@ fn clear(s: &mut Session, sheet: usize, range: RangeRef) -> Result<RangeRef, Eng
     for _ in 0..levels {
         s.execute("data.ungroup", json!({"sheet": sheet, "rows": all}))?;
     }
-    for g in &closed {
-        s.execute("home.unhideRows", json!({"sheet": sheet, "rows": RangeRef::rows(g.start, g.end).a1()}))?;
+    // Todas a la vez: cada orden vuelve a calcular el libro, y una lista larga tiene miles de grupos.
+    let all = |list: Vec<(u32, u32)>| list.into_iter().map(|(from, to)| RangeRef::rows(from, to).a1()).collect::<Vec<_>>().join(",");
+    if !closed.is_empty() {
+        s.execute("home.unhideRows", json!({"sheet": sheet, "rows": all(closed.iter().map(|g| (g.start, g.end)).collect())}))?;
     }
-    for (from, to) in hidden {
-        s.execute("home.hideRows", json!({"sheet": sheet, "rows": RangeRef::rows(from, to).a1()}))?;
+    if !hidden.is_empty() {
+        s.execute("home.hideRows", json!({"sheet": sheet, "rows": all(hidden)}))?;
     }
     let list: Vec<String> = rows.iter().map(|r| format!("{0}:{0}", r + 1)).collect();
     s.execute("home.deleteRows", json!({"sheet": sheet, "rows": list.join(",")}))?;
