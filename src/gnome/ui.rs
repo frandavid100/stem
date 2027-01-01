@@ -1151,8 +1151,10 @@ impl Ui {
         for p in self.pages.borrow().iter() {
             if let Ok(d) = p.doc.try_borrow() {
                 p.tab.set_title(d.title());
-                p.tab.set_indicator_icon(d.is_dirty().then(|| gio::ThemedIcon::new(icons::UNSAVED)).as_ref());
-                p.tab.set_indicator_tooltip(&t!("Unsaved Changes"));
+                if p.tab.indicator_icon().is_some() != d.is_dirty() {
+                    p.tab.set_indicator_icon(d.is_dirty().then(|| gio::ThemedIcon::new(icons::UNSAVED)).as_ref());
+                    p.tab.set_indicator_tooltip(&t!("Unsaved Changes"));
+                }
             }
         }
         let charts = page.grid.chart_sheets(&doc);
@@ -1171,7 +1173,7 @@ impl Ui {
         let shape = object.filter(|o| o.kind == ObjKind::Shape).and_then(|o| stem::shapes::find(&doc, o.id));
         self.formula.set_editable(object.is_none() && shown.is_none() && !protect::is_locked(doc.wb(), sheet, selection.active));
         if self.name_box.focus_child().is_none() {
-            self.name_box.set_text(&match object.map(|o| o.kind) {
+            let name = match object.map(|o| o.kind) {
                 Some(ObjKind::Chart) => t!("Chart"),
                 Some(ObjKind::Image) => t!("Image"),
                 Some(ObjKind::Shape) if shape.is_some_and(|s| s.kind == ShapeKind::TextBox) => t!("Text"),
@@ -1179,7 +1181,10 @@ impl Ui {
                 Some(_) => t!("Object"),
                 None if shown.is_some() => t!("Chart"),
                 None => names::of_selection(&doc).unwrap_or_else(|| selection.active.a1()),
-            });
+            };
+            if self.name_box.text() != name {
+                self.name_box.set_text(&name);
+            }
         }
         self.zoom.set(sheet.zoom as f64);
         self.enable("page-setup", shown.is_none());

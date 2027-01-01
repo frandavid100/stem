@@ -737,7 +737,9 @@ impl Grid {
                     if *dash {
                         stroke.set_dash(&[4.0 * z, 3.0 * z]);
                     }
-                    s.append_stroke(&polyline(pts, false), &stroke, &color(c));
+                    // Una serie de miles de valores pasa muchas veces por cada columna de puntos de la pantalla.
+                    let thinned = if *dash { None } else { stem::graphics::thin(pts, 0.5 / (z * self.scale_factor() as f32)) };
+                    s.append_stroke(&polyline(thinned.as_deref().unwrap_or(pts), false), &stroke, &color(c));
                 }
                 Prim::Polygon { pts, fill, stroke } => {
                     if pts.len() > 2 {
