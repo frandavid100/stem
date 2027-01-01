@@ -18,7 +18,8 @@ Certification Kit. It publishes nothing.
   package family name `davidprieto.StemSpreadsheets_3hq3e5fv1z2fj`. The reservation lapses after
   three months without a submission. The Start menu shows this name; inside, the app is still Stem.
 - Store versions are four numbers that always grow: alpha.7-windows.1 is 1.0.71.0 and
-  beta.1-windows.1 is 1.0.10011.0. A final version still needs its own rule.
+  beta.1-windows.1 is 1.0.10011.0. Release candidates add 20000 and final versions 30000, so 0.1.0
+  is 1.0.30001.0 and 0.1.1 is 1.0.30011.0. Version 0.2 will need its own rule.
 - Settings and recovery copies are in the private folder of the package
   (`%LOCALAPPDATA%\Packages\…\LocalCache`). Windows deletes them when Stem is uninstalled.
 - `tools/store_logos.sh` draws the logos from the icon of Stem.

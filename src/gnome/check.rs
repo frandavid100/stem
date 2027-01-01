@@ -169,6 +169,22 @@ fn motion(ui: &Ui) {
     println!("con menos movimiento, salta");
 }
 
+/// El menú del clic derecho en una celda enseña todas sus opciones.
+fn cell_menu(ui: &Rc<Ui>) {
+    let Some(page) = ui.page() else { return };
+    ui.context_menu(120.0, 60.0);
+    let start = Instant::now();
+    while start.elapsed().as_millis() < 600 {
+        settle();
+    }
+    let menu = std::iter::successors(page.grid.first_child(), |w| w.next_sibling()).filter_map(|w| w.downcast::<gtk::PopoverMenu>().ok()).last().expect("el menú se abre");
+    let (_, needs, ..) = menu.measure(gtk::Orientation::Vertical, -1);
+    println!("el menú de la celda mide {} de {needs}", menu.height());
+    assert!(menu.height() >= needs, "el menú de la celda no enseña su última opción");
+    menu.popdown();
+    settle();
+}
+
 /// Un fallo corta el programa: quien lo llama espera ver `PAQUETE_BIEN`.
 pub fn package(ui: &Rc<Ui>, folder: &Path) {
     let display = gtk::gdk::Display::default().expect("hay pantalla");
@@ -234,6 +250,7 @@ pub fn package(ui: &Rc<Ui>, folder: &Path) {
         shot("ventana-A2.png");
     }
     motion(ui);
+    cell_menu(ui);
     // Para saber qué ha llegado de cada tecla que se prueba.
     let keys = gtk::EventControllerKey::builder().propagation_phase(gtk::PropagationPhase::Capture).build();
     keys.connect_key_pressed(|_, key, code, state| {
