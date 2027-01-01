@@ -52,13 +52,14 @@ pub fn choose(ui: &Rc<Ui>, cell: CellRef, at: gdk::Rectangle) {
         }
     );
     fill("");
-    let content = gtk::Box::new(gtk::Orientation::Vertical, 6);
+    // Al menos tan ancha como la celda.
+    let content = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(6).width_request((at.width() - 12).clamp(120, 400)).build();
     let search = gtk::SearchEntry::builder().placeholder_text(t!("Find")).build();
     let long = choices.len() > SHORT;
     if long {
         content.append(&search);
     }
-    let scrolled = gtk::ScrolledWindow::builder().child(&list).hscrollbar_policy(gtk::PolicyType::Never).propagate_natural_height(true).propagate_natural_width(true).max_content_height(300).min_content_width(140).build();
+    let scrolled = gtk::ScrolledWindow::builder().child(&list).hscrollbar_policy(gtk::PolicyType::Never).propagate_natural_height(true).propagate_natural_width(true).max_content_height(300).build();
     content.append(&scrolled);
     search.connect_search_changed(move |s| fill(&s.text()));
     search.connect_stop_search(|s| close(s));
@@ -105,7 +106,7 @@ pub fn choose(ui: &Rc<Ui>, cell: CellRef, at: gdk::Rectangle) {
         }
     ));
     let popover = gtk::Popover::builder().child(&content).build();
-    super::ui::popup(&popover, &page.grid, (at.x() + at.width() / 2) as f64, (at.y() + at.height()) as f64);
+    super::ui::popup(&popover, &page.grid, at.x() as f64, (at.y() + at.height()) as f64);
     if long {
         search.grab_focus();
     } else if let Some(row) = list.selected_row() {
@@ -196,7 +197,7 @@ pub fn edit(ui: &Rc<Ui>) {
     kind.set_selected(limits::KINDS.iter().position(|k| *k == form.kind).unwrap_or(0) as u32);
     op.set_selected(limits::OPERATORS.iter().position(|o| *o == form.op).unwrap_or(0) as u32);
     others.set_selected(form.others as u32);
-    let problem = gtk::Label::builder().wrap(true).xalign(0.0).css_classes(["error", "caption"]).margin_start(12).margin_end(12).build();
+    let problem = gtk::Label::builder().wrap(true).xalign(0.0).max_width_chars(44).css_classes(["error", "caption"]).margin_start(12).margin_end(12).build();
     let content = gtk::Box::new(gtk::Orientation::Vertical, 9);
     content.append(&list);
     content.append(&problem);
@@ -277,7 +278,14 @@ pub fn edit(ui: &Rc<Ui>) {
     }
     let ui = ui.clone();
     glib::spawn_future_local(async move {
-        if dialog.choose_future(Some(&ui.window)).await != "save" {
+        let answer = dialog.choose_future(Some(&ui.window)).await;
+        // Si el cursor estaba en un texto del diálogo, GTK no sabe a dónde devolver el teclado.
+        glib::idle_add_local_once(glib::clone!(
+            #[weak]
+            ui,
+            move || ui.take_keyboard()
+        ));
+        if answer != "save" {
             return;
         }
         let new = {

@@ -52,7 +52,7 @@ enum Spot {
     Object(ObjRef),
     Filter(CellRef, Rect),
     /// El botón de la lista de la celda activa.
-    List(CellRef, Rect),
+    List(CellRef),
     Cell(CellRef),
 }
 
@@ -236,7 +236,7 @@ impl Grid {
         if let Some((cell, r)) = self.read(|d| self.list_button(&g, d)).flatten()
             && r.expand_contains(x, y)
         {
-            return Some(Spot::List(cell, r));
+            return Some(Spot::List(cell));
         }
         if let Some((object, _)) = self.object_at(x, y) {
             return Some(Spot::Object(object));
@@ -401,8 +401,8 @@ impl Grid {
                 self.emit(Event::Filter(cell, whole(&r)));
                 Drag::None
             }
-            Spot::List(cell, r) => {
-                self.emit(Event::List(cell, whole(&r)));
+            Spot::List(cell) => {
+                self.emit(Event::List(cell, self.active_rectangle()));
                 Drag::None
             }
             Spot::Cell(cell) => {
@@ -866,8 +866,8 @@ impl Grid {
                 true
             }
             None if dr == 1 => match self.read(|d| self.list_button(&g, d)).flatten() {
-                Some((c, r)) => {
-                    self.emit(Event::List(c, whole(&r)));
+                Some((c, _)) => {
+                    self.emit(Event::List(c, self.active_rectangle()));
                     true
                 }
                 None => false,

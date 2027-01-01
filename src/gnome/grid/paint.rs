@@ -909,6 +909,10 @@ impl Grid {
         }
         if let Some((_, r)) = self.list_button(g, doc).filter(|(c, _)| !behind(&RangeRef::cell(*c))) {
             self.paint_arrow(pane, r, false);
+            // Sobre una celda vacía, el gris del botón casi no se distingue.
+            s.push_rounded_clip(&gsk::RoundedRect::from_rect(r, 4.0));
+            s.append_color(&gdk::RGBA::new(p.ink.red(), p.ink.green(), p.ink.blue(), 0.1), &r);
+            s.pop();
         }
         let dashed = |r: &Rect, color: &gdk::RGBA| {
             let path = gsk::PathBuilder::new();

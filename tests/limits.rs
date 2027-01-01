@@ -158,3 +158,83 @@ fn what_excel_would_not_open_is_not_accepted() {
     assert!(limit(&mut doc, "A1", |f| (f.kind, f.first, f.cells) = (Kind::List, "a".into(), "A1:hola".into())).is_err());
     assert!(doc.sheet().validations.is_empty());
 }
+
+/// `STEM_LIMITS=lista cargo test --release --test limits -- --ignored --nocapture`: en cada libro de
+/// la lista, lee sus límites, los pasa por el diálogo sin cambiarlos y los guarda.
+#[test]
+#[ignore = "necesita libros reales"]
+fn real_books_keep_their_limits() {
+    let list = std::fs::read_to_string(std::env::var("STEM_LIMITS").unwrap()).unwrap();
+    let (mut books, mut rules, mut lists, mut empty, mut values, mut refused, mut bad) = (0, 0, 0, 0, 0, 0, 0);
+    for path in list.lines() {
+        let Ok(mut doc) = Document::open(path.as_ref(), None) else { continue };
+        let all = |doc: &Document| doc.wb().sheets.iter().map(|s| s.validations.clone()).collect::<Vec<_>>();
+        let before = all(&doc);
+        if before.iter().all(Vec::is_empty) {
+            continue;
+        }
+        books += 1;
+        for (si, limits) in before.iter().enumerate() {
+            let wb = doc.wb().clone();
+            let sheet = wb.sheet(si).unwrap();
+            for v in limits {
+                rules += 1;
+                let form = Form::of(&wb, si, v);
+                if form.read(&wb, si, v).as_ref() != Ok(v) {
+                    println!("FALLO cambia sin tocarlo: {path} {v:?} {:?}", form.read(&wb, si, v));
+                    bad += 1;
+                }
+                // Y lo que se enseña se vuelve a leer igual.
+                let blank = Validation { ranges: v.ranges.clone(), ..Default::default() };
+                match form.read(&wb, si, &blank) {
+                    Ok(n) if n.f1.replace(' ', "") == v.f1.replace(' ', "") && (n.f2 == v.f2 || v.f2.is_none()) => {}
+                    other => println!("SE LEE DISTINTO {path} {:?} {:?} {:?} -> {:?}", v.kind, v.f1, v.f2, other.map(|n| (n.f1, n.f2))),
+                }
+                let at = v.ranges[0].start;
+                let start = std::time::Instant::now();
+                let listed = (v.kind == Kind::List).then(|| limits::choices(&wb, si, at, v));
+                if let Some(l) = &listed {
+                    lists += 1;
+                    if l.list.is_empty() {
+                        empty += 1;
+                        println!("LISTA VACÍA {path} {} {:?}", at.a1(), v.f1);
+                    }
+                }
+                let used = sheet.used_range();
+                for c in v.ranges.iter().filter_map(|r| used.and_then(|u| r.intersection(&u))).flat_map(|r| r.iter().collect::<Vec<_>>()).take(20) {
+                    if sheet.value(c).is_empty() {
+                        continue;
+                    }
+                    values += 1;
+                    let listed = listed.as_ref().map(|_| limits::choices(&wb, si, c, v));
+                    if !limits::accepts(&wb, si, c, v, listed.as_ref()) {
+                        refused += 1;
+                        println!("NO ADMITE {path} {} {:?} {:?} {:?} {:?} {:?}", c.a1(), sheet.value(c), v.kind, v.op, v.f1, v.f2);
+                    }
+                }
+                if start.elapsed().as_millis() > 500 {
+                    println!("LENTO {path} {:?} {} ms", v.f1, start.elapsed().as_millis());
+                }
+            }
+        }
+        // Cambiar uno, deshacerlo y guardar deja los demás como estaban.
+        let si = doc.sheet_index();
+        if let Some(v) = before[si].first() {
+            if let Err(e) = doc.set_limit(v, Validation { input_title: "x".into(), ..v.clone() }) {
+                println!("NO SE CAMBIA {path} {e}");
+            } else {
+                doc.run("edit.undo", json!({})).unwrap();
+            }
+        }
+        let out = std::env::temp_dir().join(format!("stem-limites-real-{}.xlsx", std::process::id()));
+        doc.save(&out).unwrap();
+        let after = all(&Document::open(&out, None).unwrap());
+        if after != before {
+            println!("FALLO al guardar: {path}");
+            bad += 1;
+        }
+        let _ = std::fs::remove_file(out);
+    }
+    println!("libros {books}, límites {rules}, listas {lists} ({empty} vacías), valores {values} ({refused} no admitidos), fallos {bad}");
+    assert_eq!(bad, 0);
+}
