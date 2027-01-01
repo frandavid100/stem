@@ -802,6 +802,7 @@ pub fn shortcuts(ui: &Rc<Ui>) {
                 (t!("Copy Formatting"), "<Control><Shift>c"),
                 (t!("Find in Workbook"), "<Control>f"),
                 (t!("Replace"), "<Control>h"),
+                (t!("Spelling"), "F7"),
                 (t!("Previous or Next Sheet"), "<Control>Page_Up <Control>Page_Down"),
             ],
         ),

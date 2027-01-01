@@ -36,6 +36,7 @@ install -Dm0755 "$binary" "$app/files/bin/stem"
 install -Dm0644 data/$published.desktop "$app/files/share/applications/$id.desktop"
 install -Dm0644 data/$published.metainfo.xml "$app/files/share/metainfo/$id.metainfo.xml"
 install -Dm0644 LICENSE "$app/files/share/licenses/$id/LICENSE"
+install -Dm0644 -t "$app/files/share/licenses/$id/dictionaries" data/dictionaries/*.md data/dictionaries/README*
 mkdir -p "$app/files/share/icons"
 cp -R data/icons/hicolor "$app/files/share/icons/"
 if [ "$id" != "$published" ]; then

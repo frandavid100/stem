@@ -23,6 +23,7 @@ pub mod recovery;
 pub mod rules;
 pub mod search;
 pub mod shapes;
+pub mod spelling;
 pub mod subtotals;
 pub mod system;
 pub mod tidy;

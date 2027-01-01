@@ -15,6 +15,27 @@ msgstr "Recuperar de otra versión"
 msgid "Accounting"
 msgstr "Contabilidad"
 
+msgid "Add to Dictionary"
+msgstr "Añadir al diccionario"
+
+msgid "Change to “{word}”"
+msgstr "Cambiar por «{word}»"
+
+msgid "Check Spelling as You Type"
+msgstr "Revisar la ortografía mientras se escribe"
+
+msgid "Checking…"
+msgstr "Revisando…"
+
+msgid "Corrections"
+msgstr "Correcciones"
+
+msgid "Ignore"
+msgstr "Ignorar"
+
+msgid "Ignore All"
+msgstr "Ignorar todas"
+
 msgid "Arrow"
 msgstr "Flecha"
 
@@ -336,6 +357,18 @@ msgstr "Verde"
 msgid "Grid Lines"
 msgstr "Líneas de cuadrícula"
 
+msgid "No Corrections"
+msgstr "Ninguna corrección"
+
+msgid "No Dictionary for This Language"
+msgstr "No hay diccionario para este idioma"
+
+msgid "No suggestions"
+msgstr "No hay sugerencias"
+
+msgid "Possible spelling mistake"
+msgstr "Posible error ortográfico"
+
 msgid "Insert Text Box"
 msgstr "Insertar cuadro de texto"
 
@@ -362,6 +395,21 @@ msgstr "Mostrar #### si un número no cabe"
 
 msgid "Header Row"
 msgstr "Fila de encabezado"
+
+msgid "Spelling"
+msgstr "Ortografía"
+
+msgid "Spelling mistakes appear here, in the languages that Stem can check"
+msgstr "Aquí aparecen las faltas de ortografía, en los idiomas que Stem puede revisar"
+
+msgid "Stem checks Spanish and English, and the languages whose Hunspell dictionary is installed in the system"
+msgstr "Stem revisa el español, el inglés y los idiomas cuyo diccionario de Hunspell esté instalado en el sistema"
+
+msgid "Suggestion: {text}"
+msgstr "Sugerencia: {text}"
+
+msgid "They will appear here as you review the others."
+msgstr "Aparecerán aquí a medida que revises las otras."
 
 msgid "Straight Line"
 msgstr "Línea recta"
@@ -740,6 +788,12 @@ msgstr "Disminuir zoom"
 
 msgid "{name} (copy)"
 msgstr "{name} (copia)"
+
+msgid "{n} cells were not changed: {reason}"
+msgstr "No se han cambiado {n} celdas: {reason}"
+
+msgid "{n} more words"
+msgstr "{n} palabras más"
 
 msgid "{n} replacements"
 msgstr "{n} reemplazos"
@@ -1301,6 +1355,9 @@ msgstr "El libro no admite más objetos."
 
 msgid "OK"
 msgstr "Aceptar"
+
+msgid "{place} and {n} more"
+msgstr "{place} y {n} más"
 
 msgid "“{text}”"
 msgstr "«{text}»"
