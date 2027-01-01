@@ -5,7 +5,7 @@ use gridcraft_chart::{HAlign, Measure, Prim, VAlign};
 use gridcraft_xlsx::{Figure, FigureGradientShape, FigurePaint, LineSpacing, MetafileDrawing, MetafileShape, MetafileText, PictureFrame, Segment, ShadowImage, ShapeFont, ShapeRun, ShapeText};
 use gtk::cairo;
 use gtk::graphene::Point;
-use stem::model::{Anchor, Chart, Color, GroupPart, Image, KeptObject, ObjKind, Shape, ShapeKind, ShapeTextAlign, ShapeTextAnchor, VertAlign, sheet::StackedAt};
+use stem::model::{Anchor, Chart, Color, Comment, GroupPart, Image, KeptObject, NoteBox, NoteCorner, ObjKind, Shape, ShapeKind, ShapeTextAlign, ShapeTextAnchor, VertAlign, sheet::StackedAt};
 
 #[derive(Clone, PartialEq, Eq, Hash)]
 pub(super) struct ChartKey {
@@ -132,7 +132,7 @@ impl Grid {
             for (i, part) in object.placed().enumerate() {
                 match part.as_ref() {
                     GroupPart::Image(o) => self.paint_image(s, g, p, wb, o, area),
-                    GroupPart::Shape(o) => self.paint_shape(s, g, p, wb, o, if object.over { CONTROL_PAD } else { PAD }, area),
+                    GroupPart::Shape(o) => self.paint_shape(s, g, p, wb, o, if object.over || object.slicer.is_some() { CONTROL_PAD } else { PAD }, area),
                     GroupPart::Chart(o) => self.paint_chart(s, g, p, wb, si, o, Some((index, i)), area),
                 }
             }
@@ -159,6 +159,7 @@ impl Grid {
             stem::engine::control_look::shapes(control).iter().for_each(|o| self.paint_shape(s, g, p, wb, o, CONTROL_PAD, area));
         }
         sh.kept_objects.iter().enumerate().filter(|(_, o)| o.over).for_each(|(i, o)| kept(i, o));
+        sh.comments.iter().filter(|(_, c)| c.visible && !c.threaded).for_each(|(cell, c)| self.paint_note(s, g, p, *cell, c, area));
         if let Some(object) = self.imp().object.get()
             && let Some(anchor) = sh.object_anchor(object)
         {
@@ -177,6 +178,62 @@ impl Grid {
                 s.append_border(&round, &[2.0; 4], &[p.accent; 4]);
             }
         }
+    }
+
+    /// Una nota que el archivo deja siempre a la vista, en su sitio y con una línea hasta su celda.
+    fn paint_note(&self, s: &gtk::Snapshot, g: &Geometry, p: &Palette, cell: CellRef, note: &Comment, area: &Rect) {
+        let z = g.z as f32;
+        let corner = |c: &NoteCorner| {
+            let col = (i64::from(cell.col) + c.col).clamp(0, i64::from(MAX_COLS) - 1) as u32;
+            let row = (i64::from(cell.row) + c.row).clamp(0, i64::from(MAX_ROWS) - 1) as u32;
+            (g.x(col) as f32 + c.col_px as f32 * z, g.y(row) as f32 + c.row_px as f32 * z)
+        };
+        // Sin sitio propio, el que les da Excel.
+        let usual = NoteBox {
+            from: NoteCorner { col: 1, col_px: 15, row: 0, row_px: 2 },
+            to: NoteCorner { col: 3, col_px: 15, row: 4, row_px: 16 },
+            size_pt: None,
+        };
+        let at = note.note_box.as_ref().unwrap_or(&usual);
+        let ((x0, y0), (x1, y1)) = (corner(&at.from), corner(&at.to));
+        let r = Rect::new(x0, y0, (x1 - x0).max(1.0), (y1 - y0).max(1.0));
+        let tip = (g.x(cell.col + 1) as f32, g.y(cell.row) as f32);
+        let all = r.union(&Rect::new(tip.0, tip.1, 1.0, 1.0));
+        if !visible(&all, area) {
+            return;
+        }
+        let line = p.color([0x80; 3]);
+        let path = gsk::PathBuilder::new();
+        path.move_to(tip.0, tip.1);
+        path.line_to(tip.0.clamp(r.x(), r.x() + r.width()), r.y() + (7.0 * z).min(r.height() / 2.0));
+        s.append_stroke(&path.to_path(), &gsk::Stroke::new(1.0), &line);
+        s.append_color(&p.color([0xFF, 0xFF, 0xE1]), &r);
+        s.append_border(&gsk::RoundedRect::from_rect(r, 0.0), &[1.0; 4], &[line; 4]);
+        let size = (9.0 * 4.0 / 3.0 * z * pango::SCALE as f32) as i32;
+        let text = super::note_text(note);
+        // La primera línea de una nota de Excel es su autor.
+        let author = text.lines().next().filter(|l| !note.author.is_empty() && l.trim() == format!("{}:", note.author.trim())).map_or(0, str::len);
+        let span = |end: usize, bold: bool| Span {
+            end: end as u32,
+            font: "Tahoma".into(),
+            size,
+            bold,
+            italic: false,
+            underline: 0,
+            strike: false,
+            vert: VertAlign::Baseline,
+            color: None,
+        };
+        let spans = [(author, true), (text.len(), false)].into_iter().filter(|(end, _)| *end > 0).map(|(end, bold)| span(end, bold)).collect();
+        let mut key = TextKey::paragraph(text, "Tahoma", size, spans, Para::default());
+        let pad = 4.0 * z;
+        key.wrapped(((r.width() - pad * 2.0).max(4.0) * pango::SCALE as f32) as i32, 0);
+        s.push_clip(&r);
+        s.save();
+        s.translate(&Point::new(r.x() + pad, r.y() + pad / 2.0));
+        s.append_layout(&self.layout(key), &p.ink);
+        s.restore();
+        s.pop();
     }
 
     fn paint_image(&self, s: &gtk::Snapshot, g: &Geometry, p: &Palette, wb: &Workbook, image: &Image, area: &Rect) {
