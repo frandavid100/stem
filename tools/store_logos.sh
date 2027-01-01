@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Dibuja los logotipos de la Microsoft Store a partir del icono de Stem. Necesita rsvg-convert e ImageMagick.
+# Dibuja los logotipos de la Microsoft Store y el icono de Windows a partir del icono de Stem. Necesita
+# rsvg-convert, ImageMagick y Python.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 icon=data/icons/hicolor/scalable/apps/io.github.frandavid100.stem.svg
@@ -18,3 +19,22 @@ for size in 16 24 32 48 256; do
     logo "Square44x44Logo.targetsize-$size$form" $size $size $size
   done
 done
+# stem.ico, con cada tamaño en PNG.
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+sizes=(16 24 32 48 64 128 256)
+for size in "${sizes[@]}"; do
+  rsvg-convert -w "$size" -h "$size" -o "$work/$size.png" "$icon"
+done
+python3 - "$work" packaging/windows/stem.ico "${sizes[@]}" <<'PY'
+import struct, sys
+from pathlib import Path
+work, out, *sizes = sys.argv[1:]
+images = [(int(size), (Path(work) / f'{size}.png').read_bytes()) for size in sizes]
+at = 6 + 16 * len(images)
+head = struct.pack('<HHH', 0, 1, len(images))
+for size, data in images:
+    head += struct.pack('<BBBBHHII', size % 256, size % 256, 0, 0, 1, 32, len(data), at)
+    at += len(data)
+Path(out).write_bytes(head + b''.join(data for _, data in images))
+PY
