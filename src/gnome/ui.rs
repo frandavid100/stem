@@ -25,6 +25,8 @@ pub struct Page {
     /// Ya se ha hecho algo en él, aunque después se haya deshecho.
     touched: Cell<bool>,
     saving: Rc<Cell<bool>>,
+    /// Cuántos esperan a que acabe de escribirse para guardar otra vez.
+    waiting: Cell<usize>,
     /// Por qué no se han podido recuperar algunas diferencias con otra versión.
     pub problems: RefCell<HashMap<String, String>>,
     pub spelling: Spelling,
@@ -82,11 +84,24 @@ impl Page {
         SavingNow(self.saving.clone(), ui.busy.clone())
     }
 
-    /// Espera a que acabe de escribirse, si se está escribiendo.
+    fn is_saving(&self) -> bool {
+        self.saving.get() || self.waiting.get() > 0
+    }
+
+    /// Espera a que acabe de escribirse y a los guardados que ya se hayan pedido.
     pub async fn saved(&self) {
+        while self.is_saving() {
+            glib::timeout_future(std::time::Duration::from_millis(30)).await;
+        }
+    }
+
+    /// Lo mismo para quien va a guardar, que no espera a los demás que esperan.
+    pub async fn turn_to_save(&self) {
+        self.waiting.set(self.waiting.get() + 1);
         while self.saving.get() {
             glib::timeout_future(std::time::Duration::from_millis(30)).await;
         }
+        self.waiting.set(self.waiting.get() - 1);
     }
 
     /// El teclado, para lo que se está viendo.
@@ -440,7 +455,7 @@ impl Ui {
             #[upgrade_or]
             glib::Propagation::Proceed,
             move |_| {
-                if ui.pages.borrow().iter().all(|p| !p.doc.borrow().is_dirty() && !p.grid.is_editing()) {
+                if ui.pages.borrow().iter().all(|p| !p.doc.borrow().is_dirty() && !p.grid.is_editing() && !p.is_saving()) {
                     ui.forget();
                     return glib::Propagation::Proceed;
                 }
@@ -1116,7 +1131,7 @@ impl Ui {
             let (dirty, reload, save_copy) = watch(page);
             let watch = FileWatch::new(dirty, reload, save_copy);
             content.prepend(&watch.root);
-            Page { grid: grid.clone(), doc: doc.clone(), tab: tab.clone(), backup: Backup::new(copy), watch, touched: Cell::new(touched), saving: Rc::default(), problems: RefCell::default(), spelling: Spelling::default(), chart: Cell::default(), stack, picture }
+            Page { grid: grid.clone(), doc: doc.clone(), tab: tab.clone(), backup: Backup::new(copy), watch, touched: Cell::new(touched), saving: Rc::default(), waiting: Cell::default(), problems: RefCell::default(), spelling: Spelling::default(), chart: Cell::default(), stack, picture }
         });
         self.pages.borrow_mut().push(page.clone());
         grid.set_document(doc);
