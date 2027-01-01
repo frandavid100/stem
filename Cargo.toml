@@ -11,7 +11,7 @@ name = "stem"
 path = "src/bin/stem.rs"
 
 [dependencies]
-# Copia de GridCraft con las correcciones de Stem (rama feat/query-for-stem), anclada a una revisión concreta.
+# Copia de GridCraft con las correcciones de Stem (rama stem-0.2), anclada a una revisión concreta.
 gridcraft-engine = { git = "https://github.com/frandavid100/gridcraft", rev = "75d758f40d0cbed455bbaae6da1f11cd7257cbb3" }
 gridcraft-calc = { git = "https://github.com/frandavid100/gridcraft", rev = "75d758f40d0cbed455bbaae6da1f11cd7257cbb3" }
 gridcraft-model = { git = "https://github.com/frandavid100/gridcraft", rev = "75d758f40d0cbed455bbaae6da1f11cd7257cbb3" }

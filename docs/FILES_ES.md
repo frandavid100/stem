@@ -22,7 +22,7 @@ Stem conserva lo que no sabe editar en vez de tirarlo, y avisa cuando sabe que a
 | Hojas que son solo un gráfico | Sí | No | Sí |
 | Tablas dinámicas | Sí, como se actualizaron por última vez | No | Sí |
 | Segmentaciones y escalas de tiempo | Sí | No | Sí. Stem pregunta antes de guardar si se va a perder alguna porque su tabla ha cambiado |
-| Formas y cuadros de texto | Sí | Solo su sitio | Sí |
+| Formas y cuadros de texto | Sí | Insertarlos y cambiar su sitio, texto, letra, relleno y contorno. La letra se cambia en todo el texto a la vez | Sí |
 | Formas agrupadas, diagramas, controles de formulario, objetos incrustados | Sí | No | Sí |
 | Macros (`.xlsm`) | No | No | Sí, pero no se ejecutan nunca. Una copia guardada como `.xlsx` no las lleva |
 | Resultados que dependen de otro libro | Sí, los últimos | No | Sí |
