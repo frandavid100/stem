@@ -32,7 +32,7 @@ pub fn show(ui: &Rc<Ui>) {
     }
     let (views, toasts) = (adw::NavigationView::new(), adw::ToastOverlay::new());
     toasts.set_child(Some(&views));
-    let dialog = adw::Dialog::builder().title(t!("Color Rules")).content_width(460).content_height(520).child(&toasts).build();
+    let dialog = adw::Dialog::builder().title(t!("Color Rules")).content_width(460).child(&toasts).build();
     let list = gtk::Box::new(gtk::Orientation::Vertical, 24);
     let this = Rc::new(Dialog { ui: ui.clone(), page, dialog, views, toasts, list });
     if this.page.doc.borrow().rules().is_empty() {
