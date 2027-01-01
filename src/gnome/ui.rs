@@ -1,5 +1,5 @@
 //! Una ventana: pestañas con sus libros y las herramientas, que siguen a la pestaña visible.
-use super::{bar::Bar, dialogs, files, grid::{Event, Grid}, recent, sidebar::Sidebar, start::{self, Backup}};
+use super::{bar::Bar, dialogs, files, grid::{Event, Grid}, limits, recent, sidebar::Sidebar, start::{self, Backup}};
 use adw::prelude::*;
 use gtk::{gdk, gio, glib};
 use posy_ui::{FileWatch, History, LossesButton, Room, Zoom, icons};
@@ -494,7 +494,7 @@ impl Ui {
     }
 
     fn add_actions(self: &Rc<Self>) {
-        let plain: [(&str, fn(&Rc<Ui>)); 32] = [
+        let plain: [(&str, fn(&Rc<Ui>)); 33] = [
             ("new", |ui| ui.new_document()),
             ("recoverable", |ui| {
                 ui.new_document();
@@ -548,6 +548,7 @@ impl Ui {
             ("note-edit", |ui| dialogs::note(ui)),
             ("link-add", |ui| dialogs::link(ui)),
             ("link-edit", |ui| dialogs::link(ui)),
+            ("limits", |ui| limits::edit(ui)),
             ("picture", |ui| files::insert_picture(ui)),
             ("shortcuts", |ui| dialogs::shortcuts(ui)),
             ("about", |ui| dialogs::about(ui)),
@@ -911,6 +912,8 @@ impl Ui {
             Event::Error(e) => self.toast(&e),
             Event::Context(x, y) => self.context_menu(x, y),
             Event::Filter(cell, at) => dialogs::filter(self, cell, at),
+            Event::List(cell, at) => limits::choose(self, cell, at),
+            Event::Refused(refusal) => limits::refused(self, refusal),
             Event::OpenLink(target) => self.follow(target),
             Event::Overwrite(from, to) => dialogs::overwrite(self, from, to),
             Event::Turn(by) => self.turn(by),
@@ -1216,7 +1219,7 @@ impl Ui {
         let sort = gio::Menu::new();
         sort.append_item(&run_item(t!("Ascending"), "run", "data.sortAscending", json!({})));
         sort.append_item(&run_item(t!("Descending"), "run", "data.sortDescending", json!({})));
-        section(&menu, [gio::MenuItem::new_submenu(Some(&t!("Sort")), &sort), item(t!("Filter"), "win.filter")]);
+        section(&menu, [gio::MenuItem::new_submenu(Some(&t!("Sort")), &sort), item(t!("Filter"), "win.filter"), item(t!("Allowed Values…"), "win.limits")]);
         let mut extra = vec![item(if note { t!("Edit Note…") } else { t!("Insert Note…") }, "win.note")];
         if note {
             extra.push(run_item(t!("Delete Note"), "run-note", "review.deleteComment", json!({})));

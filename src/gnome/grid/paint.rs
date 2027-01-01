@@ -802,7 +802,11 @@ impl Grid {
     }
 
     fn paint_filter_button(&self, pane: &Pane, cell: CellRef, active: bool) {
-        let r = filter_button_rect(pane.g, pane.sh, cell);
+        self.paint_arrow(pane, filter_button_rect(pane.g, pane.sh, cell), active);
+    }
+
+    /// Un botón de la hoja que despliega algo.
+    fn paint_arrow(&self, pane: &Pane, r: Rect, active: bool) {
         let shape = gsk::RoundedRect::from_rect(r, 4.0);
         pane.s.push_rounded_clip(&shape);
         let color = if active { pane.p.accent } else { pane.p.head };
@@ -902,6 +906,9 @@ impl Grid {
                 s.append_color(&p.accent, &inner);
                 s.pop();
             }
+        }
+        if let Some((_, r)) = self.list_button(g, doc).filter(|(c, _)| !behind(&RangeRef::cell(*c))) {
+            self.paint_arrow(pane, r, false);
         }
         let dashed = |r: &Rect, color: &gdk::RGBA| {
             let path = gsk::PathBuilder::new();
