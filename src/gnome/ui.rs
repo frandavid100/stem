@@ -494,7 +494,7 @@ impl Ui {
     }
 
     fn add_actions(self: &Rc<Self>) {
-        let plain: [(&str, fn(&Rc<Ui>)); 32] = [
+        let plain: [(&str, fn(&Rc<Ui>)); 33] = [
             ("new", |ui| ui.new_document()),
             ("recoverable", |ui| {
                 ui.new_document();
@@ -549,6 +549,7 @@ impl Ui {
             ("link-add", |ui| dialogs::link(ui)),
             ("link-edit", |ui| dialogs::link(ui)),
             ("picture", |ui| files::insert_picture(ui)),
+            ("symbols", |ui| dialogs::symbols(ui)),
             ("shortcuts", |ui| dialogs::shortcuts(ui)),
             ("about", |ui| dialogs::about(ui)),
         ];

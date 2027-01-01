@@ -14,7 +14,7 @@ use stem::{
     core::Value,
     document::Document,
     engine::display,
-    model::{HAlign, ObjKind, ObjRef, PatternType, Underline, VAlign},
+    model::{HAlign, ObjKind, ObjRef, PatternType, Underline, VAlign, VertAlign},
     t,
 };
 
@@ -27,6 +27,8 @@ pub struct Bar {
     italic: gtk::ToggleButton,
     underline: gtk::ToggleButton,
     strike: gtk::ToggleButton,
+    superscript: gtk::ToggleButton,
+    subscript: gtk::ToggleButton,
     font: gtk::DropDown,
     fonts: Vec<String>,
     size: gtk::SpinButton,
@@ -36,13 +38,16 @@ pub struct Bar {
     align_h: [gtk::ToggleButton; 3],
     align_v: [gtk::ToggleButton; 3],
     wrap: gtk::ToggleButton,
+    /// Hacia arriba y hacia abajo.
+    turns: [gtk::ToggleButton; 2],
+    angle: gtk::SpinButton,
     merge: gtk::ToggleButton,
     stat: gtk::Label,
     stat_rows: [(gtk::CheckButton, gtk::Label); 5],
 }
 
 /// Nombre, código y ejemplo de cada formato de número.
-fn formats() -> Vec<(String, String)> {
+pub fn formats() -> Vec<(String, String)> {
     let euro = stem::i18n::region_tag().starts_with("es-ES") || !stem::i18n::region_tag().contains('-') && stem::i18n::is_spanish();
     let (currency, accounting) = if euro {
         ("#,##0.00\\ \"€\"", "_-* #,##0.00\\ \"€\"_-;\\-* #,##0.00\\ \"€\"_-;_-* \"-\"??\\ \"€\"_-;_-@_-")
@@ -115,6 +120,10 @@ fn with_merge(saved: &str) -> String {
     });
     entries.collect::<Vec<_>>().join(";")
 }
+
+/// Los ángulos de los dos botones, en grados, y el número con que Excel apunta las letras apiladas.
+const TURNS: [i16; 2] = [90, -90];
+const STACKED: i16 = 255;
 
 fn toggle(icon: &str, tooltip: String) -> gtk::ToggleButton {
     let button = gtk::ToggleButton::builder().icon_name(icon).tooltip_text(tooltip).build();
@@ -190,6 +199,8 @@ impl Bar {
             line.set_margin_bottom(6);
             formats.append(&line);
         }
+        let custom = gtk::Label::builder().label(t!("Custom…")).xalign(0.0).margin_top(6).margin_bottom(6).build();
+        formats.append(&custom);
         let decimals = row(&[
             push("stem-decimal-less-symbolic", t!("Fewer Decimals"), ui, "home.decreaseDecimal", json!({})).upcast_ref(),
             push("stem-decimal-more-symbolic", t!("More Decimals"), ui, "home.increaseDecimal", json!({})).upcast_ref(),
@@ -206,6 +217,8 @@ impl Bar {
         let italic = toggle("format-text-italic-symbolic", t!("Italic"));
         let underline = toggle("format-text-underline-symbolic", t!("Underline"));
         let strike = toggle("format-text-strikethrough-symbolic", t!("Strikethrough"));
+        let superscript = toggle("stem-superscript-symbolic", t!("Superscript"));
+        let subscript = toggle("stem-subscript-symbolic", t!("Subscript"));
         let mut fonts: Vec<String> = ui.window.pango_context().list_families().iter().map(|f| f.name().to_string()).collect();
         fonts.sort_by_key(|f| f.to_lowercase());
         fonts.dedup();
@@ -231,7 +244,7 @@ impl Bar {
         let font_row = gtk::Box::new(gtk::Orientation::Horizontal, 6);
         font.set_hexpand(true);
         font_row.append(&font);
-        font_row.append(&strike);
+        [&strike, &superscript, &subscript].into_iter().for_each(|b| font_row.append(b));
         let text = menu_button(icons::TEXT, t!("Text"));
         text.set_popover(Some(&popover(&[
             font_row.upcast_ref(),
@@ -265,6 +278,15 @@ impl Bar {
         ];
         let wrap = toggle("stem-wrap-symbolic", t!("Wrap Text"));
         let merge = toggle(icons::MERGE, t!("Merge Cells"));
+        let turns = [toggle("object-rotate-left-symbolic", t!("Rotate Text Up")), toggle("object-rotate-right-symbolic", t!("Rotate Text Down"))];
+        let angle = gtk::SpinButton::with_range(-90.0, 90.0, 15.0);
+        angle.set_tooltip_text(Some(&t!("Text Angle")));
+        angle.set_width_chars(4);
+        angle.connect_input(|s| Some(s.text().trim().trim_end_matches('°').trim().parse().map_err(|_| ())));
+        angle.connect_output(|s| {
+            s.set_text(&format!("{}°", s.value()));
+            glib::Propagation::Stop
+        });
         let align = menu_button("format-justify-left-symbolic", t!("Alignment"));
         let as_widgets = |b: &[gtk::ToggleButton; 3]| b.clone().map(|b| b.upcast::<gtk::Widget>());
         let (h, v) = (as_widgets(&align_h), as_widgets(&align_v));
@@ -277,6 +299,7 @@ impl Bar {
                 wrap.upcast_ref(),
             ])
             .upcast_ref(),
+            row(&[turns[0].upcast_ref(), turns[1].upcast_ref(), angle.upcast_ref()]).upcast_ref(),
         ])));
 
         // Una función sobre lo seleccionado.
@@ -355,6 +378,8 @@ impl Bar {
             italic,
             underline,
             strike,
+            superscript,
+            subscript,
             font,
             fonts,
             size,
@@ -363,6 +388,8 @@ impl Bar {
             align_h,
             align_v,
             wrap,
+            turns,
+            angle,
             merge,
             stat,
             stat_rows,
@@ -415,7 +442,7 @@ impl Bar {
             ));
         };
         for (button, id) in
-            [(&self.bold, "home.bold"), (&self.italic, "home.italic"), (&self.underline, "home.underline"), (&self.strike, "home.strikethrough"), (&self.wrap, "home.wrapText")]
+            [(&self.bold, "home.bold"), (&self.italic, "home.italic"), (&self.underline, "home.underline"), (&self.strike, "home.strikethrough"), (&self.superscript, "home.superscript"), (&self.subscript, "home.subscript"), (&self.wrap, "home.wrapText")]
         {
             on_toggle(
                 button,
@@ -439,6 +466,25 @@ impl Bar {
                 }),
             );
         }
+        for (button, angle) in self.turns.iter().zip(TURNS) {
+            on_toggle(
+                button,
+                Box::new(move |ui, on| {
+                    ui.run("home.orientation", json!({"angle": if on { angle } else { 0 }}));
+                }),
+            );
+        }
+        self.angle.connect_value_changed(glib::clone!(
+            #[weak(rename_to = bar)]
+            self,
+            #[weak]
+            ui,
+            move |s| {
+                if !bar.updating.get() {
+                    ui.run("home.orientation", json!({"angle": s.value()}));
+                }
+            }
+        ));
         self.font.connect_selected_notify(glib::clone!(
             #[weak(rename_to = bar)]
             self,
@@ -485,6 +531,8 @@ impl Bar {
                 close(list);
                 if let Some((_, code)) = formats().get(row.index() as usize) {
                     ui.run("home.numberFormat", json!({"code": code}));
+                } else {
+                    super::dialogs::number_format(&ui);
                 }
             }
         ));
@@ -515,6 +563,8 @@ impl Bar {
         self.italic.set_active(style.font.italic);
         self.underline.set_active(style.font.underline != Underline::None);
         self.strike.set_active(style.font.strike);
+        self.superscript.set_active(style.font.vert == VertAlign::Superscript);
+        self.subscript.set_active(style.font.vert == VertAlign::Subscript);
         let index = self.fonts.iter().position(|f| f.eq_ignore_ascii_case(&style.font.name)).map_or(0, |i| i + 1);
         if index == 0
             && let Some(model) = self.font.model().and_downcast::<gtk::StringList>()
@@ -558,6 +608,9 @@ impl Bar {
         self.align_h.iter().enumerate().for_each(|(i, b)| b.set_active(h == Some(i)));
         self.align_v.iter().enumerate().for_each(|(i, b)| b.set_active(v == Some(i)));
         self.wrap.set_active(style.align.wrap);
+        self.turns.iter().zip(TURNS).for_each(|(b, angle)| b.set_active(style.align.rotation == angle));
+        // Las letras una debajo de otra no son un ángulo.
+        self.angle.set_value(if style.align.rotation == STACKED { 0.0 } else { style.align.rotation.into() });
         let merged = sheet.merge_at(c).is_some();
         self.merge.set_active(merged);
         self.merge.set_sensitive(object.is_none() && (merged || !selection.is_single_cell()));
@@ -623,6 +676,8 @@ fn elements(ui: &Rc<Ui>) -> Vec<Tool> {
     command(link.home(), t!("Remove Link"), "run-link", "edit.clearHyperlinks", json!({}));
     link.insert().command(&t!("Insert Link…"), "win.link-add");
 
+    let symbol = gtk::Button::builder().icon_name("face-smile-symbolic").action_name("win.symbols").css_classes(["flat"]).build();
+
     vec![
         Tool::menu("table", icons::TABLE, &table_menu(ui)).of("table"),
         Tool::new("table-style", "stem-table-style-symbolic", &t!("Table Style"), &style).only_of("table"),
@@ -636,6 +691,7 @@ fn elements(ui: &Rc<Ui>) -> Vec<Tool> {
         engine("image-delete", "user-trash-symbolic", t!("Delete Image"), "win.run-image", "object.delete").only_of("image"),
         Tool::menu("note", icons::COMMENT, &note).placed(Placement::More),
         Tool::menu("link", icons::LINK, &link).placed(Placement::More),
+        Tool::new("symbol", "face-smile-symbolic", &t!("Symbols and Emoji…"), &symbol).placed(Placement::More),
     ]
 }
 

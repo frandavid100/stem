@@ -5,9 +5,9 @@ use gtk::{gdk, glib};
 use serde_json::json;
 use std::{cell::RefCell, rc::Rc};
 use stem::{
-    core::{CellRef, addr::col_to_letters},
-    engine::cmd::data::{FilterChoice, filter_choices_params},
-    t,
+    core::{CellRef, Value, addr::col_to_letters},
+    engine::{cmd::data::{FilterChoice, filter_choices_params}, display},
+    numbers, t,
 };
 
 const MAX_CHOICES: usize = 2000;
@@ -156,7 +156,7 @@ pub fn filter(ui: &Rc<Ui>, cell: CellRef, at: gdk::Rectangle) {
     search.grab_focus();
 }
 
-fn ask(ui: &Rc<Ui>, title: String, child: &impl IsA<gtk::Widget>, focus: &impl IsA<gtk::Widget>, done: impl FnOnce(&Rc<Ui>) + 'static) {
+fn ask(ui: &Rc<Ui>, title: String, child: &impl IsA<gtk::Widget>, focus: &impl IsA<gtk::Widget>, done: impl FnOnce(&Rc<Ui>) + 'static) -> adw::AlertDialog {
     let dialog = adw::AlertDialog::new(Some(&title), None);
     dialog.set_extra_child(Some(child));
     dialog.add_responses(&[("cancel", &t!("Cancel")), ("save", &t!("OK"))]);
@@ -164,12 +164,103 @@ fn ask(ui: &Rc<Ui>, title: String, child: &impl IsA<gtk::Widget>, focus: &impl I
     dialog.set_default_response(Some("save"));
     dialog.set_close_response("cancel");
     dialog.set_focus(Some(focus));
-    let ui = ui.clone();
+    let (ui, shown) = (ui.clone(), dialog.clone());
     glib::spawn_future_local(async move {
         if dialog.choose_future(Some(&ui.window)).await == "save" {
             done(&ui);
         }
     });
+    shown
+}
+
+/// Los símbolos que no están en el teclado. Los últimos usados se guardan con los ajustes.
+pub fn symbols(ui: &Rc<Ui>) {
+    let Some(page) = ui.page() else { return };
+    let recent: Vec<String> = super::recent::setting("symbols").split(' ').filter(|s| !s.is_empty()).map(String::from).collect();
+    let used = recent.clone();
+    posy_ui::symbols::show(&ui.window, &recent, move |symbol| {
+        super::recent::set("symbols", &posy_ui::symbols::remember(&used, symbol).join(" "));
+        page.grid.insert_text(symbol);
+    });
+}
+
+/// Un formato de número escrito a mano, con los del libro y unos ejemplos para partir de ellos.
+pub fn number_format(ui: &Rc<Ui>) {
+    let Some(page) = ui.page() else { return };
+    let (code, value, mine) = {
+        let doc = page.doc.borrow();
+        let (sheet, cell) = (doc.sheet(), doc.selection().active);
+        let known: Vec<String> = super::bar::formats().into_iter().map(|(_, code)| code).chain(numbers::examples().map(|(code, _)| code.to_string())).collect();
+        (doc.wb().styles.get(sheet.style_id(cell)).num_fmt.as_str().to_string(), sheet.value(cell), numbers::in_book(doc.wb(), &known, 6))
+    };
+    let value = if value == Value::Empty { Value::Number(1234.5) } else { value };
+    let region = page.doc.borrow().region();
+    let text = {
+        let page = page.clone();
+        move |code: &str, value: &Value| display::format(value, code, page.doc.borrow().wb()).text.trim().to_string()
+    };
+    let boxed = || gtk::ListBox::builder().selection_mode(gtk::SelectionMode::None).css_classes(["boxed-list"]).build();
+    let entry = adw::EntryRow::builder().title(t!("Format")).text(numbers::shown(&code, region)).activates_default(true).build();
+    let sample = gtk::Label::builder().ellipsize(gtk::pango::EllipsizeMode::End).css_classes(["numeric"]).build();
+    let result = adw::ActionRow::builder().title(t!("Result")).build();
+    result.add_suffix(&sample);
+    let list = boxed();
+    list.append(&entry);
+    list.append(&result);
+    let content = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(6).width_request(360).build();
+    content.append(&list);
+    let mine: Vec<(String, Value)> = mine.into_iter().map(|code| (code, value.clone())).collect();
+    let examples = numbers::examples().map(|(code, value)| (code.to_string(), value)).to_vec();
+    for (title, formats) in [(t!("In This Workbook"), mine), (t!("Examples"), examples)] {
+        if formats.is_empty() {
+            continue;
+        }
+        content.append(&gtk::Label::builder().label(title).xalign(0.0).margin_top(12).css_classes(["heading"]).build());
+        let list = boxed();
+        for (code, value) in formats {
+            let code = numbers::shown(&code, region);
+            let row = adw::ActionRow::builder().title(glib::markup_escape_text(&code)).activatable(true).build();
+            row.add_suffix(&gtk::Label::builder().label(text(&numbers::typed(&code, region).unwrap_or_default(), &value)).ellipsize(gtk::pango::EllipsizeMode::End).css_classes(["dim-label", "numeric"]).build());
+            row.connect_activated(glib::clone!(
+                #[weak]
+                entry,
+                move |_| {
+                    entry.set_text(&code);
+                    entry.grab_focus();
+                }
+            ));
+            list.append(&row);
+        }
+        content.append(&list);
+    }
+    let dialog = ask(
+        ui,
+        t!("Number Format"),
+        &content,
+        &entry,
+        glib::clone!(
+            #[weak]
+            entry,
+            move |ui| {
+                if let Some(code) = numbers::typed(&entry.text(), region) {
+                    ui.run("home.numberFormat", json!({"code": code}));
+                }
+                ui.take_keyboard();
+            }
+        ),
+    );
+    let check = glib::clone!(
+        #[weak]
+        dialog,
+        move |entry: &adw::EntryRow| {
+            let code = numbers::typed(&entry.text(), region);
+            dialog.set_response_enabled("save", code.is_some());
+            if code.is_some() || entry.text().is_empty() { entry.remove_css_class("error") } else { entry.add_css_class("error") }
+            sample.set_label(&code.map_or_else(|| "–".to_string(), |code| text(&code, &value)));
+        }
+    );
+    check(&entry);
+    entry.connect_changed(check);
 }
 
 /// Quien firma las notas y las respuestas.
