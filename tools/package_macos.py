@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Monta Stem.app para los Mac con chip de Apple, con GTK dentro, y la guarda en un DMG y un ZIP.
 
+Uso: package_macos.py SPARKLE, la carpeta de Sparkle descomprimido (`tools/get_sparkle.sh`).
+
 Se ejecuta en un Mac con el GTK de Homebrew, después de `cargo build --release`. Lo que la
 aplicación necesita saber de su sitio lo pone `src/system.rs` al arrancar."""
 import hashlib
@@ -8,8 +10,10 @@ import json
 import os
 from pathlib import Path
 import plistlib
+import re
 import shutil
 import subprocess
+import sys
 import tomllib
 
 import licenses
@@ -21,6 +25,10 @@ APP = DIST / 'Stem.app'
 CONTENTS = APP / 'Contents'
 SHARE = CONTENTS / 'Resources/share'
 LIB = CONTENTS / 'Resources/lib'
+# Quien tenga Stem en Mac busca ahí las versiones nuevas, firmadas con la clave que hace pareja con
+# esta. Van dentro de cada versión publicada: cambiarlas la deja sin actualizaciones.
+FEED = 'https://raw.githubusercontent.com/frandavid100/stem/actualizaciones-mac/appcast.xml'
+KEY = 'yPbq8Z/1lcfP+GQBulDl+UwSvy8qnQtYLPZCrmrwybg='
 KINDS = {
     'Excel workbook': (['xlsx', 'xltx'], ['org.openxmlformats.spreadsheetml.sheet', 'org.openxmlformats.spreadsheetml.template']),
     'Excel workbook with macros': (['xlsm', 'xltm'], ['org.openxmlformats.spreadsheetml.sheet.macroenabled', 'org.openxmlformats.spreadsheetml.template.macroenabled']),
@@ -28,6 +36,30 @@ KINDS = {
     'OpenDocument spreadsheet': (['ods', 'ots'], ['org.oasis-open.opendocument.spreadsheet', 'org.oasis-open.opendocument.spreadsheet-template']),
     'Text table': (['csv', 'tsv'], ['public.comma-separated-values-text', 'public.tab-separated-values-text']),
 }
+
+
+def build_number(version, sequence):
+    """El número que compara Sparkle, que crece en cada versión: 0.1.0-beta.2, paquete 1 → 100.1002.1.
+
+    Los de antes de Sparkle eran más pequeños: el de alpha.9 es 9.1."""
+    major, minor, patch, stage, step = re.fullmatch(r'(\d+)\.(\d+)\.(\d+)(?:-(alpha|beta|rc)\.(\d+))?', version).groups()
+    if int(minor) > 99 or int(patch) > 99 or int(step or 0) > 999:
+        raise SystemExit(f'{version} needs another build number')
+    stages = {'alpha': 0, 'beta': 1000, 'rc': 2000, None: 9000}
+    return f'{int(major) * 10000 + int(minor) * 100 + int(patch)}.{stages[stage] + int(step or 0)}.{sequence}'
+
+
+def add_sparkle(source, notices):
+    """Lo que hace falta para actualizarse, sin los servicios de las aplicaciones con sandbox ni las cabeceras."""
+    sparkle = CONTENTS / 'Frameworks/Sparkle.framework'
+    shutil.copytree(source / 'Sparkle.framework', sparkle, symlinks=True)
+    for name in ('XPCServices', 'Headers', 'PrivateHeaders', 'Modules'):
+        (sparkle / name).unlink(missing_ok=True)
+        shutil.rmtree(sparkle / 'Versions/B' / name, ignore_errors=True)
+    (notices / 'runtime/sparkle').mkdir(parents=True)
+    shutil.copy(source / 'LICENSE', notices / 'runtime/sparkle')
+    # En el orden en que se firman: de dentro afuera.
+    return [sparkle / 'Versions/B/Autoupdate', sparkle / 'Versions/B/Updater.app', sparkle]
 
 
 def run(*args, **options):
@@ -108,13 +140,18 @@ def main():
             'CFBundleExecutable': 'stem',
             'CFBundleIconFile': 'Stem',
             'CFBundlePackageType': 'APPL',
-            'CFBundleShortVersionString': version.split('-')[0],
-            'CFBundleVersion': version.rsplit('.', 1)[-1] + f'.{sequence}',
+            'CFBundleShortVersionString': version,
+            'CFBundleVersion': build_number(version, sequence),
             'CFBundleDevelopmentRegion': 'en',
             'CFBundleLocalizations': ['en', 'es'],
             'LSMinimumSystemVersion': minimum,
             'LSApplicationCategoryType': 'public.app-category.productivity',
             'NSHighResolutionCapable': True,
+            'SUFeedURL': FEED,
+            'SUPublicEDKey': KEY,
+            'SUEnableAutomaticChecks': True,
+            'SUVerifyUpdateBeforeExtraction': True,
+            'SURequireSignedFeed': True,
             'NSHumanReadableCopyright': 'David Prieto. GPL-3.0-or-later',
             # Sale en «Abrir con», pero no se queda con ningún tipo de archivo.
             'CFBundleDocumentTypes': [{
@@ -166,12 +203,13 @@ def main():
                 to = notices / 'runtime' / formula
                 to.mkdir(parents=True, exist_ok=True)
                 shutil.copy(file, to)
+    sparkle = add_sparkle(Path(sys.argv[1]).resolve(), notices)
     build = {'version': full, 'source': revision, 'architecture': 'arm64', 'macos_minimum': minimum,
              'signing': 'ad hoc, not notarized', 'libraries': [p.name for p in libraries],
              'homebrew': output('brew', 'list', '--versions').splitlines()}
     (CONTENTS / 'Resources/BUILD.json').write_text(json.dumps(build, indent=2) + '\n')
 
-    for part in [*libraries, *plugins, APP]:
+    for part in [*libraries, *plugins, *sparkle, APP]:
         run('codesign', '--force', '--sign', '-', part)
     run('codesign', '--verify', '--deep', '--strict', APP)
 

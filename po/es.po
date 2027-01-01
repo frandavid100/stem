@@ -1472,3 +1472,9 @@ msgstr "Mostrar la ecuación"
 
 msgid "Show R²"
 msgstr "Mostrar R²"
+
+msgid "Check for Updates…"
+msgstr "Buscar actualizaciones…"
+
+msgid "Check for Updates Automatically"
+msgstr "Buscar actualizaciones automáticamente"

@@ -13,6 +13,8 @@ jobs:
   publish:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
+    outputs:
+      mac: ${{ steps.appcast.outputs.version }}
     permissions:
       actions: read
       contents: write
@@ -47,6 +49,13 @@ jobs:
           [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[a-z]+\.[0-9]+)?-$SYSTEM\.[0-9]+$ ]]
           (cd assets && tr -d '\r' < SHA256SUMS > sums && mv sums SHA256SUMS && sha256sum --check SHA256SUMS && ls -l)
           test -f "docs/releases/v$version.md"
+          # Con la clave que lleva la propia aplicación: si no encaja, nadie podría actualizarse.
+          if [ -f assets/appcast.xml ]; then
+            mv assets/appcast.xml .
+            signature=$(sed -n 's/.*sparkle:edSignature="\([^"]*\)".*/\1/p' appcast.xml)
+            python3 tools/check_signature.py assets/*.zip "$signature" assets/*.zip
+            grep -q "/v$version/" appcast.xml
+          fi
           echo "VERSION=$version" >> "$GITHUB_ENV"
           echo "SOURCE=$source" >> "$GITHUB_ENV"
       - name: Publish
@@ -54,7 +63,46 @@ jobs:
           if gh release view "v$VERSION" > /dev/null 2>&1; then
             gh release edit "v$VERSION" --notes-file "docs/releases/v$VERSION.md"
             echo "$VERSION is already published: only its notes are updated"
+            rm -f appcast.xml
             exit
           fi
           gh release create "v$VERSION" assets/* --target "$SOURCE" --title "$TITLE ${VERSION%-*} (experimental)" \
             --notes-file "docs/releases/v$VERSION.md" --prerelease --latest=false
+      - name: Tell the Macs that have Stem
+        id: appcast
+        if: hashFiles('appcast.xml') != ''
+        run: |
+          # La dirección de esta lista va dentro de cada versión publicada: no se puede cambiar.
+          git init -q list && cd list
+          git config user.name github-actions
+          git config user.email 41898282+github-actions[bot]@users.noreply.github.com
+          git remote add origin "https://x-access-token:$GH_TOKEN@github.com/$GH_REPO"
+          if git ls-remote --exit-code origin refs/heads/actualizaciones-mac > /dev/null; then
+            git fetch -q --depth 1 origin actualizaciones-mac
+            git checkout -q -b actualizaciones-mac FETCH_HEAD
+          else
+            git checkout -q --orphan actualizaciones-mac
+          fi
+          cp ../appcast.xml . && git add appcast.xml
+          git commit -qm "Versions for Mac: $VERSION"
+          git push -q origin actualizaciones-mac
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+
+  update:
+    name: Update a Mac to what was published
+    needs: publish
+    if: needs.publish.outputs.mac
+    runs-on: macos-15
+    timeout-minutes: 20
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      VERSION: ${{ needs.publish.outputs.mac }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          gh release download "v$VERSION" --pattern '*.zip' --dir published
+          mkdir new && ditto -x -k published/*.zip new
+          python3 -m venv "$RUNNER_TEMP/python"
+          "$RUNNER_TEMP/python/bin/pip" install --quiet openpyxl cryptography
+          "$RUNNER_TEMP/python/bin/python" tools/test_mac_update.py new/Stem.app
