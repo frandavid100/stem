@@ -5,12 +5,16 @@ use crate::model::Workbook;
 /// Lo que ocupa un libro abierto por cada byte de sus hojas sin comprimir. Medido: 10 con una hoja
 /// de 574 MB, y 14 con seis millones de números sin formato.
 const OPEN: u64 = 15;
+/// Lo mismo en un ODS, que gasta más letras en cada celda. Medido con los 68 mayores que teníamos, de
+/// 100 a 860 MB: entre 2 y 4, y 7,5 el que más.
+const OPEN_ODS: u64 = 8;
 /// Lo que hace falta además por cada celda mientras se guarda.
 const SAVE: u64 = 300;
 const SMALL: u64 = 100 << 20;
 
 pub fn can_open(bytes: &[u8]) -> bool {
-    enough(sheets(bytes), free())
+    let (size, each) = sheets(bytes);
+    enough(size, each, free())
 }
 
 pub fn can_save(wb: &Workbook) -> bool {
@@ -19,26 +23,30 @@ pub fn can_save(wb: &Workbook) -> bool {
     need < 5 * SMALL || free().is_none_or(|free| need < free)
 }
 
-fn enough(size: u64, free: Option<u64>) -> bool {
-    size < SMALL || free.is_none_or(|free| size.saturating_mul(OPEN) < free)
+fn enough(size: u64, each: u64, free: Option<u64>) -> bool {
+    size < SMALL || free.is_none_or(|free| size.saturating_mul(each) < free)
 }
 
-/// Los bytes de las hojas sin comprimir. Lo que no es un ZIP cuenta entero, y lo cifrado, que por
+/// Los bytes de las hojas sin comprimir, y lo que ocupará abierto cada uno. Lo que no es un ZIP cuenta entero, y lo cifrado, que por
 /// fuera no dice cuánto tiene, como si se comprimiera a la octava parte.
-fn sheets(bytes: &[u8]) -> u64 {
+fn sheets(bytes: &[u8]) -> (u64, u64) {
     let len = bytes.len() as u64;
     let Ok(mut zip) = zip::ZipArchive::new(std::io::Cursor::new(bytes)) else {
-        return if bytes.starts_with(&[0xd0, 0xcf, 0x11, 0xe0]) { len.saturating_mul(8) } else { len };
+        return (if bytes.starts_with(&[0xd0, 0xcf, 0x11, 0xe0]) { len.saturating_mul(8) } else { len }, OPEN);
     };
-    let mut size = 0u64;
+    let (mut size, mut each) = (0u64, OPEN);
     for i in 0..zip.len() {
         if let Ok(file) = zip.by_index_raw(i)
-            && file.name().is_ok_and(|n| n.starts_with("xl/worksheets/") || n == "content.xml")
+            && let Ok(name) = file.name()
+            && (name.starts_with("xl/worksheets/") || name == "content.xml")
         {
+            if name == "content.xml" {
+                each = OPEN_ODS;
+            }
             size = size.saturating_add(file.size());
         }
     }
-    size
+    (size, each)
 }
 
 /// La memoria que queda sin cerrar nada, en bytes.
@@ -105,11 +113,15 @@ mod tests {
     #[test]
     fn only_a_huge_workbook_is_refused_and_only_without_memory() {
         let gb = 1 << 30;
-        assert!(enough(50 << 20, Some(0)));
-        assert!(enough(574 << 20, Some(9 * gb)));
-        assert!(!enough(574 << 20, Some(4 * gb)));
-        assert!(enough(574 << 20, None));
+        assert!(enough(50 << 20, OPEN, Some(0)));
+        assert!(enough(574 << 20, OPEN, Some(9 * gb)));
+        assert!(!enough(574 << 20, OPEN, Some(4 * gb)));
+        assert!(enough(574 << 20, OPEN, None));
         assert!(free().is_some_and(|f| f > 0));
-        assert_eq!(sheets(b"a;b"), 3);
+        assert_eq!(sheets(b"a;b"), (3, OPEN));
+        let mut zip = zip::ZipWriter::new(std::io::Cursor::new(vec![]));
+        zip.start_file("content.xml", zip::write::SimpleFileOptions::default()).unwrap();
+        std::io::Write::write_all(&mut zip, b"<a/>").unwrap();
+        assert_eq!(sheets(&zip.finish().unwrap().into_inner()), (4, OPEN_ODS));
     }
 }

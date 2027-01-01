@@ -140,7 +140,13 @@ pub fn popup(popover: &impl IsA<gtk::Popover>, parent: &impl IsA<gtk::Widget>, x
     popover.set_has_arrow(false);
     popover.set_halign(gtk::Align::Start);
     popover.set_pointing_to(Some(&gdk::Rectangle::new(x as i32, y as i32, 1, 1)));
-    popover.connect_closed(|p| {
+    let owner = parent.as_ref().clone().downgrade();
+    let had_keyboard = parent.as_ref().has_focus();
+    popover.connect_closed(move |p| {
+        // Si la acción cambia lo que se ve, GTK puede llevarse el teclado al primer botón de la ventana.
+        if let Some(owner) = owner.upgrade().filter(|_| had_keyboard) {
+            owner.grab_focus();
+        }
         // La acción elegida se ejecuta después de cerrarse: hay que dejarle el menú vivo.
         let p = p.clone();
         glib::idle_add_local_once(move || p.unparent());
@@ -345,6 +351,16 @@ impl Ui {
         view.add_bottom_bar(&bar.toolbar.root);
         let _ = ui.bar.set(bar);
         ui.connect();
+        // En la hoja, Tab pasa de celda: para salir de ella con el teclado está F6.
+        let weak = Rc::downgrade(&ui);
+        let tops = [formula_bar.upcast::<gtk::Widget>(), header.upcast()];
+        posy_ui::access::cycle_zones(&ui.window, move || {
+            let Some(ui) = weak.upgrade() else { return vec![] };
+            let sheet = ui.page().map(|page| page.grid.keyboard_place());
+            let panel = ui.sidebar.get().map(|sidebar| sidebar.panel.root.clone().upcast());
+            let bar = ui.bar.get().map(|bar| bar.toolbar.root.clone());
+            sheet.into_iter().chain(panel).chain(bar).chain(tops.iter().cloned()).collect()
+        });
         WINDOWS.with_borrow_mut(|w| w.push(ui.clone()));
         ui.window.present();
         ui

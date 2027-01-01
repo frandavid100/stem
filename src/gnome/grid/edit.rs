@@ -186,6 +186,12 @@ impl Grid {
         self.imp().editor.is_visible() && self.imp().editor.grab_focus()
     }
 
+    /// Lo que tiene el teclado en la hoja: la celda en la que se escribe o, si no, la hoja.
+    pub fn keyboard_place(&self) -> gtk::Widget {
+        let editor = &self.imp().editor;
+        if self.is_editing() && editor.is_visible() { editor.clone().upcast() } else { self.clone().upcast() }
+    }
+
     /// Empieza a escribir. `clear` quita lo que había, como al teclear sobre una celda.
     pub fn start_edit(&self, mode: Mode, clear: bool) {
         self.begin(mode, clear);
