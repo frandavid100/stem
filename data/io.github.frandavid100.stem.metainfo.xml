@@ -65,8 +65,8 @@
         <ul>
           <li>Changes that a protected sheet doesn't allow, such as merging cells or creating tables, are no longer made.</li>
           <li xml:lang="es">Ya no se hacen los cambios que una hoja protegida no permite, como combinar celdas o crear tablas.</li>
-          <li>Screen readers say the cell you are in and what is selected. F6 goes round the parts of the window, and charts and images can be chosen with the keyboard.</li>
-          <li xml:lang="es">Los lectores de pantalla dicen en qué celda estás y qué hay seleccionado. F6 recorre las partes de la ventana, y los gráficos e imágenes se pueden elegir con el teclado.</li>
+          <li>On Linux, screen readers say the cell you are in and what is selected. F6 goes round the parts of the window, and charts and images can be chosen with the keyboard.</li>
+          <li xml:lang="es">En Linux, los lectores de pantalla dicen en qué celda estás y qué hay seleccionado. F6 recorre las partes de la ventana, y los gráficos e imágenes se pueden elegir con el teclado.</li>
           <li>Inserting and deleting rows and columns keeps links, formats, objects and the height of turned text.</li>
           <li xml:lang="es">Insertar y eliminar filas y columnas conserva los enlaces, los formatos, los objetos y la altura del texto girado.</li>
           <li>Print areas with several ranges, or with a table, are kept when saving.</li>
