@@ -79,7 +79,6 @@ fn shown_section(section: &[Piece], region: &Region) -> String {
         match piece {
             Piece::Literal(text) => out.push_str(text),
             Piece::Bracket(text) => out.push_str(&format!("[{}]", bracket(text, region, false))),
-            Piece::Word(word) if is_spanish(region) && word.eq_ignore_ascii_case("general") => out.push_str("Estándar"),
             Piece::Word(word) if is_spanish(region) && !is_half_day(word) => out.push_str(&word.replace('y', "a").replace('Y', "A")),
             Piece::Word(word) => out.push_str(word),
             Piece::Other(c) => out.push(separator(section, i, *c, region)),
@@ -137,7 +136,7 @@ pub fn typed(text: &str, region: &Region) -> Option<String> {
                 Piece::Bracket(text) => code.push_str(&format!("[{}]", bracket(text, region, true))),
                 Piece::Word(word) => {
                     let exponent = word.eq_ignore_ascii_case("e") && matches!(section.get(i + 1), Some(Piece::Other('+' | '-')));
-                    let general = word.eq_ignore_ascii_case("general") || is_spanish(region) && word.to_lowercase() == "estándar";
+                    let general = word.eq_ignore_ascii_case("general") || word.to_lowercase() == "estándar";
                     if general {
                         code.push_str("General");
                     } else if is_half_day(word) || digits && exponent {
@@ -216,7 +215,7 @@ mod tests {
             ("dd/mm/yyyy", "dd/mm/aaaa"),
             ("h:mm AM/PM", "h:mm AM/PM"),
             ("[Red]-0.0%;[>=1.5]0", "[Rojo]-0,0%;[>=1,5]0"),
-            ("General\" kg\"", "Estándar\" kg\""),
+            ("General\" kg\"", "General\" kg\""),
             ("mm:ss.00", "mm:ss,00"),
             ("0.00E+00", "0,00E+00"),
             ("_-* #,##0.00\\ \"€\"_-;_-@_-", "_-* #.##0,00\\ \"€\"_-;_-@_-"),
@@ -235,7 +234,7 @@ mod tests {
     #[test]
     fn loose_words_become_text() {
         let es = region("es-ES");
-        for (here, code) in [("0 kg", "0 \"kg\""), ("0 m", "0 \"m\""), ("0,5 días", "0.5 \"días\""), ("0 por hora", "0 \"por hora\""), ("d \"de\" mmmm", "d \"de\" mmmm"), ("d de mmmm", "d \"de\" mmmm")] {
+        for (here, code) in [("0 kg", "0 \"kg\""), ("0 m", "0 \"m\""), ("0,5 días", "0.5 \"días\""), ("Estándar", "General"), ("0 por hora", "0 \"por hora\""), ("d \"de\" mmmm", "d \"de\" mmmm"), ("d de mmmm", "d \"de\" mmmm")] {
             assert_eq!(typed(here, es).as_deref(), Some(code), "{here}");
         }
     }

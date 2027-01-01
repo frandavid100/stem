@@ -278,15 +278,18 @@ impl Bar {
         ];
         let wrap = toggle("stem-wrap-symbolic", t!("Wrap Text"));
         let merge = toggle(icons::MERGE, t!("Merge Cells"));
-        let turns = [toggle("object-rotate-left-symbolic", t!("Rotate Text Up")), toggle("object-rotate-right-symbolic", t!("Rotate Text Down"))];
+        let turns = [toggle("stem-text-up-symbolic", t!("Rotate Text Up")), toggle("stem-text-down-symbolic", t!("Rotate Text Down"))];
         let angle = gtk::SpinButton::with_range(-90.0, 90.0, 15.0);
         angle.set_tooltip_text(Some(&t!("Text Angle")));
         angle.set_width_chars(4);
+        // Si no, no dejaría escribir el signo de grado.
+        angle.set_numeric(false);
         angle.connect_input(|s| Some(s.text().trim().trim_end_matches('°').trim().parse().map_err(|_| ())));
         angle.connect_output(|s| {
             s.set_text(&format!("{}°", s.value()));
             glib::Propagation::Stop
         });
+        angle.update();
         let align = menu_button("format-justify-left-symbolic", t!("Alignment"));
         let as_widgets = |b: &[gtk::ToggleButton; 3]| b.clone().map(|b| b.upcast::<gtk::Widget>());
         let (h, v) = (as_widgets(&align_h), as_widgets(&align_v));
