@@ -832,7 +832,7 @@ impl Grid {
             _ => self.merged_in(sheet, selection.active),
         };
         // Al editar, el editor ya está en la celda y el borde no puede llegar tarde.
-        let animate = adw::is_animations_enabled(self) && imp.edit.borrow().is_none() && !imp.dragged.get();
+        let animate = posy_ui::animates(self) && imp.edit.borrow().is_none() && !imp.dragged.get();
         let view = [g.head.0, g.head.1, g.size.0, g.size.1];
         let offset = glide.frame((sheet.uid.get(), range), edges(&g.rect(range)), view, clock.frame_time(), animate, |a, b| a.0 == b.0);
         if glide.is_moving() && !imp.gliding.replace(true) {
@@ -844,6 +844,11 @@ impl Grid {
             });
         }
         offset
+    }
+
+    /// El borde de la selección va todavía de camino a su celda.
+    pub fn is_gliding(&self) -> bool {
+        self.imp().glide.borrow().is_moving()
     }
 
     /// El editor crece más que su celda y tapa el borde de la selección: lleva el suyo alrededor.
