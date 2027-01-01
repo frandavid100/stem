@@ -996,6 +996,36 @@ msgstr "El texto resultante es demasiado largo. Reemplaza en menos celdas."
 msgid "The selection has no visible rows to copy."
 msgstr "La selección no tiene filas visibles que copiar."
 
+msgid "Changing conditional formatting isn't allowed on this protected sheet (Review › Unprotect Sheet)."
+msgstr "La hoja está protegida y no deja cambiar las reglas de color."
+
+msgid "Creating a table isn't allowed on this protected sheet (Review › Unprotect Sheet)."
+msgstr "La hoja está protegida y no deja crear tablas."
+
+msgid "Data validation isn't allowed on this protected sheet (Review › Unprotect Sheet)."
+msgstr "La hoja está protegida y no deja cambiar qué valores se permiten."
+
+msgid "Deleting cells isn't allowed on this protected sheet (Review › Unprotect Sheet)."
+msgstr "La hoja está protegida y no deja eliminar celdas."
+
+msgid "Filtering isn't allowed on this protected sheet (Review › Unprotect Sheet)."
+msgstr "La hoja está protegida y no deja filtrar."
+
+msgid "Formatting columns isn't allowed on this protected sheet (Review › Unprotect Sheet)."
+msgstr "La hoja está protegida y no deja cambiar las columnas."
+
+msgid "Formatting rows isn't allowed on this protected sheet (Review › Unprotect Sheet)."
+msgstr "La hoja está protegida y no deja cambiar las filas."
+
+msgid "Inserting cells isn't allowed on this protected sheet (Review › Unprotect Sheet)."
+msgstr "La hoja está protegida y no deja insertar celdas."
+
+msgid "Merging cells isn't allowed on this protected sheet (Review › Unprotect Sheet)."
+msgstr "La hoja está protegida y no deja combinar ni separar celdas."
+
+msgid "Sorting isn't allowed on this protected sheet (Review › Unprotect Sheet)."
+msgstr "La hoja está protegida y no deja ordenar."
+
 msgid "The sheet is protected with a password. Unprotect it first (Review › Unprotect Sheet)."
 msgstr "La hoja está protegida con contraseña."
 
