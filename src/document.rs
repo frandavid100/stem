@@ -945,7 +945,15 @@ fn percent_text(wb: &Workbook, sheet: &Sheet, cell: CellRef) -> Option<String> {
 }
 
 fn app_region() -> &'static Region {
-    region::find(&i18n::region_tag()).unwrap_or_else(region::default_region)
+    static FOUND: std::sync::OnceLock<&Region> = std::sync::OnceLock::new();
+    FOUND.get_or_init(|| region::find(&i18n::region_tag()).unwrap_or_else(region::default_region))
+}
+
+/// Mira la región y el idioma. Hay que llamarla antes de leer un libro mientras GTK arranca: GTK
+/// cambia el entorno, y otro hilo no puede leerlo a la vez.
+pub fn know_region() {
+    app_region();
+    i18n::is_spanish();
 }
 
 fn read(name: &str, bytes: &[u8], password: Option<&str>) -> Result<(Workbook, Vec<String>), OpenError> {
