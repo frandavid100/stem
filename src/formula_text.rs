@@ -137,14 +137,11 @@ pub fn mentions(text: &str, locale: FormulaLocale) -> Vec<Mention> {
     out
 }
 
-/// Funciones cuyo nombre empieza así, con su firma, para completar lo que se escribe.
-pub fn completions(prefix: &str, locale: FormulaLocale) -> Vec<(String, &'static str)> {
+/// Funciones cuyo nombre empieza así, para completar lo que se escribe.
+pub fn completions(prefix: &str, locale: FormulaLocale) -> Vec<String> {
     let prefix = prefix.to_uppercase();
-    let mut out: Vec<_> = gridcraft_engine::functions::all()
-        .iter()
-        .map(|f| (local_name(f.name, locale).to_string(), f.signature))
-        .filter(|(name, _)| name.starts_with(&prefix))
-        .collect();
+    let names = crate::function_help::FUNCTIONS.iter().map(|f| local_name(&f.name, locale));
+    let mut out: Vec<_> = names.filter(|name| name.starts_with(&prefix)).map(str::to_string).collect();
     out.sort();
     out.truncate(8);
     out

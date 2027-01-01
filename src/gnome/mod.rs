@@ -4,15 +4,18 @@ mod check;
 mod check_books;
 mod dialogs;
 mod files;
+mod functions;
 mod grid;
 mod limits;
 mod printing;
-mod subtotals;
+mod queries;
 mod recent;
 mod review;
 mod rules;
+mod shapes;
 mod sidebar;
 mod start;
+mod subtotals;
 mod ui;
 mod updates;
 
@@ -70,6 +73,7 @@ const CSS: &str = "
 sheet-grid { color: @accent_color; }
 .cell-editor text { padding: 0; }
 textview.cell-editor { padding: 1px 3px; }
+.shape-writer, .shape-writer text { padding: 0; background: transparent; }
 .formula-bar { padding: 0 6px 6px 6px; }
 .formula-bar textview, .formula-bar textview text { background: transparent; }
 .formula-field { background: alpha(currentColor, 0.08); border-radius: 9px; }
@@ -82,6 +86,8 @@ textview.cell-editor { padding: 1px 3px; }
 .rule-choice { padding: 3px; min-height: 24px; min-width: 24px; }
 .rule-choice:checked { background: none; box-shadow: inset 0 0 0 2px @accent_color; }
 .completion row { padding: 5px 6px; }
+.completion label.signature { padding: 5px 10px 0 10px; }
+.completion label.dim-label { padding: 5px 10px; }
 .cell-hint { padding: 6px 9px; border-radius: 9px; background: @popover_bg_color; color: @popover_fg_color; box-shadow: 0 1px 5px 1px alpha(black, 0.12), 0 0 0 1px alpha(black, 0.08); }
 .sheet-list row { padding: 9px 6px 8px 6px; margin-bottom: 4px; }
 .stats { font-feature-settings: \"tnum\"; font-weight: normal; }

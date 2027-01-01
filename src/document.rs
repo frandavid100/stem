@@ -317,6 +317,47 @@ impl Document {
         Ok(())
     }
 
+    /// Inserta los datos de otros archivos, o cambia de dónde salen, con los importes con céntimos.
+    pub fn insert_data(&mut self, id: &str, params: Json, amounts: &[String]) -> Result<Json, String> {
+        let old: Vec<String> = params["name"].as_str().and_then(|name| self.loaded(name)).map(|t| t.columns.iter().map(|c| c.name.clone()).collect()).unwrap_or_default();
+        let group = self.session.group_begin(if id == "query.create" { "Create Query" } else { "Edit Query" }).map_err(|e| explain(&e))?;
+        let done = match self.session.execute(id, params) {
+            Ok(done) => done,
+            Err(e) => {
+                let _ = self.session.group_rollback(group);
+                return Err(explain(&e));
+            }
+        };
+        let columns: Vec<String> = done["query"]
+            .as_str()
+            .and_then(|name| self.loaded(name))
+            .filter(|t| t.range.height() > 1)
+            .map(|t| {
+                // Una columna que ya estaba tiene el formato que le haya puesto quien la usa.
+                let new = t.columns.iter().enumerate().filter(|(_, c)| amounts.contains(&c.name) && !old.contains(&c.name));
+                new.map(|(i, _)| {
+                    let col = t.range.start.col + i as u32;
+                    RangeRef::new(CellRef::new(t.range.start.row + 1, col), CellRef::new(t.range.end.row, col)).a1()
+                })
+                .collect()
+            })
+            .unwrap_or_default();
+        if !columns.is_empty() {
+            let _ = self.session.execute("home.numberFormat", json!({"sheet": done["sheet"], "range": columns.join(","), "code": crate::queries::AMOUNT}));
+        }
+        self.session.group_end(group).map_err(|e| explain(&e))?;
+        self.forget_after_typing(false);
+        Ok(done)
+    }
+
+    /// La tabla en la que están los datos de una consulta.
+    fn loaded(&self, query: &str) -> Option<&gridcraft_model::Table> {
+        let wb = self.wb();
+        let table = wb.queries.iter().find(|q| q.name == query)?.load.table.as_deref()?;
+        let (sheet, index) = wb.table(table)?;
+        wb.sheet(sheet)?.tables.get(index)
+    }
+
     /// El texto que se va a pegar no es lo último que se copió aquí.
     fn is_foreign(&self, params: &Json) -> bool {
         let trim = |t: &str| t.trim_end_matches(['\r', '\n']).to_string();
@@ -503,6 +544,25 @@ impl Document {
     pub fn select(&mut self, ranges: &[RangeRef], active: CellRef) {
         let list = ranges.iter().map(RangeRef::a1).collect::<Vec<_>>().join(",");
         let _ = self.run("selection.set", json!({"range": list, "active": active.a1()}));
+    }
+
+    /// Varias órdenes que se deshacen juntas. Si una falla, no queda nada hecho.
+    pub(crate) fn as_one_step<T>(&mut self, label: &str, run: impl FnOnce(&mut Document) -> Result<T, String>) -> Result<T, String> {
+        let group = self.session.group_begin(label).map_err(|e| explain(&e))?;
+        let done = run(self);
+        let end = if done.is_ok() { self.session.group_end(group).map(|_| ()) } else { self.session.group_rollback(group) };
+        end.map_err(|e| explain(&e))?;
+        done
+    }
+
+    /// Hace algo como si la celda activa fuera A1, y vuelve a lo que estaba seleccionado.
+    pub(crate) fn from_first_cell<T>(&mut self, run: impl FnOnce(&mut Document) -> T) -> T {
+        let before = self.session.active_mut().map(|s| std::mem::replace(&mut s.selection, Selection::at(CellRef::default())));
+        let done = run(self);
+        if let (Some(state), Some(before)) = (self.session.active_mut(), before) {
+            state.selection = before;
+        }
+        done
     }
 
     /// Lo que se edita de una celda, en el idioma y la región de quien escribe.
@@ -702,6 +762,27 @@ impl Document {
         self.session.group_end(group).map_err(|e| explain(&e))?;
         self.forget_after_typing(false);
         Ok(())
+    }
+
+    /// Varias órdenes seguidas que se deshacen de una vez. La primera que dé un `id` de forma lo pone en
+    /// las siguientes; su respuesta es la que se devuelve.
+    pub(crate) fn in_one_step(&mut self, label: &str, steps: Vec<(&str, Json)>) -> Result<Json, String> {
+        let run = |s: &mut Session| {
+            let mut first = Json::Null;
+            for (i, (id, mut params)) in steps.into_iter().enumerate() {
+                if let Some(shape) = first.get("shape") {
+                    params["id"] = shape.clone();
+                }
+                let done = s.execute(id, params)?;
+                if i == 0 {
+                    first = done;
+                }
+            }
+            Ok(first)
+        };
+        let done = self.session.grouped(label, run).map_err(|e| explain(&e))?;
+        self.forget_after_typing(false);
+        Ok(done)
     }
 
     fn number_format(&self, sheet: usize, cell: CellRef) -> String {
@@ -947,6 +1028,10 @@ fn explain(error: &EngineError) -> String {
         EngineError::BadParams { msg, .. } => msg,
         e => &e.to_string(),
     };
+    // Lo mismo con muchas palabras, y a veces con el sitio de sus menús donde se quita.
+    if error.contains("protected sheet") || error.ends_with("(Review › Allow Edit Ranges).") {
+        return crate::protect::refusal();
+    }
     let table = error.strip_prefix("The sheet has a table named ").and_then(|e| e.strip_suffix(", and the open workbook uses that name."));
     match table {
         Some(name) => crate::t!("This sheet has a table named “{name}”, and there is already another one in the workbook.", name = name),
@@ -960,7 +1045,7 @@ pub fn write_pdf(path: &Path, bytes: &[u8]) -> Result<(), String> {
 }
 
 /// Un fallo del disco, para quien no sabe qué es un «os error 13».
-fn disk_error(e: &std::io::Error) -> String {
+pub(crate) fn disk_error(e: &std::io::Error) -> String {
     use std::io::ErrorKind::*;
     match e.kind() {
         NotFound => crate::t!("The file or its folder no longer exists."),
