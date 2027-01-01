@@ -1,6 +1,6 @@
 //! Datos de otros archivos: elegirlos, ver cómo llegan, insertarlos como una tabla y actualizarla.
 use super::{
-    files,
+    files, recent,
     ui::{Page, Ui},
 };
 use adw::prelude::*;
@@ -20,6 +20,10 @@ use stem::{
 
 /// Más columnas no se miran antes de insertar, y crear sus etiquetas tarda.
 const COLUMNS: usize = 40;
+
+/// Los libros que pueden leer otros archivos: su ruta y los sitios que lee.
+const PASSES: &str = "data-sources";
+const MOST_PASSES: usize = 200;
 
 /// La ventana con la que se eligen los datos, nuevos o de una tabla que ya está.
 struct Window {
@@ -450,9 +454,16 @@ async fn allowed(ui: &Rc<Ui>, page: &Rc<Page>, name: Option<&str>) -> bool {
         }
         let of = doc.wb().queries.iter().filter(|q| name.is_none_or(|n| q.name == n));
         let mut places: Vec<String> = of.filter_map(|q| q.source.location()).map(|p| files::shown(Path::new(p))).collect();
+        places.sort();
         places.dedup();
         places
     };
+    // Lo que ya se permitió a este libro no se vuelve a preguntar mientras lea lo mismo.
+    let pass = page.doc.borrow().path.as_ref().map(|path| format!("{}\t{}", path.display(), places.join("\t")));
+    let passes = recent::setting(PASSES);
+    if pass.as_ref().is_some_and(|pass| passes.lines().any(|p| p == pass)) {
+        return page.doc.borrow_mut().run("query.allow", json!({})).is_ok();
+    }
     let body = t!("This workbook takes data from other files on this computer. Let it only if you trust whoever made it.");
     let alert = adw::AlertDialog::new(Some(&t!("Read Other Files?")), Some(&format!("{body}\n\n{}", places.join("\n"))));
     alert.add_responses(&[("cancel", &t!("Cancel")), ("read", &t!("Read"))]);
@@ -460,6 +471,11 @@ async fn allowed(ui: &Rc<Ui>, page: &Rc<Page>, name: Option<&str>) -> bool {
     alert.set_close_response("cancel");
     if alert.choose_future(Some(&ui.window)).await != "read" {
         return false;
+    }
+    if let Some(pass) = pass {
+        let kept = passes.lines().rev().take(MOST_PASSES - 1).collect::<Vec<_>>();
+        let all: Vec<&str> = kept.into_iter().rev().chain([pass.as_str()]).collect();
+        recent::set(PASSES, &all.join("\n"));
     }
     page.doc.borrow_mut().run("query.allow", json!({})).is_ok()
 }
@@ -488,6 +504,7 @@ pub fn refresh(ui: &Rc<Ui>, all: bool) {
         page.lock(true);
         ui.busy.start();
         let mut problems: Vec<(String, String)> = Vec::new();
+        let mut rows = 0.0;
         for name in &names {
             let (wb, sources) = {
                 let doc = page.doc.borrow();
@@ -495,8 +512,9 @@ pub fn refresh(ui: &Rc<Ui>, all: bool) {
             };
             let read = gio::spawn_blocking(move || read_ahead(&wb, sources)).await.unwrap_or_else(|_| Err(t!("Stem found something in it that it does not understand.")));
             let done = read.and_then(|read| with_sources(&page, read, |page| page.doc.borrow_mut().run("query.refresh", json!({"name": name}))));
-            if let Err(e) = done {
-                problems.push((name.clone(), queries::explain(&e)));
+            match done {
+                Ok(done) => rows += done["rows"].as_f64().unwrap_or_default(),
+                Err(e) => problems.push((name.clone(), queries::explain(&e))),
             }
         }
         ui.busy.stop();
@@ -506,7 +524,8 @@ pub fn refresh(ui: &Rc<Ui>, all: bool) {
             page.focus();
         }
         if problems.is_empty() {
-            return ui.toast(&t!("Data updated"));
+            let rows = display::format(&Value::Number(rows), "#,##0", page.doc.borrow().wb()).text.trim().to_string();
+            return ui.toast(&t!("Data updated. Rows: {n}", n = rows));
         }
         let several = names.len() > 1;
         let text: Vec<String> = problems.into_iter().map(|(name, why)| if several { format!("{name}: {why}") } else { why }).collect();

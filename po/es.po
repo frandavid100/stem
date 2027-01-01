@@ -1614,8 +1614,8 @@ msgstr "No se han podido actualizar los datos"
 msgid "The data that was there is still the same."
 msgstr "Los datos que había siguen igual."
 
-msgid "Data updated"
-msgstr "Datos actualizados"
+msgid "Data updated. Rows: {n}"
+msgstr "Datos actualizados. Filas: {n}"
 
 msgid "This data does not come from a file"
 msgstr "Estos datos no vienen de un archivo"

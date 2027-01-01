@@ -1234,9 +1234,9 @@ impl Ui {
             extra.push(run_item(t!("Remove Link"), "run-link", "edit.clearHyperlinks", json!({})));
         }
         section(&menu, extra);
-        let update = item(t!("Update Data"), "win.data-refresh");
-        update.set_attribute_value("hidden-when", Some(&"action-disabled".to_variant()));
-        section(&menu, [update]);
+        if stem::engine::cmd::query::query_at_selection(page.doc.borrow().state()).is_some() {
+            section(&menu, [item(t!("Update Data"), "win.data-refresh")]);
+        }
         popup(&gtk::PopoverMenu::from_model(Some(&menu)), &page.grid, x, y);
     }
 }
