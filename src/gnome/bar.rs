@@ -1,5 +1,6 @@
 //! La barra inferior: el formato de la celda y un menú por cada cosa que puede haber en la hoja.
 use super::{
+    hear,
     ui::{Ui, close, item, run_item, section},
 };
 use adw::prelude::*;
@@ -196,14 +197,14 @@ impl Bar {
         formats.add_css_class("navigation-sidebar");
         for (name, _) in self::formats() {
             let line = gtk::Box::new(gtk::Orientation::Horizontal, 18);
-            line.append(&gtk::Label::builder().label(name).xalign(0.0).hexpand(true).build());
+            line.append(&gtk::Label::builder().label(&name).xalign(0.0).hexpand(true).build());
             line.append(&gtk::Label::builder().css_classes(["dim-label", "numeric"]).build());
             line.set_margin_top(6);
             line.set_margin_bottom(6);
-            formats.append(&line);
+            formats.append(&hear::row(&line, &name, ""));
         }
         let custom = gtk::Label::builder().label(t!("Custom…")).xalign(0.0).margin_top(6).margin_bottom(6).build();
-        formats.append(&custom);
+        formats.append(&hear::row(&custom, &t!("Custom…"), ""));
         let decimals = row(&[
             push("stem-decimal-less-symbolic", t!("Fewer Decimals"), ui, "home.decreaseDecimal", json!({})).upcast_ref(),
             push("stem-decimal-more-symbolic", t!("More Decimals"), ui, "home.increaseDecimal", json!({})).upcast_ref(),
@@ -236,6 +237,8 @@ impl Bar {
             .build();
         let size = gtk::SpinButton::with_range(1.0, 409.0, 1.0);
         size.set_digits(1);
+        size.update_property(&[gtk::accessible::Property::Label(&t!("Font Size"))]);
+        font.update_property(&[gtk::accessible::Property::Label(&t!("Font"))]);
         size.connect_input(|s| Some(s.text().trim().replace(',', ".").parse().map_err(|_| ())));
         size.connect_output(|s| {
             // Los decimales solo se ven cuando los hay.
@@ -564,9 +567,11 @@ impl Bar {
         self.format.set_label(&format_name(style.num_fmt.as_str()));
         for (i, (_, code)) in formats().iter().enumerate() {
             let sample = if matches!(value, Value::Number(_)) { value.clone() } else { Value::Number(1234.5) };
-            let label = self.formats.row_at_index(i as i32).and_then(|r| r.child()).and_then(|b| b.last_child()).and_downcast::<gtk::Label>();
-            if let Some(label) = label {
-                label.set_label(display::format(&sample, code, wb).text.trim());
+            let Some(row) = self.formats.row_at_index(i as i32) else { continue };
+            if let Some(label) = row.child().and_then(|b| b.last_child()).and_downcast::<gtk::Label>() {
+                let shown = display::format(&sample, code, wb).text;
+                label.set_label(shown.trim());
+                row.update_property(&[gtk::accessible::Property::Description(shown.trim())]);
             }
         }
         self.bold.set_active(style.font.bold);

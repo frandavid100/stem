@@ -1,6 +1,6 @@
 //! Datos de otros archivos: elegirlos, ver cómo llegan, insertarlos como una tabla y actualizarla.
 use super::{
-    files, places, recent,
+    files, hear, places, recent,
     ui::{Page, Ui},
 };
 use adw::prelude::*;
@@ -128,7 +128,8 @@ impl Window {
         let caption = gtk::Box::new(gtk::Orientation::Horizontal, 12);
         caption.append(&title);
         caption.append(&amount);
-        let sample = gtk::ScrolledWindow::builder().vexpand(true).min_content_height(180).css_classes(["card"]).overflow(gtk::Overflow::Hidden).build();
+        let sample = gtk::ScrolledWindow::builder().vexpand(true).min_content_height(180).css_classes(["card"]).overflow(gtk::Overflow::Hidden).accessible_role(gtk::AccessibleRole::Group).build();
+        sample.update_property(&[gtk::accessible::Property::Label(&t!("Preview"))]);
         let data = gtk::Box::new(gtk::Orientation::Vertical, 12);
         for widget in [options.upcast_ref::<gtk::Widget>(), caption.upcast_ref(), sample.upcast_ref()] {
             data.append(widget);
@@ -158,6 +159,9 @@ impl Window {
             .content_width(620)
             .child(&view)
             .build();
+        if name.is_none() {
+            dialog.set_focus(Some(&folder));
+        }
         // Para elegir entre dos cosas basta con una ventana pequeña.
         let fit = glib::clone!(
             #[weak]
@@ -328,7 +332,7 @@ impl Window {
 
     fn fail(&self, why: &str) {
         self.problem.set_description(Some(&glib::markup_escape_text(why)));
-        self.stack.set_visible_child_name("problem");
+        self.turn("problem");
     }
 
     fn show(&self, look: Look) {
@@ -368,7 +372,23 @@ impl Window {
         self.look.replace(Some(look));
         self.filling.set(false);
         self.accept.set_sensitive(true);
-        self.stack.set_visible_child_name("data");
+        self.turn("data");
+    }
+
+    /// Mientras se leía no había dónde tener el teclado: sigue en lo primero que se enseña.
+    fn turn(&self, name: &str) {
+        if self.stack.visible_child_name().is_some_and(|n| n != name) {
+            self.stack.set_visible_child_name(name);
+            hear::leave(&self.ui.window);
+            // Lo nuevo todavía no tiene su sitio.
+            glib::idle_add_local_once(glib::clone!(
+                #[weak(rename_to = stack)]
+                self.stack,
+                move || {
+                    stack.child_focus(gtk::DirectionType::TabForward);
+                }
+            ));
+        }
     }
 
     fn accept(self: &Rc<Self>) {

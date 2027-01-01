@@ -445,6 +445,7 @@ impl Ui {
                 }
             }
         ));
+        super::hear::name_dialogs(&self.window);
         // Cerrado un diálogo, se sigue en la hoja: el menú del que salió ya no existe para devolverle el teclado.
         self.window.connect_visible_dialog_notify(glib::clone!(
             #[weak(rename_to = ui)]
