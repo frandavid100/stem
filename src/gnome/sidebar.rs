@@ -1,7 +1,6 @@
 //! El panel lateral: la pieza común, con las hojas y la búsqueda de Stem.
 use super::{
-    dialogs,
-    review, start,
+    dialogs, hear, review, start,
     ui::{Page, Place, Ui, item, main_menu, run_item},
 };
 use adw::prelude::*;
@@ -431,7 +430,8 @@ impl Sidebar {
         if entry.protected {
             line.append(&gtk::Image::builder().icon_name("channel-secure-symbolic").tooltip_text(t!("Protected sheet")).css_classes(["dim-label"]).build());
         }
-        let row = gtk::ListBoxRow::builder().child(&content).build();
+        let about: Vec<String> = [(entry.hidden, t!("Hidden sheet")), (entry.protected, t!("Protected sheet"))].into_iter().filter(|(on, _)| *on).map(|(_, text)| text).collect();
+        let row = hear::row(&content, &entry.name, &about.join(", "));
         // Una hoja que es solo un gráfico se ve, pero no se mueve ni cambia de nombre.
         let Place::Sheet(index) = entry.place else {
             row.add_controller(self.after_click());
@@ -445,6 +445,23 @@ impl Sidebar {
             row,
             move |x: f64, y: f64| this.menu(&row, index, x, y)
         );
+        let keys = gtk::EventControllerKey::new();
+        keys.connect_key_pressed(glib::clone!(
+            #[strong]
+            open,
+            #[weak]
+            row,
+            #[upgrade_or]
+            glib::Propagation::Proceed,
+            move |_, key, _, state| {
+                if key != gdk::Key::Menu && !(key == gdk::Key::F10 && state.contains(gdk::ModifierType::SHIFT_MASK)) {
+                    return glib::Propagation::Proceed;
+                }
+                open(row.width() as f64 / 2.0, row.height() as f64 / 2.0);
+                glib::Propagation::Stop
+            }
+        ));
+        row.add_controller(keys);
         let click = gtk::GestureClick::builder().button(gdk::BUTTON_SECONDARY).build();
         click.connect_pressed(glib::clone!(
             #[strong]
@@ -634,6 +651,7 @@ impl Sidebar {
     fn rename(self: &Rc<Self>, row: &gtk::ListBoxRow, index: usize) {
         let Some((_, Entry { name, .. })) = self.sheet(index) else { return };
         let entry = gtk::Entry::builder().text(&name).max_length(31).activates_default(false).build();
+        entry.update_property(&[gtk::accessible::Property::Label(&t!("Sheet Name"))]);
         let popover = gtk::Popover::builder().child(&entry).build();
         entry.connect_activate(glib::clone!(
             #[weak(rename_to = this)]
@@ -648,6 +666,15 @@ impl Sidebar {
                 }
             }
         ));
+        let ui = self.ui.clone();
+        popover.connect_closed(move |_| {
+            let ui = ui.clone();
+            glib::idle_add_local_once(move || {
+                if let Some(ui) = ui.upgrade() {
+                    ui.take_keyboard();
+                }
+            });
+        });
         self.popup(&popover, row, row.width() as f64 / 2.0, row.height() as f64);
         entry.grab_focus();
     }

@@ -1,5 +1,5 @@
 //! Imprimir, exportar a PDF y preparar la página de una hoja.
-use super::{files, ui::Ui};
+use super::{files, hear, ui::Ui};
 use adw::prelude::*;
 use gtk::{gio, glib};
 use std::{cell::Cell, path::Path, rc::Rc, time::Duration};
@@ -155,7 +155,7 @@ impl Header {
             let entry = entry(names[i].clone(), &texts[i]);
             let list = gtk::ListBox::builder().selection_mode(gtk::SelectionMode::None).css_classes(["navigation-sidebar"]).build();
             let fields = printing::fields();
-            fields.iter().for_each(|(_, name)| list.append(&gtk::Label::builder().label(name).xalign(0.0).build()));
+            fields.iter().for_each(|(_, name)| list.append(&hear::row(&gtk::Label::builder().label(name).xalign(0.0).build(), name, "")));
             let popover = gtk::Popover::builder().child(&list).build();
             list.connect_row_activated(glib::clone!(
                 #[weak]
@@ -229,7 +229,7 @@ struct Form {
 fn read<T>(row: &adw::EntryRow, parse: impl Fn(&str) -> Option<T>) -> Option<Option<T>> {
     let text = row.text();
     let value = if text.trim().is_empty() { Some(None) } else { parse(text.trim()).map(Some) };
-    if value.is_some() { row.remove_css_class("error") } else { row.add_css_class("error") }
+    hear::set_wrong(row, value.is_none());
     value
 }
 
@@ -250,6 +250,7 @@ impl Form {
         let titles = [t!("Left"), t!("Right"), t!("Top"), t!("Bottom")];
         let sides: [adw::SpinRow; 4] = std::array::from_fn(|i| {
             let row = adw::SpinRow::with_range(0.0, 20.0 * unit, 0.1);
+            hear::name_number(&row);
             row.set_digits(2);
             row.set_title(&format!("{} ({name})", titles[i]));
             row.set_value(f64::from(before.margins[i]) * unit);
@@ -268,6 +269,7 @@ impl Form {
         let (fits, names): (Vec<Fit>, Vec<String>) = fits.into_iter().unzip();
         let fit = combo(t!("Scale"), &names, fits.iter().position(|f| *f == now).unwrap_or_default());
         let percent = adw::SpinRow::with_range(10.0, 400.0, 5.0);
+        hear::name_number(&percent);
         percent.set_title(&t!("Percentage"));
         percent.set_value(before.scale.into());
 
@@ -354,7 +356,7 @@ impl Form {
         for (header, spec) in [(&self.header, &mut new.header), (&self.footer, &mut new.footer)] {
             *spec = printing::header(spec, &header.read());
             let long = spec.chars().count() > printing::LONGEST_HEADER;
-            header.texts.iter().for_each(|t| if long { t.add_css_class("error") } else { t.remove_css_class("error") });
+            header.texts.iter().for_each(|t| hear::set_wrong(t, long));
             if long {
                 return None;
             }
@@ -400,7 +402,7 @@ pub fn page_setup(ui: &Rc<Ui>) {
     header.pack_end(&apply);
     let view = adw::ToolbarView::builder().content(&form.page()).build();
     view.add_top_bar(&header);
-    let dialog = adw::Dialog::builder().title(t!("Page Setup")).content_width(480).content_height(650).child(&view).default_widget(&apply).build();
+    let dialog = adw::Dialog::builder().title(t!("Page Setup")).content_width(480).content_height(650).child(&view).default_widget(&apply).focus_widget(&form.paper).build();
 
     let wait: Rc<Cell<u32>> = Rc::default();
     let changed = {
