@@ -1141,7 +1141,7 @@ impl Ui {
         }
     }
 
-    fn context_menu(self: &Rc<Self>, x: f64, y: f64) {
+    pub fn context_menu(self: &Rc<Self>, x: f64, y: f64) {
         let Some(page) = self.page() else { return };
         let menu = gio::Menu::new();
         let object = page.grid.selected_object();
