@@ -1575,10 +1575,10 @@ msgstr "cm"
 msgid "Actual Size"
 msgstr "Tamaño real"
 
-msgid "All Columns on One Page"
-msgstr "Todas las columnas en una página"
+msgid "Fit to Width"
+msgstr "Ajustar al ancho"
 
-msgid "Everything on One Page"
+msgid "All on One Page"
 msgstr "Todo en una página"
 
 msgid "{wide} × {tall} Pages"
@@ -1587,8 +1587,8 @@ msgstr "{wide} × {tall} páginas"
 msgid "As in the File"
 msgstr "Como en el archivo"
 
-msgid "Fit"
-msgstr "Ajuste"
+msgid "Scale"
+msgstr "Escala"
 
 msgid "Cells, Such as A1:F40"
 msgstr "Celdas, por ejemplo A1:F40"
@@ -1641,14 +1641,17 @@ msgstr "Nombre del archivo"
 msgid "Date"
 msgstr "Fecha"
 
-msgid "Page"
-msgstr "Página"
-
-msgid "Pages"
-msgstr "Páginas"
-
 msgid "Sheet"
 msgstr "Hoja"
 
 msgid "Folder"
 msgstr "Carpeta"
+
+msgid "Custom Margins"
+msgstr "Personalizados"
+
+msgid "Total"
+msgstr "Total"
+
+msgid "Middle"
+msgstr "Centro"

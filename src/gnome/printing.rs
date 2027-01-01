@@ -149,7 +149,7 @@ struct Header {
 impl Header {
     fn new(title: String, spec: &str) -> Header {
         let texts = printing::header_texts(spec);
-        let names = [t!("Left"), t!("Center"), t!("Right")];
+        let names = [t!("Left"), t!("Middle"), t!("Right")];
         let row = adw::ExpanderRow::builder().title(title).use_markup(false).subtitle_lines(1).build();
         let texts: [adw::EntryRow; 3] = std::array::from_fn(|i| {
             let entry = entry(names[i].clone(), &texts[i]);
@@ -243,7 +243,7 @@ impl Form {
         let orientation = combo(t!("Orientation"), &[t!("Portrait"), t!("Landscape")], (before.orientation == Orientation::Landscape).into());
 
         let named = printing::margins_named(&before.margins);
-        let margins = combo(t!("Margins"), &[t!("Normal"), t!("Narrow"), t!("Wide"), t!("Custom")], named.unwrap_or(3));
+        let margins = combo(t!("Margins"), &[t!("Normal"), t!("Narrow"), t!("Wide"), t!("Custom Margins")], named.unwrap_or(3));
         let (unit, name) = if printing::in_inches() { (1.0, t!("in")) } else { (2.54, t!("cm")) };
         let titles = [t!("Left"), t!("Right"), t!("Top"), t!("Bottom")];
         let sides: [adw::SpinRow; 4] = std::array::from_fn(|i| {
@@ -255,7 +255,7 @@ impl Form {
         });
 
         let now = Fit::of(&before);
-        let mut fits = vec![(Fit::Actual, t!("Actual Size")), (Fit::Columns, t!("All Columns on One Page")), (Fit::Page, t!("Everything on One Page")), (Fit::Percent, t!("Percentage"))];
+        let mut fits = vec![(Fit::Actual, t!("Actual Size")), (Fit::Columns, t!("Fit to Width")), (Fit::Page, t!("All on One Page")), (Fit::Percent, t!("Percentage"))];
         if now == Fit::Kept {
             let text = match before.fit_to {
                 Some((wide, tall)) if wide > 0 && tall > 0 => t!("{wide} × {tall} Pages", wide = wide, tall = tall),
@@ -264,7 +264,7 @@ impl Form {
             fits.insert(0, (Fit::Kept, text));
         }
         let (fits, names): (Vec<Fit>, Vec<String>) = fits.into_iter().unzip();
-        let fit = combo(t!("Fit"), &names, fits.iter().position(|f| *f == now).unwrap_or_default());
+        let fit = combo(t!("Scale"), &names, fits.iter().position(|f| *f == now).unwrap_or_default());
         let percent = adw::SpinRow::with_range(10.0, 400.0, 5.0);
         percent.set_title(&t!("Percentage"));
         percent.set_value(before.scale.into());

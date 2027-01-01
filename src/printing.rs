@@ -181,8 +181,8 @@ pub fn fields() -> [(char, String); 6] {
 /// Cómo se ve ese código mientras se escribe.
 pub fn field(code: char) -> Option<String> {
     let name = match code {
-        'P' => t!("Page"),
-        'N' => t!("Pages"),
+        'P' => t!("Number"),
+        'N' => t!("Total"),
         'A' => t!("Sheet"),
         'F' => t!("File"),
         'Z' => t!("Folder"),
