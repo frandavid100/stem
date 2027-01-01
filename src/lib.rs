@@ -16,6 +16,7 @@ pub mod printing;
 pub mod reach;
 pub mod recovery;
 pub mod search;
+pub mod subtotals;
 pub mod system;
 
 pub use gridcraft_core as core;

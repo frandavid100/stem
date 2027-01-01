@@ -507,3 +507,88 @@ fn error_bars_are_put_changed_kept_and_removed() {
     assert!(bars(&back).is_empty());
     std::fs::remove_file(&path).unwrap();
 }
+
+fn sales() -> Document {
+    let mut doc = Document::blank("Prueba".into());
+    for (row, fields) in [["Zona", "Mes", "Ventas"], ["Norte", "Enero", "10"], ["Sur", "Enero", "5"], ["norte", "Febrero", "20"], ["Sur", "Febrero", "7"]].iter().enumerate() {
+        for (col, text) in fields.iter().enumerate() {
+            doc.enter(0, CellRef::new(row as u32, col as u32), text, false, false).unwrap();
+        }
+    }
+    doc
+}
+
+#[test]
+fn subtotals_are_put_redone_and_removed() {
+    use stem::subtotals::{Choice, Function, list, scattered};
+    let mut doc = sales();
+    let found = list(&doc).unwrap();
+    assert!(!found.done && found.columns[2].numbers && !found.columns[1].numbers);
+    assert!(scattered(doc.wb(), doc.sheet(), found.range, 0));
+    let before = doc.wb().clone();
+    let steps = doc.state().undo.len();
+    let mut choice = Choice { range: found.range, by: 0, function: Function::Sum, columns: vec![2] };
+    doc.put_subtotals(&choice).unwrap();
+    assert_eq!(doc.state().undo.len(), steps + 1);
+    let value = |doc: &Document, a1: &str| doc.sheet().value(cell(a1)).as_f64();
+    assert_eq!([value(&doc, "C4"), value(&doc, "C7"), value(&doc, "C8")], [Some(30.0), Some(12.0), Some(42.0)]);
+    let level = |doc: &Document, row: u32| doc.sheet().rows.get(&row).map_or(0, |r| r.outline);
+    assert_eq!((0..9).map(|r| level(&doc, r)).collect::<Vec<_>>(), [0, 2, 2, 1, 2, 2, 1, 0, 0]);
+
+    // Otra vez, con otra función: sustituyen a los que había.
+    let found = list(&doc).unwrap();
+    assert!(found.done);
+    (choice.range, choice.function) = (found.range, Function::Count);
+    doc.put_subtotals(&choice).unwrap();
+    assert_eq!([value(&doc, "C4"), value(&doc, "C7"), value(&doc, "C8")], [Some(2.0), Some(2.0), Some(4.0)]);
+    assert_eq!(level(&doc, 1), 2);
+
+    let range = list(&doc).unwrap().range;
+    doc.remove_subtotals(range).unwrap();
+    assert_eq!(list(&doc).unwrap().range.a1(), "A1:C5");
+    assert!((0..9).all(|r| level(&doc, r) == 0));
+    for _ in 0..3 {
+        doc.run("edit.undo", serde_json::json!({})).unwrap();
+    }
+    assert!(stem::engine::outline::max_level(&doc.sheet().rows) == 0 && doc.sheet().used_range() == before.sheet(0).unwrap().used_range());
+    assert_eq!(doc.edit_text(cell("A3")), "Sur");
+}
+
+#[test]
+fn blank_cells_stay_with_the_group_above() {
+    use stem::subtotals::{Choice, Function, list, scattered};
+    let mut doc = Document::blank("Prueba".into());
+    for (a1, text) in [("A1", "Zona"), ("B1", "Ventas"), ("A2", "Norte"), ("B2", "1"), ("B3", "2"), ("A4", "Sur"), ("B4", "3"), ("B5", "4")] {
+        doc.enter(0, cell(a1), text, false, false).unwrap();
+    }
+    let range = list(&doc).unwrap().range;
+    assert!(!scattered(doc.wb(), doc.sheet(), range, 0));
+    doc.put_subtotals(&Choice { range, by: 0, function: Function::Max, columns: vec![1] }).unwrap();
+    assert_eq!(["B4", "B7", "B8"].map(|c| doc.sheet().value(cell(c)).as_f64()), [Some(2.0), Some(4.0), Some(4.0)]);
+}
+
+#[test]
+#[ignore]
+fn subtotals_speed() {
+    use stem::subtotals::{Choice, Function, list};
+    for (rows, groups) in [(2000u32, 200u32), (20000, 200), (20000, 2000)] {
+        let mut text = String::from("a,b,c\n");
+        for i in 0..rows { text += &format!("n{:05},{i},{}\n", i / (rows / groups), i * 2); }
+        let mut doc = Document::from_bytes("x.csv".as_ref(), text.as_bytes(), None).unwrap();
+        let range = list(&doc).unwrap().range;
+        let t = std::time::Instant::now();
+        doc.put_subtotals(&Choice { range, by: 0, function: Function::Sum, columns: vec![1, 2] }).unwrap();
+        println!("{rows} filas, {groups} grupos: {} ms", t.elapsed().as_millis());
+    }
+}
+#[test]
+#[ignore]
+fn zz_split() {
+    use serde_json::json;
+    let mut text = String::from("a,b,c\n");
+    for i in 0..20000 { text += &format!("n{:05},{i},{}\n", i / 100, i * 2); }
+    let mut doc = Document::from_bytes("x.csv".as_ref(), text.as_bytes(), None).unwrap();
+    for (id, p) in [("home.insertRows", json!({"rows":"10002:10002"})), ("home.insertRows", json!({"rows":"9002:9002"})), ("cell.set", json!({"cell":"A10002","input":"x"})), ("cell.set", json!({"cell":"B10002","input":"=SUBTOTAL(9,B9902:B10001)"})), ("cell.set", json!({"cell":"C10002","input":"=SUBTOTAL(9,C9902:C10001)"})), ("home.bold", json!({"range":"A10002:C10002","on":true})), ("data.group", json!({"rows":"9902:10001"})),("home.insertRows", json!({"rows":"8002:8002"}))] {
+        doc.session.grouped("x", |s| { let t = std::time::Instant::now(); s.execute(id, p)?; println!("{id} {} us", t.elapsed().as_micros()); Ok(()) }).unwrap();
+    }
+}
