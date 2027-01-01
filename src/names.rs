@@ -108,11 +108,11 @@ pub fn can_be(wb: &Workbook, index: usize, name: &str) -> bool {
 /// Pone el nombre a lo seleccionado y devuelve sus celdas, para decirlo.
 pub fn name_selection(doc: &mut Document, name: &str) -> Result<String, String> {
     if name.contains(char::is_whitespace) {
-        return Err(t!("Names can't have spaces"));
+        return Err(t!("Names can’t have spaces"));
     }
     // El motor lo cambiaría sin avisar.
     if doc.wb().name(name, doc.sheet_index()).is_some() {
-        return Err(t!("“{name}” already exists, and it isn't a group of cells", name = name));
+        return Err(t!("“{name}” already exists, and it isn’t a group of cells", name = name));
     }
     let ranges = without_merges(doc.sheet(), &doc.selection().ranges);
     let refers = formula(&doc.sheet().name, &ranges);
@@ -126,7 +126,7 @@ pub fn change(doc: &mut Document, index: usize, name: &str, cells: Option<&str>)
     let wb = doc.wb().clone();
     let old = wb.names.get(index).ok_or_else(|| t!("That name no longer exists"))?;
     if name.contains(char::is_whitespace) {
-        return Err(t!("Names can't have spaces"));
+        return Err(t!("Names can’t have spaces"));
     }
     let refers = match cells {
         None => old.formula.clone(),

@@ -117,7 +117,7 @@ impl Document {
         let (sheet, col) = (self.sheet_index(), self.selection().current().start.col);
         let rows: Vec<(u32, Vec<String>)> = self.texts().iter().map(|(row, text)| (*row, split(text, separator))).filter(|(_, parts)| parts.len() > 1).collect();
         let (Some(first), Some(last)) = (rows.first().map(|r| r.0), rows.last().map(|r| r.0)) else {
-            return Err(crate::t!("The selected texts don't have that separator"));
+            return Err(crate::t!("The selected texts don’t have that separator"));
         };
         let more = rows.iter().map(|(_, parts)| parts.len() as u32 - 1).max().unwrap_or(0);
         // Una parte que cayera dentro de unas celdas combinadas no se vería.

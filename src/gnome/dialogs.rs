@@ -160,10 +160,10 @@ pub fn filter(ui: &Rc<Ui>, cell: CellRef, at: gdk::Rectangle) {
     search.grab_focus();
 }
 
-fn ask(ui: &Rc<Ui>, title: String, child: &impl IsA<gtk::Widget>, focus: &impl IsA<gtk::Widget>, done: impl FnOnce(&Rc<Ui>) + 'static) -> adw::AlertDialog {
+fn ask(ui: &Rc<Ui>, title: String, label: String, child: &impl IsA<gtk::Widget>, focus: &impl IsA<gtk::Widget>, done: impl FnOnce(&Rc<Ui>) + 'static) -> adw::AlertDialog {
     let dialog = adw::AlertDialog::new(Some(&title), None);
     dialog.set_extra_child(Some(child));
-    dialog.add_responses(&[("cancel", &t!("Cancel")), ("save", &t!("OK"))]);
+    dialog.add_responses(&[("cancel", &t!("Cancel")), ("save", &label)]);
     dialog.set_response_appearance("save", adw::ResponseAppearance::Suggested);
     dialog.set_default_response(Some("save"));
     dialog.set_close_response("cancel");
@@ -244,6 +244,7 @@ pub fn number_format(ui: &Rc<Ui>) {
     let dialog = ask(
         ui,
         t!("Number Format"),
+        t!("Apply"),
         &content,
         &entry,
         glib::clone!(
@@ -291,7 +292,7 @@ pub fn note(ui: &Rc<Ui>) {
     view.buffer().set_text(&text);
     let frame = gtk::ScrolledWindow::builder().child(&view).min_content_height(120).css_classes(["card"]).build();
     let buffer = view.buffer();
-    ask(ui, t!("Note in {cell}", cell = cell.a1()), &frame, &view, move |ui| {
+    ask(ui, t!("Note in {cell}", cell = cell.a1()), t!("Apply"), &frame, &view, move |ui| {
         let (a, b) = buffer.bounds();
         let new = buffer.text(&a, &b, false);
         if new.trim().is_empty() {
@@ -309,8 +310,10 @@ pub fn link(ui: &Rc<Ui>) {
         let cell = doc.selection().active;
         (cell, doc.sheet().hyperlinks.get(&cell).map(|l| l.target.clone()).unwrap_or_default(), doc.sheet().value(cell).is_empty())
     };
-    let entry = gtk::Entry::builder().text(target).placeholder_text(t!("Web address or cell")).activates_default(true).build();
-    ask(ui, t!("Link in {cell}", cell = cell.a1()), &entry.clone(), &entry.clone(), move |ui| {
+    let entry = gtk::Entry::builder().text(&target).placeholder_text(t!("Web address or cell")).activates_default(true).build();
+    let label = if target.is_empty() { t!("Insert") } else { t!("Apply") };
+    let text = entry.clone();
+    let dialog = ask(ui, t!("Link in {cell}", cell = cell.a1()), label, &entry.clone(), &entry.clone(), move |ui| {
         let mut to = entry.text().trim().to_string();
         if to.is_empty() {
             return;
@@ -326,6 +329,9 @@ pub fn link(ui: &Rc<Ui>) {
         }
         ui.run("insert.link", params);
     });
+    let check = move |text: &gtk::Entry| dialog.set_response_enabled("save", !text.text().trim().is_empty());
+    check(&text);
+    text.connect_changed(check);
 }
 
 /// Cambia un nombre o las celdas que nombra.
@@ -345,7 +351,7 @@ pub fn name(ui: &Rc<Ui>, index: usize) {
     list.append(&place);
     let wb = page.doc.borrow().wb().clone();
     let (title_row, place_row) = (title.clone(), place.clone());
-    let dialog = ask(ui, t!("Edit Name"), &list, &title.clone(), move |ui| {
+    let dialog = ask(ui, t!("Edit Name"), t!("Apply"), &list, &title.clone(), move |ui| {
         let (new, to) = (title.text().trim().to_string(), place.text().trim().to_string());
         if new == name && to == cells {
             return;
@@ -414,7 +420,7 @@ pub fn protect_sheet(ui: &Rc<Ui>, sheet: usize) {
     list.append(&again);
     let book = wb.clone();
     let (cells_row, password_row, again_row) = (cells.clone(), password.clone(), again.clone());
-    let dialog = ask(ui, t!("Protect “{name}”", name = name), &list, &cells.clone(), move |ui| {
+    let dialog = ask(ui, t!("Protect “{name}”", name = name), t!("Protect"), &list, &cells.clone(), move |ui| {
         let text = cells.text();
         let to = if text.trim().is_empty() { Some(Vec::new()) } else { names::parse(&wb, Some(sheet), &text).map(|(_, ranges)| ranges) };
         let to = to.filter(|_| free.is_some() && text != before);
@@ -475,7 +481,7 @@ fn ask_to_unprotect(ui: &Rc<Ui>, sheet: usize, wrong: bool) {
         return;
     }
     let entry = gtk::PasswordEntry::builder().show_peek_icon(true).activates_default(true).placeholder_text(t!("Password")).build();
-    let dialog = ask(ui, t!("Unprotect “{name}”", name = name), &entry.clone(), &entry.clone(), move |ui| {
+    let dialog = ask(ui, t!("Unprotect “{name}”", name = name), t!("Unprotect"), &entry.clone(), &entry.clone(), move |ui| {
         if remove(ui, &entry.text()).is_err() {
             ask_to_unprotect(ui, sheet, true);
         }
@@ -492,7 +498,7 @@ pub fn overwrite(ui: &Rc<Ui>, from: stem::core::RangeRef, to: CellRef) {
     let dialog = adw::AlertDialog::new(Some(&t!("Replace the Data There?")), Some(&t!("The cells where you dropped the selection already have data.")));
     dialog.add_responses(&[("cancel", &t!("Cancel")), ("replace", &t!("Replace"))]);
     dialog.set_response_appearance("replace", adw::ResponseAppearance::Destructive);
-    dialog.set_default_response(Some("replace"));
+    dialog.set_default_response(Some("cancel"));
     dialog.set_close_response("cancel");
     let ui = ui.clone();
     glib::spawn_future_local(async move {
@@ -508,7 +514,7 @@ pub fn chart_title(ui: &Rc<Ui>) {
     let Some(object) = page.grid.selected_object() else { return };
     let title = page.doc.borrow().sheet().charts.iter().find(|c| c.id == object.id).and_then(|c| c.title.clone()).unwrap_or_default();
     let entry = gtk::Entry::builder().text(title).activates_default(true).build();
-    ask(ui, t!("Chart Title"), &entry.clone(), &entry.clone(), move |ui| {
+    ask(ui, t!("Chart Title"), t!("Apply"), &entry.clone(), &entry.clone(), move |ui| {
         ui.run("chart.set", json!({"chart": object.id, "title": entry.text().as_str()}));
     });
 }
@@ -612,7 +618,7 @@ pub fn chart_errors(ui: &Rc<Ui>) {
         }
     ));
     which.connect_selected_notify(move |which| show(which.selected() as usize));
-    ask(ui, t!("Error Bars"), &list.clone(), &kind.clone(), move |ui| {
+    ask(ui, t!("Error Bars"), t!("Apply"), &list.clone(), &kind.clone(), move |ui| {
         let (which, chosen) = (which.selected() as usize, kind.selected());
         let targets = if which == 0 { &bars[..] } else { &bars[which - 1..which] };
         let (plus, minus) = (plus.text().trim().to_string(), minus.text().trim().to_string());
@@ -736,7 +742,7 @@ pub fn chart_trendline(ui: &Rc<Ui>) {
     kind.notify("selected");
     show(0);
     which.connect_selected_notify(move |which| show(which.selected() as usize));
-    ask(ui, t!("Trendline"), &list.clone(), &kind.clone(), move |ui| {
+    ask(ui, t!("Trendline"), t!("Apply"), &list.clone(), &kind.clone(), move |ui| {
         let (which, chosen) = (which.selected() as usize, kind.selected() as usize);
         let targets = if which == 0 { &lines[..] } else { &lines[which - 1..which] };
         let mut params = json!({"chart": object.id, "on": chosen > 0});
@@ -826,7 +832,7 @@ pub fn shortcuts(ui: &Rc<Ui>) {
                 (t!("Fill Down"), "<Control>d"),
                 (t!("Fill Right"), "<Control>r"),
                 (t!("Sum"), "<Alt>equal"),
-                (t!("Today's Date"), "<Control>semicolon"),
+                (t!("Today’s Date"), "<Control>semicolon"),
                 (t!("Number Format"), "<Control>1"),
                 (t!("Filter"), "<Control><Shift>l"),
                 (t!("Group Rows or Columns"), "<Shift><Alt>Right"),

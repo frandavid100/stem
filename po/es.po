@@ -1395,9 +1395,6 @@ msgstr "Esta fórmula lee otro libro con el que el tuyo ya no está vinculado."
 msgid "No free object ids are left for the sheet's objects."
 msgstr "El libro no admite más objetos."
 
-msgid "OK"
-msgstr "Aceptar"
-
 msgid "{place} and {n} more"
 msgstr "{place} y {n} más"
 
@@ -1515,7 +1512,7 @@ msgstr "Las celdas donde has soltado la selección ya tienen datos."
 msgid "Paste What Was Just Copied"
 msgstr "Pegar lo que se acaba de copiar"
 
-msgid "Today's Date"
+msgid "Today’s Date"
 msgstr "Fecha de hoy"
 
 msgid "The Data Around, Then Everything"
@@ -1731,7 +1728,7 @@ msgstr "Separar texto en columnas…"
 msgid "Split Text into Columns"
 msgstr "Separar texto en columnas"
 
-msgid "The selected texts don't have that separator"
+msgid "The selected texts don’t have that separator"
 msgstr "Los textos seleccionados no tienen ese separador"
 
 msgid "Select texts from a single column"
@@ -1815,7 +1812,7 @@ msgstr "Ir a una celda, o poner nombre a las seleccionadas"
 msgid "Name"
 msgstr "Nombre"
 
-msgid "Names can't have spaces"
+msgid "Names can’t have spaces"
 msgstr "Los nombres no pueden llevar espacios"
 
 msgid "That name no longer exists"
@@ -1824,7 +1821,7 @@ msgstr "Ese nombre ya no existe"
 msgid "Write cells such as B2:B9"
 msgstr "Escribe celdas, como B2:B9"
 
-msgid "“{name}” already exists, and it isn't a group of cells"
+msgid "“{name}” already exists, and it isn’t a group of cells"
 msgstr "«{name}» ya existe, y no es un grupo de celdas"
 
 msgid "“{name}” deleted"
@@ -1902,7 +1899,7 @@ msgstr "Valores permitidos…"
 msgid "Allowed Values"
 msgstr "Valores permitidos"
 
-msgid "This Value Is Not Allowed Here"
+msgid "Value Not Allowed Here"
 msgstr "Aquí no se admite este valor"
 
 msgid "This cell only takes the values in its list."
@@ -2595,7 +2592,7 @@ msgstr "Esta hoja, desde {cell}"
 msgid "Preview"
 msgstr "Vista previa"
 
-msgid "The Data Could Not Be Read"
+msgid "Could Not Read the Data"
 msgstr "No se han podido leer los datos"
 
 msgid "Choose Another Source"
@@ -2625,10 +2622,10 @@ msgstr "{n} filas"
 msgid "{n} rows from {files} files"
 msgstr "{n} filas de {files} archivos"
 
-msgid "The Data Could Not Be Inserted"
+msgid "Could Not Insert the Data"
 msgstr "No se han podido insertar los datos"
 
-msgid "The Data Could Not Be Updated"
+msgid "Could Not Update the Data"
 msgstr "No se han podido actualizar los datos"
 
 msgid "The data that was there is still the same."
