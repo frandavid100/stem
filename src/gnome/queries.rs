@@ -536,6 +536,7 @@ fn update(ui: &Rc<Ui>, page: Rc<Page>, names: Vec<String>, chosen: Vec<String>) 
         ui.busy.start();
         let mut problems: Vec<(String, String)> = Vec::new();
         let mut rows = 0.0;
+        let mut unread = 0.0;
         for name in &names {
             let (wb, sources) = {
                 let doc = page.doc.borrow();
@@ -544,7 +545,10 @@ fn update(ui: &Rc<Ui>, page: Rc<Page>, names: Vec<String>, chosen: Vec<String>) 
             let read = gio::spawn_blocking(move || read_ahead(&wb, sources)).await.unwrap_or_else(|_| Err(t!("Stem found something in it that it does not understand.")));
             let done = read.and_then(|read| with_sources(&page, read, |page| page.doc.borrow_mut().run("query.refresh", json!({"name": name}))));
             match done {
-                Ok(done) => rows += done["rows"].as_f64().unwrap_or_default(),
+                Ok(done) => {
+                    rows += done["rows"].as_f64().unwrap_or_default();
+                    unread += done["errors"].as_f64().unwrap_or_default();
+                }
                 Err(e) => problems.push((name.clone(), queries::explain(&e))),
             }
         }
@@ -555,8 +559,12 @@ fn update(ui: &Rc<Ui>, page: Rc<Page>, names: Vec<String>, chosen: Vec<String>) 
             page.focus();
         }
         if problems.is_empty() {
-            let rows = display::format(&Value::Number(rows), "#,##0", page.doc.borrow().wb()).text.trim().to_string();
-            return ui.toast(&t!("Data updated. Rows: {n}", n = rows));
+            let count = |n: f64| display::format(&Value::Number(n), "#,##0", page.doc.borrow().wb()).text.trim().to_string();
+            return ui.toast(&if unread > 0.0 {
+                t!("Data updated. Rows: {n}. Cells that could not be read: {m}", n = count(rows), m = count(unread))
+            } else {
+                t!("Data updated. Rows: {n}", n = count(rows))
+            });
         }
         let several = names.len() > 1;
         let text: Vec<String> = problems.into_iter().map(|(name, why)| if several { format!("{name}: {why}") } else { why }).collect();
