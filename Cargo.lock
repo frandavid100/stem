@@ -1981,7 +1981,7 @@ dependencies = [
 [[package]]
 name = "posy-ui"
 version = "0.1.0"
-source = "git+https://github.com/frandavid100/posy-ui?rev=895337f56ebefd0e542c453626afd2074e5434b6#895337f56ebefd0e542c453626afd2074e5434b6"
+source = "git+https://github.com/frandavid100/posy-ui?rev=cf1008bfca44a3a698ff4bf0899724a35771ad8b#cf1008bfca44a3a698ff4bf0899724a35771ad8b"
 dependencies = [
  "gtk4",
  "libadwaita",

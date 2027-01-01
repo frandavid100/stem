@@ -1578,6 +1578,36 @@ msgstr "Buscar actualizaciones…"
 msgid "Check for Updates Automatically"
 msgstr "Buscar actualizaciones automáticamente"
 
+msgid "Custom…"
+msgstr "Personalizado…"
+
+msgid "Result"
+msgstr "Resultado"
+
+msgid "In This Workbook"
+msgstr "En este libro"
+
+msgid "Examples"
+msgstr "Ejemplos"
+
+msgid "Superscript"
+msgstr "Superíndice"
+
+msgid "Subscript"
+msgstr "Subíndice"
+
+msgid "Rotate Text Up"
+msgstr "Girar el texto hacia arriba"
+
+msgid "Rotate Text Down"
+msgstr "Girar el texto hacia abajo"
+
+msgid "Text Angle"
+msgstr "Ángulo del texto"
+
+msgid "Symbols and Emoji…"
+msgstr "Símbolos y emojis…"
+
 msgid "Cells in {sheet}"
 msgstr "Celdas de {sheet}"
 

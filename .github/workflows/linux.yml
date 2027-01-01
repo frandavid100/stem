@@ -1,0 +1,32 @@
+name: Stem on Linux
+# The only check of a version while it is being written. Windows, macOS and ARM are built for pull
+# requests to main, before publishing, or by hand.
+on:
+  workflow_dispatch:
+  push:
+    branches: ['0.[0-9]+']
+  pull_request:
+    branches: ['0.*']
+concurrency:
+  group: linux-${{ github.ref }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with: { cache-on-failure: true }
+      - name: Tools
+        run: |
+          sudo apt-get update -q
+          sudo env DEBIAN_FRONTEND=noninteractive apt-get install -yq libgtk-4-dev libadwaita-1-dev libglib2.0-dev-bin xvfb dbus-x11
+      - name: Test
+        run: xvfb-run -a dbus-run-session -- cargo test --release --locked --no-fail-fast
+      - name: Build
+        run: cargo build --release --locked

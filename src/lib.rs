@@ -12,6 +12,7 @@ pub mod limits;
 pub mod local;
 pub mod look;
 pub mod memory;
+pub mod numbers;
 pub mod names;
 mod paste;
 pub mod printing;
