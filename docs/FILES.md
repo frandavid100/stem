@@ -42,7 +42,7 @@ If you change the type of a chart, it loses what the new type can't have: a pie 
 | Format | Open | Save |
 | --- | --- | --- |
 | `.csv`, `.tsv` | Yes. If it doesn't fit in a sheet, Stem says what is missing and asks before saving over it | Yes. Only the values of one sheet, with the same encoding and separator |
-| `.xls` (Excel 97 to 2003) | Yes, with charts, images, shapes, notes and filters. Form controls and pivot tables are missing | As a copy in another format |
+| `.xls` (Excel 97 to 2003) | Yes, with charts, images, shapes, form controls, pivot tables, conditional formats, notes, filters and formulas to other workbooks. Pivot tables with grouped or calculated items are missing | As a copy in another format |
 | `.xls` from Excel 95 or earlier | No | No |
 | `.ods`, `.ots` | Yes. The header bar says what could not be read, such as some shapes and conditional formats | As a copy in another format |
 | `.xlsb` | Data and formulas only | As a copy in another format |

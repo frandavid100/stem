@@ -1,5 +1,5 @@
 //! Un libro abierto: una sesión del motor, su archivo y lo que se perdería al guardarlo.
-use crate::{disk, formula_text, i18n, inherit, local, memory, paste, reach};
+use crate::{disk, formula_text, i18n, inherit, local, memory, paste, printing, reach};
 use gridcraft_core::{CellRef, RangeRef, Region, Value, parse, region};
 use gridcraft_engine::{DocState, EngineError, Selection, Session, Trust, compare::Compare, display, formula::FormulaLocale, io};
 use gridcraft_engine::cmd::data::{FilterChoice, filter_choices};
@@ -103,6 +103,15 @@ fn chart_words(wb: &mut Workbook) {
         [t!("Linear"), t!("Exponential"), t!("Logarithmic"), t!("Polynomial"), t!("Power"), t!("Moving Average of {}")].map(Into::into);
 }
 
+/// Sin decirle nada, el motor pone todas las hojas en papel Carta.
+fn usual_paper(wb: &mut Workbook) {
+    for i in 0..wb.sheets.len() {
+        if let Some(sheet) = wb.sheet_mut(i) {
+            sheet.print.paper = printing::usual_paper().into();
+        }
+    }
+}
+
 impl Document {
     pub fn blank(title: String) -> Document {
         let mut session = new_session();
@@ -110,7 +119,9 @@ impl Document {
         // El motor nombra la primera hoja en inglés; en un libro nuevo no hay nada que deshacer.
         let _ = session.execute("sheet.rename", json!({"sheet": 0, "name": crate::t!("Sheet1")}));
         if let Some(d) = session.active_mut() {
-            chart_words(Arc::make_mut(&mut d.wb));
+            let wb = Arc::make_mut(&mut d.wb);
+            chart_words(wb);
+            usual_paper(wb);
             d.undo.clear();
             d.saved = d.wb.clone();
         }
@@ -162,6 +173,10 @@ impl Document {
         let name = path.to_string_lossy().into_owned();
         let (mut wb, warnings) = read(&name, bytes, password)?;
         chart_words(&mut wb);
+        // Estos no dicen en qué papel van.
+        if matches!(io::FileKind::from_path(&name), Some(io::FileKind::Csv | io::FileKind::Tsv)) {
+            usual_paper(&mut wb);
+        }
         let mut session = new_session();
         let mut calc = gridcraft_calc::Calc::new();
         wb.source_path = source.and_then(|p| io::source_path(p.to_str()?));
@@ -268,6 +283,16 @@ impl Document {
         let done = match id {
             "formulas.autoSum" => self.auto_sum(params)?,
             "chart.trendline" => self.trendline(&params)?,
+            "home.insertSheet" => {
+                // En el mismo papel que la hoja en la que se estaba.
+                let paper = Some(self.sheet().print.paper.clone()).filter(|p| !p.is_empty()).unwrap_or_else(|| printing::usual_paper().into());
+                let insert = |s: &mut Session| {
+                    let done = s.execute(id, params)?;
+                    s.execute("pageLayout.size", json!({"paper": paper}))?;
+                    Ok(done)
+                };
+                self.session.grouped("Insert Sheet", insert).map_err(|e| explain(&e))?
+            }
             "edit.paste" if self.is_foreign(&params) => self.paste_text(params)?,
             _ => self.session.execute(id, params).map_err(|e| explain(&e))?,
         };

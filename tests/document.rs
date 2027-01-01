@@ -448,3 +448,19 @@ fn error_bars_are_put_changed_kept_and_removed() {
     assert!(bars(&back).is_empty());
     std::fs::remove_file(&path).unwrap();
 }
+
+/// Ni los libros nuevos ni las hojas que se añaden salen siempre en papel Carta.
+#[test]
+fn what_states_no_paper_goes_on_the_usual_one() {
+    let usual = stem::printing::usual_paper();
+    let mut doc = Document::blank("Prueba".into());
+    assert_eq!(doc.sheet().print.paper, usual);
+    assert!(!doc.is_dirty());
+    doc.run("home.insertSheet", serde_json::json!({})).unwrap();
+    assert_eq!(doc.sheet().print.paper, usual);
+    doc.run("pageLayout.size", serde_json::json!({"paper": "A3"})).unwrap();
+    doc.run("home.insertSheet", serde_json::json!({})).unwrap();
+    assert_eq!(doc.sheet().print.paper, "A3", "el de la hoja en la que se estaba");
+    let csv = Document::from_bytes(std::path::Path::new("datos.csv"), b"a,b\n1,2\n", None).unwrap();
+    assert_eq!(csv.sheet().print.paper, usual);
+}
