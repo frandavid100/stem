@@ -21,14 +21,20 @@ msgstr "Añadir al diccionario"
 msgid "Change to “{word}”"
 msgstr "Cambiar por «{word}»"
 
-msgid "Check Spelling"
-msgstr "Revisar la ortografía"
+msgid "Check Spelling as You Type"
+msgstr "Revisar la ortografía mientras se escribe"
 
-msgid "Checking Spelling…"
-msgstr "Revisando la ortografía…"
+msgid "Checking…"
+msgstr "Revisando…"
+
+msgid "Corrections"
+msgstr "Correcciones"
 
 msgid "Ignore"
 msgstr "Ignorar"
+
+msgid "Ignore All"
+msgstr "Ignorar todas"
 
 msgid "Insert Chart"
 msgstr "Insertar gráfico"
@@ -318,14 +324,17 @@ msgstr "Verde"
 msgid "Grid Lines"
 msgstr "Líneas de cuadrícula"
 
+msgid "No Corrections"
+msgstr "Ninguna corrección"
+
 msgid "No Dictionary for This Language"
 msgstr "No hay diccionario para este idioma"
 
-msgid "No Spelling Mistakes"
-msgstr "No hay faltas de ortografía"
-
 msgid "No suggestions"
 msgstr "No hay sugerencias"
+
+msgid "Possible spelling mistake"
+msgstr "Posible error ortográfico"
 
 msgid "Show #### When a Number Doesn't Fit"
 msgstr "Mostrar #### si un número no cabe"
@@ -335,6 +344,9 @@ msgstr "Fila de encabezado"
 
 msgid "Spelling"
 msgstr "Ortografía"
+
+msgid "Spelling mistakes appear here, in the languages that Stem can check"
+msgstr "Aquí aparecen las faltas de ortografía, en los idiomas que Stem puede revisar"
 
 msgid "Stem checks Spanish and English, and the languages whose Hunspell dictionary is installed in the system"
 msgstr "Stem revisa el español, el inglés y los idiomas cuyo diccionario de Hunspell esté instalado en el sistema"

@@ -496,7 +496,7 @@ impl Ui {
 
     fn add_actions(self: &Rc<Self>) {
         let plain: Vec<(&str, fn(&Rc<Ui>))> = vec![
-            ("spelling", super::spelling::start),
+            ("corrections", super::spelling::show),
             ("new", |ui| ui.new_document()),
             ("recoverable", |ui| {
                 ui.new_document();
@@ -625,6 +625,16 @@ impl Ui {
             ));
             self.window.add_action(&action);
         }
+        let correct = gio::SimpleAction::new("correct", Some(&<(String, String)>::static_variant_type()));
+        correct.connect_activate(glib::clone!(
+            #[weak(rename_to = ui)]
+            self,
+            move |_, target| {
+                let Some((word, params)) = target.and_then(|t| t.get::<(String, String)>()) else { return };
+                super::spelling::correct(&ui, &word, &serde_json::from_str(&params).unwrap_or_default());
+            }
+        ));
+        self.window.add_action(&correct);
         for name in ["run", "run-never", "run-table", "run-no-table", "run-chart", "run-image", "run-object", "run-note", "run-link", "run-cells"] {
             let action = gio::SimpleAction::new(name, Some(&<(String, String)>::static_variant_type()));
             action.set_enabled(name == "run");
@@ -875,15 +885,21 @@ impl Ui {
         (1..).map(|n| if n == 1 { t!("Untitled Workbook") } else { t!("Untitled Workbook {n}", n = n) }).find(|t| !used.contains(t)).unwrap_or_default()
     }
 
-    pub fn show_review(&self) {
+    /// El panel de Revisión, con un tipo a la vista.
+    pub fn show_review(&self, kind: usize) {
         self.show_sidebar();
         if let Some(sidebar) = self.sidebar.get() {
             sidebar.panel.show(posy_ui::sidebar::View::Review);
-            sidebar.list();
+            sidebar.panel.review.show_kind(kind);
         }
     }
 
-    /// La lista de Revisión, sin volver a comprobar la ortografía.
+    /// Si se ve esa parte del panel.
+    pub fn is_showing(&self, view: posy_ui::View) -> bool {
+        self.split.shows_sidebar() && self.sidebar.get().is_some_and(|s| s.panel.view() == view)
+    }
+
+    /// La lista de Revisión, sin volver a revisar la ortografía.
     pub fn list_review(&self) {
         if let Some(sidebar) = self.sidebar.get() {
             sidebar.list();
@@ -1249,6 +1265,9 @@ impl Ui {
             section(&menu, [run_item(t!("Delete"), "run-object", "object.delete", json!({}))]);
             return popup(&gtk::PopoverMenu::from_model(Some(&menu)), &page.grid, x, y);
         }
+        if let Some(words) = super::spelling::cell_menu(&page, x, y).filter(|_| !cols && !rows) {
+            menu.append_section(None, &words);
+        }
         let special = gio::Menu::new();
         for (label, what) in [(t!("Values Only"), "values"), (t!("Formulas Only"), "formulas"), (t!("Format Only"), "formats"), (t!("Column Widths"), "columnWidths")] {
             special.append_item(&run_item(label, "run", "edit.pasteSpecial", json!({"what": what})));
@@ -1343,8 +1362,7 @@ fn document_menu(history: &gio::Menu) -> (gtk::MenuButton, Zoom) {
     menu.append_section(None, history);
     section(&menu, [item(t!("Save"), "win.save"), item(t!("Save As…"), "win.save-as"), item(t!("Protect with a Password…"), "win.protect")]);
     section(&menu, [item(t!("Page Setup…"), "win.page-setup"), item(t!("Export as PDF…"), "win.export-pdf"), item(t!("Print…"), "win.print")]);
-    section(&menu, [item(t!("Freeze Rows and Columns Before the Cell"), "win.freeze"), item(t!("Grid Lines"), "win.gridlines"), item(t!("Show #### When a Number Doesn't Fit"), "app.hashes")]);
-    section(&menu, [item(t!("Check Spelling"), "win.spelling")]);
+    section(&menu, [item(t!("Freeze Rows and Columns Before the Cell"), "win.freeze"), item(t!("Grid Lines"), "win.gridlines"), item(t!("Show #### When a Number Doesn't Fit"), "app.hashes"), item(t!("Check Spelling as You Type"), "app.spelling")]);
     let popover = gtk::PopoverMenu::from_model(Some(&menu));
     let zoom = Zoom::new("win.zoom-out", "win.zoom-in", &[], |percent| format!("win.zoom({percent}.0)"));
     zoom.attach(&popover);

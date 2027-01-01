@@ -6,6 +6,7 @@ use stem::{
     glide::Edges,
     look::{self, Look, Rgb},
     model::{BorderLine, BorderStyle, Color, Font, GradientPath, HAlign, RichText, Underline, VAlign, VertAlign},
+    spelling::Checked,
 };
 
 thread_local! {
@@ -346,6 +347,7 @@ impl Grid {
     }
 
     pub(super) fn paint(&self, s: &gtk::Snapshot) {
+        self.imp().underlined.borrow_mut().clear();
         let p = self.palette();
         let (w, h) = (self.width() as f64, self.height() as f64);
         s.append_color(&p.paper, &rect(0.0, 0.0, w, h));
@@ -615,6 +617,7 @@ impl Grid {
                 }
             }
             self.draw_text(s, &layout, x, y, &color, &c.area);
+            self.paint_mistakes(pane, c, &layout, (x, y), &c.area);
             return;
         }
         // En vertical, cada letra va en su línea.
@@ -739,7 +742,66 @@ impl Grid {
             _ => left + PAD * z + indent,
         };
         let y = vertical(height).max(y0.min(vertical(height) + height));
-        self.draw_text(s, &layout, x, if height > h { y0 + h - height } else { y }, &color, &rect(from, y0, to - from, h));
+        let (y, clip) = (if height > h { y0 + h - height } else { y }, rect(from, y0, to - from, h));
+        self.draw_text(s, &layout, x, y, &color, &clip);
+        if turn == 0 {
+            self.paint_mistakes(pane, c, &layout, (x, y), &clip);
+        }
+    }
+
+    /// Subraya las faltas de ortografía, o deja de hacerlo.
+    pub fn underline(&self, wrong: Option<Rc<Checked>>) {
+        if let Some(wrong) = &wrong
+            && self.imp().wrong.borrow().as_ref().is_some_and(|w| w.wrong == wrong.wrong)
+        {
+            return drop(self.imp().wrong.replace(Some(wrong.clone())));
+        }
+        if self.imp().wrong.replace(wrong.clone()).is_some() || wrong.is_some() {
+            self.queue_draw();
+        }
+    }
+
+    /// La falta que está subrayada en ese punto.
+    pub fn underlined_at(&self, x: f64, y: f64) -> Option<String> {
+        let point = gtk::graphene::Point::new(x as f32, y as f32);
+        self.imp().underlined.borrow().iter().find(|(r, _)| r.contains_point(&point)).map(|(_, word)| word.clone())
+    }
+
+    /// Una línea roja en zigzag debajo de cada falta, como en Leaf.
+    fn paint_mistakes(&self, pane: &Pane, c: &Painted, layout: &pango::Layout, (x, y): (f64, f64), clip: &Rect) {
+        let wrong = self.imp().wrong.borrow();
+        // La hoja pequeña no lleva cabeceras, ni faltas.
+        let Some(wrong) = wrong.as_ref().filter(|_| pane.g.head.1 > 0.0).and_then(|w| w.wrong.get(pane.si)).filter(|w| !w.is_empty()) else { return };
+        if pane.sh.cell(c.cell).is_none_or(|cell| cell.formula.is_some()) {
+            return;
+        }
+        let (text, scale) = (layout.text(), pango::SCALE as f64);
+        let (x, y) = (x.round(), y.round());
+        let wave = 2.0 * (pane.g.z.clamp(0.7, 1.6));
+        for at in stem::spelling::mistakes(&text, wrong) {
+            let (a, b) = (layout.index_to_pos(at.start as i32), layout.index_to_pos(at.end as i32));
+            // Una palabra partida entre dos líneas se subraya hasta el final de la primera.
+            let end = if b.y() == a.y() { b.x() as f64 / scale } else { layout.pixel_size().0 as f64 };
+            let from = x + a.x() as f64 / scale;
+            let mut line = layout.iter();
+            while line.index() + line.line_readonly().map_or(0, |l| l.length()) <= at.start as i32 && line.next_line() {}
+            let base = y + line.baseline() as f64 / scale;
+            let (to, top) = (x + end, base + 1.0);
+            let path = gsk::PathBuilder::new();
+            path.move_to(from as f32, (top + wave) as f32);
+            let mut at_x = from;
+            let mut up = true;
+            while at_x < to {
+                at_x = (at_x + wave).min(to);
+                path.line_to(at_x as f32, if up { top } else { top + wave } as f32);
+                up = !up;
+            }
+            pane.s.push_clip(clip);
+            pane.s.append_stroke(&path.to_path(), &gsk::Stroke::new(1.0), &rgba([0xe0, 0x1b, 0x24], 1.0));
+            pane.s.pop();
+            let area = rect(from, y + a.y() as f64 / scale, to - from, a.height() as f64 / scale + wave);
+            self.imp().underlined.borrow_mut().push((area, text[at].to_string()));
+        }
     }
 
     fn draw_text(&self, s: &gtk::Snapshot, layout: &pango::Layout, x: f64, y: f64, color: &gdk::RGBA, clip: &Rect) {

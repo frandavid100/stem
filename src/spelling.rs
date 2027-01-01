@@ -6,6 +6,7 @@ use gridcraft_model::{Workbook, sheet::Visibility};
 use spellbook::Dictionary;
 use std::{
     collections::{HashMap, HashSet},
+    hash::{Hash, Hasher},
     ops::Range,
     path::PathBuf,
     sync::Arc,
@@ -32,8 +33,6 @@ pub struct Misspelling {
     /// La primera celda en la que sale.
     pub sheet: usize,
     pub cell: CellRef,
-    /// Lo que dice esa celda.
-    pub text: String,
     /// En cuántas celdas sale.
     pub cells: usize,
     pub suggestions: Vec<String>,
@@ -44,8 +43,10 @@ pub struct Checked {
     pub words: Vec<Misspelling>,
     /// Las que no caben en la lista.
     pub more: usize,
-    /// Hay textos, pero en un idioma para el que no hay diccionario.
-    pub unknown: bool,
+    /// Las de cada hoja, todas: con ellas se sabe qué subrayar.
+    pub wrong: Vec<HashSet<String>>,
+    /// El idioma de cada hoja, si hay diccionario para él.
+    languages: Vec<Option<String>>,
 }
 
 /// Las palabras de un texto que se pueden comprobar, con su sitio en bytes. Quedan fuera las siglas,
@@ -79,10 +80,6 @@ fn words(text: &str) -> Vec<Range<usize>> {
         }
     }
     out
-}
-
-fn latin(word: &str) -> bool {
-    word.chars().all(|c| c < '\u{250}' || c == '’' || ('\u{1e00}'..='\u{1eff}').contains(&c) || ('\u{300}'..='\u{36f}').contains(&c))
 }
 
 fn folders() -> Vec<PathBuf> {
@@ -132,6 +129,10 @@ fn read(path: &std::path::Path, encoding: Option<&'static encoding_rs::Encoding>
     Some((encoding.decode(&bytes).0.into_owned(), encoding))
 }
 
+fn latin(word: &str) -> bool {
+    word.chars().all(|c| c < '\u{250}' || c == '’' || ('\u{1e00}'..='\u{1eff}').contains(&c) || ('\u{300}'..='\u{36f}').contains(&c))
+}
+
 /// Un diccionario. Ocupa varios MB, y leerlo tarda unas centésimas de segundo.
 fn dictionary(name: &str) -> Option<Arc<Dictionary>> {
     let parsed = match BUNDLED.iter().find(|(n, ..)| *n == name) {
@@ -161,7 +162,7 @@ struct Sample<'a> {
 impl<'a> Sample<'a> {
     fn add(&mut self, word: &'a str) {
         if self.plain.len() < SAMPLE && word.chars().count() > 2 && self.seen.insert(word) {
-            if word.starts_with(char::is_lowercase) || !latin(word) { self.plain.push(word) } else if self.capital.len() < SAMPLE { self.capital.push(word) }
+            if !word.starts_with(char::is_uppercase) { self.plain.push(word) } else if self.capital.len() < SAMPLE { self.capital.push(word) }
         }
     }
     fn words(&self) -> &[&'a str] {
@@ -170,45 +171,87 @@ impl<'a> Sample<'a> {
 }
 
 /// Lo que conviene guardar de una comprobación para la siguiente. Los diccionarios, no: solo están
-/// en memoria mientras se comprueba.
+/// en memoria mientras hay palabras nuevas que buscar.
 #[derive(Default)]
 pub struct Checker {
     open: HashMap<String, Arc<Dictionary>>,
+    /// Si está cada palabra que se ha buscado ya en cada idioma. Solo su huella: hay libros con
+    /// cientos de miles.
+    known: HashMap<u64, bool>,
+    /// El idioma de cada hoja, con cuántas palabras tenía al reconocerlo. Sin nombre, el del libro.
+    recognised: HashMap<String, (u32, Option<String>)>,
     /// Lo que se ha sugerido ya: buscarlo es lo que más tarda.
     suggested: HashMap<(String, String), Vec<String>>,
+    read: bool,
 }
 
 impl Checker {
+    /// Si la última vez hubo que leer algún diccionario.
+    pub fn has_read(&self) -> bool {
+        self.read
+    }
+
     fn open(&mut self, name: &str) -> Option<Arc<Dictionary>> {
         if let Some(d) = self.open.get(name) {
             return Some(d.clone());
         }
+        self.read = true;
         let d = dictionary(name)?;
         self.open.insert(name.to_string(), d.clone());
         Some(d)
     }
 
-    /// El idioma que más palabras reconoce, si reconoce al menos la mitad. Los demás del sistema
-    /// solo se abren si no basta con los del programa y los de quien lo usa.
-    fn language(&mut self, sample: &[&str], languages: &[String]) -> Option<String> {
+    /// El idioma que más palabras reconoce, si reconoce al menos la mitad. Se prueban primero los de
+    /// quien usa el programa, y no se abren más si uno basta.
+    fn recognise(&mut self, sheet: &str, sample: &[&str], languages: &[String]) -> Option<String> {
+        if sample.is_empty() {
+            return None;
+        }
+        // Se vuelve a mirar cuando hay el doble de palabras.
+        let size = sample.len().ilog2();
+        if let Some((_, language)) = self.recognised.get(sheet).filter(|(n, _)| *n == size) {
+            return language.clone();
+        }
         let mut best: Option<(usize, String)> = None;
-        for (i, name) in languages.iter().enumerate() {
-            let sure = |best: &Option<(usize, String)>| best.as_ref().is_some_and(|(n, _)| n * 10 >= sample.len() * 7);
-            if i >= BUNDLED.len() && !BUNDLED.iter().any(|(n, ..)| n == name) && sure(&best) {
-                continue;
-            }
+        for name in languages {
             let Some(d) = self.open(name) else { continue };
             let known = sample.iter().filter(|w| knows(&d, w)).count();
             if known * 2 >= sample.len() && best.as_ref().is_none_or(|(n, _)| known > *n) {
                 best = Some((known, name.clone()));
             }
+            if known * 5 >= sample.len() * 4 {
+                break;
+            }
         }
-        best.map(|(_, name)| name)
+        let language = best.map(|(_, name)| name);
+        self.recognised.insert(sheet.to_string(), (size, language.clone()));
+        language
     }
 
-    /// Lo que hay que mirar en el libro. `ignored` son palabras que se dan por buenas.
-    pub fn check(&mut self, wb: &Workbook, ignored: &HashSet<String>) -> Checked {
-        let languages = languages();
+    /// Si una palabra está en el diccionario, o en el del mismo idioma en otro país: «behaviour» y
+    /// «behavior» no son faltas.
+    fn knows(&mut self, language: &str, word: &str) -> bool {
+        // Una palabra en griego en un libro en español está en otro idioma, no mal escrita.
+        if BUNDLED.iter().any(|(name, ..)| *name == language) && !latin(word) {
+            return true;
+        }
+        let mut hasher = std::hash::DefaultHasher::new();
+        (language, word).hash(&mut hasher);
+        let key = hasher.finish();
+        if let Some(known) = self.known.get(&key) {
+            return *known;
+        }
+        let same = |other: &&str| *other != language && other.split('_').next() == language.split('_').next();
+        let twins = BUNDLED.iter().map(|(other, ..)| *other).filter(same);
+        let known = std::iter::once(language).chain(twins).any(|l| self.open(l).is_none_or(|d| knows(&d, word)));
+        self.known.insert(key, known);
+        known
+    }
+
+    /// Lo que hay que mirar en el libro. `ignored` son palabras que se dan por buenas. Con
+    /// `suggesting`, busca también qué poner en su lugar, que es lo que más tarda.
+    pub fn check(&mut self, wb: &Workbook, ignored: &HashSet<String>, suggesting: bool) -> Checked {
+        self.read = false;
         let texts: Vec<Vec<(CellRef, &str)>> = wb
             .sheets
             .iter()
@@ -216,17 +259,8 @@ impl Checker {
                 if sheet.visibility != Visibility::Visible {
                     return Vec::new();
                 }
-                let mut texts: Vec<(CellRef, &str)> = sheet
-                    .cells
-                    .iter()
-                    .filter(|(_, cell)| cell.formula.is_none())
-                    .filter_map(|(c, cell)| match &cell.value {
-                        gridcraft_core::Value::Text(t) => Some((c, t.as_ref())),
-                        _ => None,
-                    })
-                    .collect();
-                texts.sort_by_key(|(c, _)| (c.row, c.col));
-                texts
+                // Por filas, que es como están.
+                sheet.cells.iter().filter_map(|(c, cell)| Some((c, text(cell)?))).collect()
             })
             .collect();
         let (mut whole, mut samples) = (Sample::default(), Vec::new());
@@ -243,57 +277,117 @@ impl Checker {
             }
             samples.push(sample);
         }
-        let common = self.language(whole.words(), &languages).filter(|_| !whole.words().is_empty());
-        let mut out = Checked { unknown: common.is_none() && !whole.words().is_empty(), ..Checked::default() };
+        // Un libro vacío o solo con números no necesita ningún diccionario.
+        if whole.seen.is_empty() {
+            self.open.clear();
+            return Checked::default();
+        }
+        let languages = languages();
+        let common = self.recognise("", whole.words(), &languages);
+        let mut out = Checked::default();
+        for (sheet, sample) in wb.sheets.iter().zip(&samples) {
+            let own = sample.words().len() >= ENOUGH;
+            out.languages.push(if own { self.recognise(&sheet.name, sample.words(), &languages) } else { common.clone() });
+        }
         let mut places: HashMap<&str, usize> = HashMap::new();
-        let mut spoken: HashMap<&str, (&str, Arc<Dictionary>)> = HashMap::new();
-        let mut good: HashMap<(&str, &str), bool> = HashMap::new();
-        let chosen: Vec<Option<String>> = samples.iter().map(|s| if s.words().len() >= ENOUGH { self.language(s.words(), &languages) } else { common.clone() }).collect();
-        // Lo que se escribe igual en otro país no es una falta: «behaviour» y «behavior».
-        let twins: HashMap<&str, Vec<Arc<Dictionary>>> = chosen
-            .iter()
-            .flatten()
-            .map(|name| {
-                let same = |other: &&str| *other != name && other.split('_').next() == name.split('_').next();
-                (name.as_str(), BUNDLED.iter().map(|(other, ..)| *other).filter(same).filter_map(|other| self.open(other)).collect())
-            })
-            .collect();
-        for ((i, sheet), language) in texts.iter().enumerate().zip(&chosen) {
-            let Some((name, d)) = language.as_ref().and_then(|l| Some((l.as_str(), self.open.get(l)?.clone()))) else { continue };
+        for (i, sheet) in texts.iter().enumerate() {
+            let mut wrong = HashSet::new();
+            let Some(language) = out.languages[i].clone() else {
+                out.wrong.push(wrong);
+                continue;
+            };
             for (cell, text) in sheet {
                 let mut here: Vec<&str> = Vec::new();
                 for at in words(text) {
                     let word = &text[at];
-                    if ignored.contains(word) || ignored.contains(&word.to_lowercase()) || here.contains(&word) || !latin(word) && latin(text.split(word).next().unwrap_or_default()) && BUNDLED.iter().any(|(n, ..)| *n == name) {
-                        continue;
-                    }
-                    if *good.entry((name, word)).or_insert_with(|| knows(&d, word) || twins[name].iter().any(|d| knows(d, word))) {
+                    if here.contains(&word) || self.knows(&language, word) || ignored.contains(word) || ignored.contains(&word.to_lowercase()) {
                         continue;
                     }
                     here.push(word);
+                    if !wrong.contains(word) {
+                        wrong.insert(word.to_string());
+                    }
                     if let Some(at) = places.get(word) {
                         if let Some(m) = out.words.get_mut(*at) {
                             m.cells += 1;
                         }
                     } else {
                         places.insert(word, out.words.len());
-                        spoken.insert(word, (name, d.clone()));
-                        out.words.push(Misspelling { word: word.to_string(), sheet: i, cell: *cell, text: text.to_string(), cells: 1, suggestions: Vec::new() });
+                        if out.words.len() < LIMIT {
+                            out.words.push(Misspelling { word: word.to_string(), sheet: i, cell: *cell, cells: 1, suggestions: Vec::new() });
+                        } else {
+                            places.insert(word, usize::MAX);
+                            out.more += 1;
+                        }
                     }
                 }
             }
+            out.wrong.push(wrong);
         }
-        // Lo que empieza por mayúscula suele ser un nombre: va detrás.
-        out.words.sort_by_key(|m| m.word.starts_with(char::is_uppercase));
-        out.more = out.words.len().saturating_sub(LIMIT);
-        out.words.truncate(LIMIT);
-        for m in &mut out.words {
-            let Some((name, d)) = spoken.get(m.word.as_str()) else { continue };
-            m.suggestions = self.suggested.entry((name.to_string(), m.word.clone())).or_insert_with(|| suggest(d, &m.word)).clone();
+        if suggesting {
+            for i in 0..out.words.len() {
+                let (sheet, word) = (out.words[i].sheet, out.words[i].word.clone());
+                out.words[i].suggestions = self.suggestions(&out, sheet, &word);
+            }
         }
-        self.open.clear();
+        self.close();
         out
     }
+
+    /// Suelta los diccionarios. Los que van en el programa se leyeron de su archivo, y se puede
+    /// devolver también esa memoria: si hacen falta, el sistema los vuelve a leer.
+    fn close(&mut self) {
+        self.open.clear();
+        if self.read {
+            for (_, aff, dic) in BUNDLED {
+                crate::memory::forget(aff.as_bytes());
+                crate::memory::forget(dic.as_bytes());
+            }
+        }
+    }
+
+    /// Qué poner en lugar de una palabra de una hoja.
+    pub fn suggest(&mut self, checked: &Checked, sheet: usize, word: &str) -> Vec<String> {
+        let found = self.suggestions(checked, sheet, word);
+        self.close();
+        found
+    }
+
+    fn suggestions(&mut self, checked: &Checked, sheet: usize, word: &str) -> Vec<String> {
+        let Some(language) = checked.languages.get(sheet).cloned().flatten() else { return Vec::new() };
+        let key = (language, word.to_string());
+        if let Some(found) = self.suggested.get(&key) {
+            return found.clone();
+        }
+        let found = self.open(&key.0).map(|d| suggest(&d, word)).unwrap_or_default();
+        self.suggested.insert(key, found.clone());
+        found
+    }
+}
+
+/// Lo que dice una celda escrita a mano.
+fn text(cell: &gridcraft_model::Cell) -> Option<&str> {
+    match &cell.value {
+        gridcraft_core::Value::Text(t) if cell.formula.is_none() => Some(t.as_ref()),
+        _ => None,
+    }
+}
+
+/// Dónde están en un texto las palabras de `wrong`.
+pub fn mistakes<'a>(text: &'a str, wrong: &'a HashSet<String>) -> impl Iterator<Item = Range<usize>> + 'a {
+    words(text).into_iter().filter(|at| wrong.contains(&text[at.clone()]))
+}
+
+/// Las faltas de una celda.
+pub fn mistakes_in(wb: &Workbook, checked: &Checked, sheet: usize, cell: CellRef) -> Vec<String> {
+    let Some((wrong, text)) = checked.wrong.get(sheet).zip(wb.sheet(sheet).and_then(|s| s.cells.get(cell)).and_then(text)) else { return Vec::new() };
+    let mut out: Vec<String> = Vec::new();
+    for at in mistakes(text, wrong) {
+        if !out.iter().any(|w| *w == text[at.clone()]) {
+            out.push(text[at].to_string());
+        }
+    }
+    out
 }
 
 fn suggest(dictionary: &Dictionary, word: &str) -> Vec<String> {
@@ -351,13 +445,13 @@ fn sound(word: &str) -> String {
     out
 }
 
-/// Cambia una palabra en todas las celdas que la tienen, en un solo paso que se puede deshacer.
+/// Cambia una palabra en todas las celdas que la tienen, o solo en una, en un solo paso que se puede deshacer.
 /// Devuelve las celdas que no se han podido cambiar, y por qué la primera.
-pub fn replace(doc: &mut Document, word: &str, with: &str) -> (usize, Option<String>) {
+pub fn replace(doc: &mut Document, word: &str, with: &str, only: Option<(usize, CellRef)>) -> (usize, Option<String>) {
     let mut found = Vec::new();
     for (i, sheet) in doc.wb().sheets.iter().enumerate().filter(|(_, s)| s.visibility == Visibility::Visible) {
         for (cell, content) in sheet.cells.iter() {
-            if content.formula.is_none() && matches!(&content.value, gridcraft_core::Value::Text(t) if t.contains(word)) {
+            if only.is_none_or(|o| o == (i, cell)) && text(content).is_some_and(|t| t.contains(word)) {
                 let text = document::edit_text(doc.wb(), i, cell);
                 let places: Vec<_> = words(&text).into_iter().filter(|at| &text[at.clone()] == word).collect();
                 let mut new = text.clone();
@@ -400,7 +494,7 @@ mod tests {
     }
 
     fn check(doc: &Document) -> Checked {
-        Checker::default().check(doc.wb(), &HashSet::new())
+        Checker::default().check(doc.wb(), &HashSet::new(), true)
     }
 
     #[test]
@@ -436,13 +530,13 @@ mod tests {
         let doc = book(&[&["Umsatz nach Monat und Kunde", "Rechnung bezahlt", "Lieferung verspätet wegen schlechtem Wetter"]]);
         let checked = check(&doc);
         assert!(checked.words.is_empty() || std::path::Path::new("/usr/share/hunspell/de_DE.dic").exists(), "{checked:?}");
-        assert!(!check(&Document::blank("x".into())).unknown);
+        assert!(check(&Document::blank("x".into())).words.is_empty());
     }
 
     #[test]
     fn fixing_a_word_changes_it_everywhere_and_is_undone_at_once() {
         let mut doc = book(&[&["Ventas de febrrero", "febrrero, marzo y febrrero", "febrreros"]]);
-        assert_eq!(replace(&mut doc, "febrrero", "febrero"), (0, None));
+        assert_eq!(replace(&mut doc, "febrrero", "febrero", None), (0, None));
         let text = |doc: &Document, row| document::edit_text(doc.wb(), 0, CellRef::new(row, 0));
         assert_eq!([0, 1, 2].map(|r| text(&doc, r)), ["Ventas de febrero", "febrero, marzo y febrero", "febrreros"]);
         doc.run("edit.undo", serde_json::json!({})).unwrap();

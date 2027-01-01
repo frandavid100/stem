@@ -186,6 +186,9 @@ mod imp {
         pub lines: RefCell<Option<Rc<Lines>>>,
         pub cf: RefCell<CfCache>,
         pub layouts: RefCell<HashMap<paint::TextKey, pango::Layout>>,
+        /// Las faltas de ortografía que se subrayan, y dónde se han pintado.
+        pub wrong: RefCell<Option<Rc<stem::spelling::Checked>>>,
+        pub underlined: RefCell<Vec<(Rect, String)>>,
         /// Por dónde están los datos de cada imagen. La referencia débil evita que otra ocupe ese sitio.
         pub textures: RefCell<HashMap<usize, (std::sync::Weak<Vec<u8>>, Option<gdk::Texture>)>>,
         /// Las imágenes grandes ya reducidas al tamaño en que se ven, cuando dibuja GTK por sí mismo.
@@ -241,6 +244,8 @@ mod imp {
                 lines: Default::default(),
                 cf: RefCell::new(CfCache::new()),
                 layouts: Default::default(),
+                wrong: Default::default(),
+                underlined: Default::default(),
                 textures: Default::default(),
                 reduced: Default::default(),
                 drawings: Default::default(),

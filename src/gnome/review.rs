@@ -1,5 +1,5 @@
 //! Lo que el panel enseña de un libro en Estructura y en Revisión.
-use super::{spelling::State, ui::Ui};
+use super::ui::{Page, Ui};
 use gtk::glib;
 use posy_ui::{
     icons,
@@ -20,8 +20,11 @@ use stem::{
 const LIMIT: usize = 200;
 /// Letras de una celda que se enseñan en una diferencia.
 const SHORT: usize = 120;
-/// El tipo que solo está mientras se compara.
-pub const DIFFERENCES: usize = 2;
+/// Los tipos del filtro, en el orden de Leaf. El último solo está mientras se compara.
+pub const CORRECTIONS: usize = 0;
+const COMMENTS: usize = 1;
+const ERRORS: usize = 2;
+pub const DIFFERENCES: usize = 3;
 
 pub fn outline_kinds() -> [String; 3] {
     [t!("Tables"), t!("Charts"), t!("Names")]
@@ -106,46 +109,48 @@ pub fn go(ui: &Rc<Ui>, sheet: usize, cell: Option<CellRef>) {
     }
 }
 
-pub fn kinds(comparing: bool, spelling: State) -> Vec<Kind> {
+/// `listed`: ya se sabe qué faltas de ortografía hay.
+pub fn kinds(comparing: bool, listed: bool) -> Vec<Kind> {
     let mut kinds = vec![
+        super::spelling::kind(listed),
         Kind { name: t!("Comments"), icon: icons::COMMENT, none: (t!("No Comments"), t!("Notes are added from the ⋮ menu of the bottom bar")) },
         Kind { name: t!("Errors"), icon: "dialog-warning-symbolic", none: (t!("No Cells with Errors"), String::new()) },
     ];
     if comparing {
         kinds.push(Kind { name: t!("Differences"), icon: "view-dual-symbolic", none: (t!("No Differences"), String::new()) });
     }
-    if spelling != State::Off {
-        kinds.push(super::spelling::kind(spelling));
-    }
     kinds
 }
 
-/// Primero los comentarios y después los errores, en el orden de las hojas.
-pub fn findings(doc: &Document) -> Vec<Finding> {
+/// Las correcciones, los comentarios y los errores, en el orden de las hojas y de sus celdas.
+pub fn findings(page: &Page, doc: &Document) -> Vec<Finding> {
     let wb = doc.wb();
-    let (mut list, mut errors, mut more) = (Vec::new(), Vec::new(), 0);
+    let sheets: Vec<String> = wb.sheets.iter().map(|s| s.name.clone()).collect();
+    let (mut list, words) = page.spelling.findings(&sheets);
+    let (mut errors, mut more) = (0, 0);
     for (i, sheet) in wb.sheets.iter().enumerate() {
         let place = |c: CellRef| format!("{}, {}", sheet.name, c.a1());
-        let mut notes: Vec<_> = sheet.comments.iter().collect();
-        notes.sort_by_key(|(c, _)| (c.row, c.col));
-        for (cell, comment) in notes {
-            list.push(finding(i, *cell, comment, place(*cell)));
-        }
+        list.extend(sheet.comments.iter().map(|(cell, comment)| (i, *cell, finding(i, *cell, comment, place(*cell)))));
         let mut wrong: Vec<_> = sheet.cells.iter().filter_map(|(c, cell)| Some((c, cell.value.as_error()?))).collect();
         wrong.sort_by_key(|(c, _)| (c.row, c.col));
         for (cell, error) in wrong {
-            if errors.len() == LIMIT {
+            if errors == LIMIT {
                 more += 1;
                 continue;
             }
             let title = stem::local::value(&Value::Error(error)).map_or_else(|| error.as_str().to_string(), Into::into);
-            errors.push(Finding { id: format!("error:{}:{i}", cell.a1()), kind: 1, title, text: explain(error), detail: place(cell), ..Default::default() });
+            errors += 1;
+            list.push((i, cell, Finding { id: format!("error:{}:{i}", cell.a1()), kind: ERRORS, title, text: explain(error), detail: place(cell), ..Default::default() }));
         }
     }
-    if more > 0 {
-        errors.push(Finding { id: "more".into(), kind: 1, title: t!("{n} more errors", n = more), text: t!("They will appear here as you fix the others."), ..Default::default() });
+    list.sort_by_key(|(sheet, cell, f)| (*sheet, cell.row, cell.col, f.kind));
+    let mut list: Vec<Finding> = list.into_iter().map(|(.., f)| f).collect();
+    if words > 0 {
+        list.push(Finding { id: "more-words".into(), kind: CORRECTIONS, title: t!("{n} more words", n = words), text: t!("They will appear here as you review the others."), ..Default::default() });
     }
-    list.append(&mut errors);
+    if more > 0 {
+        list.push(Finding { id: "more".into(), kind: ERRORS, title: t!("{n} more errors", n = more), text: t!("They will appear here as you fix the others."), ..Default::default() });
+    }
     list
 }
 
@@ -318,6 +323,7 @@ fn restore_all(ui: &Rc<Ui>) {
 fn finding(sheet: usize, cell: CellRef, comment: &Comment, detail: String) -> Finding {
     let date = |i: usize| comment.dates.get(i).and_then(|d| when(d)).unwrap_or_default();
     let author = |name: &str| if name.trim().is_empty() { t!("No Author") } else { name.to_string() };
+    let me = super::dialogs::me();
     let mut more = Vec::new();
     if comment.threaded {
         more.push(if comment.resolved { ("reopen", t!("Reopen")) } else { ("resolve", t!("Resolve")) });
@@ -327,13 +333,16 @@ fn finding(sheet: usize, cell: CellRef, comment: &Comment, detail: String) -> Fi
     more.push(("delete", t!("Delete")));
     Finding {
         id: format!("comment:{}:{sheet}", cell.a1()),
+        kind: COMMENTS,
         title: if comment.threaded || !comment.author.trim().is_empty() { author(&comment.author) } else { t!("Note") },
         text: comment.text.trim().to_string(),
         detail,
         date: date(0),
-        replies: comment.replies.iter().enumerate().map(|(i, (who, text))| Reply { author: author(who), date: date(i + 1), text: text.trim().to_string() }).collect(),
+        replies: comment.replies.iter().enumerate().map(|(i, (who, text))| Reply { author: author(who), date: date(i + 1), text: text.trim().to_string(), own: *who == me }).collect(),
         resolved: comment.resolved,
         can_reply: comment.threaded,
+        own: comment.author == me,
+        opens: true,
         more,
         ..Default::default()
     }
