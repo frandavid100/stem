@@ -10,7 +10,7 @@ Stem keeps what it can't edit instead of throwing it away, and warns you when it
 | --- | --- | --- | --- |
 | Values, formulas and formats | Yes | Yes | Yes |
 | Tables and filters | Yes | Yes | Yes |
-| Conditional formats | Yes | No | Yes |
+| Conditional formats | Yes | Yes, except their order | Yes |
 | Defined names | In formulas | No | Yes |
 | Allowed values in a cell, such as drop-down lists | Yes | Yes | Yes |
 | Notes, links and images | Yes | Yes | Yes |
