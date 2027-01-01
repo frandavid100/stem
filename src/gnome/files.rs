@@ -343,6 +343,7 @@ pub async fn may_close_all(ui: &Rc<Ui>) -> bool {
     // Al salir desde el Dock o para instalar una actualización, otra ventana puede estar delante y
     // llevarse las teclas.
     ui.window.present();
+    super::come_forward();
     let mut pages = ui.pages.borrow().clone();
     for page in &pages {
         if !page.grid.commit(false) {

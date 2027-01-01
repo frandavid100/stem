@@ -43,6 +43,20 @@ fn wake() {
     }
 }
 
+/// En un Mac, `present` enseña la ventana, pero si otra aplicación está delante, las teclas siguen
+/// llegando a esa. El `activate` de macOS 14, que sustituye a este, no le quita el sitio.
+fn come_forward() {
+    #[cfg(target_os = "macos")]
+    {
+        use objc2::{class, msg_send, runtime::AnyObject};
+        // SAFETY: GTK ya ha creado la aplicación, y todo lo suyo corre en el hilo principal.
+        unsafe {
+            let app: *mut AnyObject = msg_send![class!(NSApplication), sharedApplication];
+            let _: () = msg_send![app, activateIgnoringOtherApps: true];
+        }
+    }
+}
+
 /// Los modificadores de una tecla como si fuera Linux: en un Mac, Comando llega como Control.
 fn key_state(key: gdk::Key, state: gdk::ModifierType) -> gdk::ModifierType {
     posy_ui::keys::state(key, without_altgr(state))

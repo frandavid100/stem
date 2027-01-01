@@ -2423,6 +2423,7 @@ dependencies = [
  "gtk4",
  "libadwaita",
  "libc",
+ "objc2",
  "pango",
  "posy-ui",
  "serde_json",
