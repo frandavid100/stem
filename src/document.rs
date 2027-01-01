@@ -878,6 +878,11 @@ mod tests {
     }
 }
 
+/// Las series de un gráfico que admiten barras de error.
+pub fn error_series(chart: &Chart) -> Vec<usize> {
+    chart.series_kinds().into_iter().enumerate().filter(|(_, k)| gridcraft_chart::supports_error_bars(*k)).map(|(i, _)| i).collect()
+}
+
 /// Las series de un gráfico que admiten línea de tendencia.
 pub fn trend_series(chart: &Chart) -> Vec<usize> {
     let kinds = chart.series_kinds();

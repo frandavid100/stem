@@ -16,7 +16,7 @@ Stem keeps what it can't edit instead of throwing it away, and warns you when it
 | Notes, links and images | Yes | Yes | Yes |
 | Several fonts or colors in one cell | Yes | Only the text | Yes |
 | Password to open | Yes | Yes | Yes |
-| Charts | Yes | In part | Yes, unless you edit the chart: [see below](#editing-a-chart) |
+| Charts | Yes | In part | Yes, also when you edit the chart: [see below](#editing-a-chart) |
 | Sheets that are only a chart | Yes | No | Yes |
 | Pivot tables | Yes, as last updated | No | Yes |
 | Slicers and timelines | Yes | No | Yes. Stem asks before saving if one would be lost because its table changed |
@@ -33,9 +33,9 @@ Some things look different on purpose, but don't change in the file: icon sets a
 
 ### Editing a chart
 
-Un gráfico que no tocas se guarda como venía. Si cambias algo en él, Stem cambia solo eso: los límites de los ejes, la separación entre columnas, las etiquetas, la letra, el sitio de cada parte, el 3D y las barras de error siguen como estaban, en la pantalla y en el archivo.
+A chart you don't touch is saved as it came. If you change something in it, Stem changes only that: axis limits, the gap between columns, labels, fonts, the place of each part, 3D and error bars stay as they were, on the screen and in the file.
 
-Si cambias el tipo de gráfico, pierde lo que el tipo nuevo no puede tener: uno circular no tiene ejes ni barras de error, y uno en 3D pasa a ser plano.
+If you change the type of a chart, it loses what the new type can't have: a pie has no axes or error bars, and a 3D chart becomes flat.
 
 ## Other formats
 

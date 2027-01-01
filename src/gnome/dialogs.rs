@@ -252,6 +252,140 @@ pub fn chart_title(ui: &Rc<Ui>) {
     });
 }
 
+/// Las barras de error verticales de una serie, o de todas a la vez.
+pub fn chart_errors(ui: &Rc<Ui>) {
+    use stem::model::ErrorAmount as Amount;
+    const KINDS: [&str; 5] = ["standardError", "standardDeviation", "percentage", "fixedValue", "cells"];
+    let Some(page) = ui.page() else { return };
+    let Some(object) = page.grid.selected_object() else { return };
+    // Lo que tiene cada serie: el tipo, su cantidad y las celdas de arriba y de abajo.
+    type Bars = (u32, Option<f64>, String, String);
+    let (series, names, bars) = {
+        let doc = page.doc.borrow();
+        let Some(chart) = doc.sheet().charts.iter().find(|c| c.id == object.id) else { return };
+        let series = stem::document::error_series(chart);
+        let data = gridcraft_chart::resolve(doc.wb(), doc.sheet_index(), chart);
+        let names: Vec<String> = series.iter().map(|i| data.series.get(*i).map(|s| s.name.clone()).unwrap_or_default()).collect();
+        let read = |i: &usize| -> Option<Bars> {
+            let none = String::new;
+            Some(match &chart.series.get(*i)?.error_bars.iter().find(|e| !e.across)?.amount {
+                Amount::StandardError => (1, None, none(), none()),
+                Amount::StandardDeviation(n) => (2, Some(*n), none(), none()),
+                Amount::Percentage(n) => (3, Some(*n), none(), none()),
+                Amount::Fixed(n) => (4, Some(*n), none(), none()),
+                Amount::Cells { plus, minus } => (5, None, plus.clone().unwrap_or_default(), minus.clone().filter(|m| Some(m) != plus.as_ref()).unwrap_or_default()),
+            })
+        };
+        let bars: Vec<Option<Bars>> = series.iter().map(read).collect();
+        (series, names, bars)
+    };
+    if series.is_empty() {
+        return;
+    }
+    let list = gtk::ListBox::builder().selection_mode(gtk::SelectionMode::None).width_request(340).css_classes(["boxed-list"]).build();
+    let combo = |title: String, options: &[String]| {
+        let options: Vec<&str> = options.iter().map(String::as_str).collect();
+        adw::ComboRow::builder().title(title).model(&gtk::StringList::new(&options)).build()
+    };
+    let which = combo(t!("Series"), &std::iter::once(t!("All")).chain(names).collect::<Vec<_>>());
+    let kind = combo(t!("Type"), &[t!("None"), t!("Standard Error"), t!("Standard Deviation"), t!("Percentage"), t!("Fixed Value"), t!("From Cells")]);
+    let value = adw::SpinRow::with_range(0.0, 1e9, 1.0);
+    value.set_digits(2);
+    let plus = adw::EntryRow::builder().title(t!("Error Above, Such as D2:D9")).activates_default(true).build();
+    let minus = adw::EntryRow::builder().title(t!("Error Below, if Different")).activates_default(true).build();
+    if series.len() > 1 {
+        list.append(&which);
+    }
+    for row in [kind.upcast_ref::<gtk::Widget>(), value.upcast_ref(), plus.upcast_ref(), minus.upcast_ref()] {
+        list.append(row);
+    }
+    let refresh = glib::clone!(
+        #[weak]
+        value,
+        #[weak]
+        plus,
+        #[weak]
+        minus,
+        move |kind: &adw::ComboRow| {
+            let kind = kind.selected();
+            value.set_visible((2..5).contains(&kind));
+            value.set_title(&match kind {
+                2 => t!("Number of Deviations"),
+                3 => t!("Percentage"),
+                _ => t!("Value"),
+            });
+            plus.set_visible(kind == 5);
+            minus.set_visible(kind == 5);
+        }
+    );
+    refresh(&kind);
+    kind.connect_selected_notify(move |kind| refresh(kind));
+    let show = glib::clone!(
+        #[weak]
+        kind,
+        #[weak]
+        value,
+        #[weak]
+        plus,
+        #[weak]
+        minus,
+        #[strong]
+        bars,
+        move |which: usize| {
+            let is = if which == 0 { bars.iter().flatten().next() } else { bars[which - 1].as_ref() };
+            kind.set_selected(is.map_or(0, |b| b.0));
+            value.set_value(is.and_then(|b| b.1).unwrap_or(1.0));
+            plus.set_text(is.map_or("", |b| &b.2));
+            minus.set_text(is.map_or("", |b| &b.3));
+        }
+    );
+    show(0);
+    // Lo habitual en Excel: un 5 % o una desviación.
+    kind.connect_selected_notify(glib::clone!(
+        #[weak]
+        value,
+        move |kind| match kind.selected() {
+            3 if value.value() == 1.0 => value.set_value(5.0),
+            2 | 4 if value.value() == 5.0 => value.set_value(1.0),
+            _ => {}
+        }
+    ));
+    which.connect_selected_notify(move |which| show(which.selected() as usize));
+    ask(ui, t!("Error Bars"), &list.clone(), &kind.clone(), move |ui| {
+        let (which, chosen) = (which.selected() as usize, kind.selected());
+        let targets = if which == 0 { &bars[..] } else { &bars[which - 1..which] };
+        let (plus, minus) = (plus.text().trim().to_string(), minus.text().trim().to_string());
+        let new: Option<Bars> = match chosen {
+            0 => None,
+            1 => Some((1, None, String::new(), String::new())),
+            5 => Some((5, None, plus.clone(), minus.clone())),
+            _ => Some((chosen, Some(value.value()), String::new(), String::new())),
+        };
+        if targets.iter().all(|b| *b == new) {
+            return;
+        }
+        let mut params = json!({"chart": object.id, "element": "errorBars", "on": chosen > 0});
+        if which > 0 {
+            params["series"] = series[which - 1].into();
+        }
+        if let Some((kind, value, ..)) = new {
+            params["type"] = KINDS[kind as usize - 1].into();
+            if let Some(value) = value {
+                params["value"] = value.into();
+            }
+            if kind == 5 {
+                if !plus.is_empty() {
+                    params["plus"] = plus.into();
+                }
+                if !minus.is_empty() {
+                    params["minus"] = minus.into();
+                }
+            }
+        }
+        ui.run("chart.addElement", params);
+    });
+}
+
 /// La línea de tendencia de una serie, o de todas a la vez.
 pub fn chart_trendline(ui: &Rc<Ui>) {
     use stem::model::{Trendline, TrendlineKind as Kind};

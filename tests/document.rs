@@ -417,3 +417,34 @@ fn a_workbook_with_manual_calculation_is_always_up_to_date() {
     std::fs::remove_file(&path).unwrap();
     assert_eq!(stem::engine::io::open_bytes("a.xlsx", &bytes).unwrap().0.calc.mode, CalcMode::Manual);
 }
+
+#[test]
+fn error_bars_are_put_changed_kept_and_removed() {
+    use serde_json::json;
+    use stem::model::ErrorAmount;
+    let path = std::env::temp_dir().join(format!("stem-errores-{}.xlsx", std::process::id()));
+    let mut doc = Document::blank("Prueba".into());
+    for (i, [x, y, sd]) in [["X", "Y", "SD"], ["1", "3", "0.5"], ["2", "5", "0.7"], ["3", "8", "1"]].iter().enumerate() {
+        for (col, text) in [("A", x), ("B", y), ("C", sd)] {
+            doc.enter(0, cell(&format!("{col}{}", i + 1)), text, false, false).unwrap();
+        }
+    }
+    doc.run("insert.chart", json!({"type": "scatter", "range": "A1:B4"})).unwrap();
+    let bars = |doc: &Document| doc.sheet().charts[0].series[0].error_bars.clone();
+    doc.run("chart.addElement", json!({"element": "errorBars", "type": "percentage", "value": 5.0})).unwrap();
+    assert_eq!(bars(&doc)[0].amount, ErrorAmount::Percentage(5.0));
+    doc.run("chart.addElement", json!({"element": "errorBars", "type": "cells", "plus": "C2:C4"})).unwrap();
+    assert!(doc.run("chart.addElement", json!({"element": "errorBars", "type": "cells", "plus": "nada"})).is_err());
+    doc.save(&path).unwrap();
+    let mut back = Document::open(&path, None).unwrap();
+    let (was, is) = (bars(&doc), bars(&back));
+    assert_eq!((is.len(), &is[0].amount), (1, &was[0].amount));
+    // Una línea de tendencia no se lleva las barras que traía el archivo.
+    back.run("chart.trendline", json!({"chart": back.sheet().charts[0].id, "displayEquation": true})).unwrap();
+    back.save(&path).unwrap();
+    let mut back = Document::open(&path, None).unwrap();
+    assert_eq!((bars(&back).len(), back.sheet().charts[0].series[0].trendlines.len()), (1, 1));
+    back.run("chart.addElement", json!({"element": "errorBars", "on": false})).unwrap();
+    assert!(bars(&back).is_empty());
+    std::fs::remove_file(&path).unwrap();
+}
