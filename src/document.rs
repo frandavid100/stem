@@ -699,7 +699,7 @@ impl Document {
 
     /// Varias órdenes seguidas que se deshacen de una vez. La primera que dé un `id` de forma lo pone en
     /// las siguientes; su respuesta es la que se devuelve.
-    pub(crate) fn grouped(&mut self, label: &str, steps: Vec<(&str, Json)>) -> Result<Json, String> {
+    pub(crate) fn in_one_step(&mut self, label: &str, steps: Vec<(&str, Json)>) -> Result<Json, String> {
         let run = |s: &mut Session| {
             let mut first = Json::Null;
             for (i, (id, mut params)) in steps.into_iter().enumerate() {

@@ -147,13 +147,13 @@ impl Document {
     pub fn move_line(&mut self, id: u32, place: Json, (across, down): (bool, bool)) -> Result<(), String> {
         let flips = [("horizontal", across), ("vertical", down)].into_iter().filter(|(_, on)| *on).map(|(way, _)| ("shape.edit", json!({"id": id, "flip": way})));
         let steps = std::iter::once(("object.move", with_id(place, id))).chain(flips).collect();
-        self.grouped("Move Object", steps).map(|_| ())
+        self.in_one_step("Move Object", steps).map(|_| ())
     }
 
     fn change_shape(&mut self, id: u32, label: &str, edit: Json, place: Json) -> Result<(), String> {
         let steps = [("shape.edit", edit), ("object.move", place)];
         let steps: Vec<_> = steps.into_iter().filter(|(_, p)| p.as_object().is_some_and(|p| !p.is_empty())).map(|(command, p)| (command, with_id(p, id))).collect();
-        if steps.is_empty() { Ok(()) } else { self.grouped(label, steps).map(|_| ()) }
+        if steps.is_empty() { Ok(()) } else { self.in_one_step(label, steps).map(|_| ()) }
     }
 
     /// Inserta una forma de [`KINDS`] o un cuadro de texto (`textBox`) en la celda activa.
@@ -164,7 +164,7 @@ impl Document {
             _ => ((144, 96), json!({"lineWidth": 1, "size": 11, "color": {"theme": 0}, "align": "center", "anchor": "middle"})),
         };
         let insert = json!({"kind": kind, "width": size.0, "height": size.1});
-        let done = self.grouped(if kind == "textBox" { "Insert Text Box" } else { "Insert Shape" }, vec![("insert.shape", insert), ("shape.edit", look)])?;
+        let done = self.in_one_step(if kind == "textBox" { "Insert Text Box" } else { "Insert Shape" }, vec![("insert.shape", insert), ("shape.edit", look)])?;
         Ok(done["shape"].as_u64().unwrap_or_default() as u32)
     }
 }
