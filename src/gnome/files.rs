@@ -314,6 +314,7 @@ async fn write(ui: &Rc<Ui>, page: &Rc<Page>, path: &Path) -> Option<bool> {
             page.watch.follow(Some((path, Stamp::of(path))));
             page.backup.discard();
             remember(page, path);
+            super::ui::release_memory_soon();
             Some(true)
         }
         Err(e) => (!dialogs::save_failed(&ui.window, &file_name(path), &stem::i18n::tr(&e)).await).then_some(false),

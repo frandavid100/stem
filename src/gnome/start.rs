@@ -25,6 +25,8 @@ use stem::{
 };
 
 const EVERY: Duration = Duration::from_secs(2);
+/// Lo que tarda en escribirse la copia de un libro que ya ocupa mucha memoria.
+const LONG: Duration = Duration::from_millis(100);
 pub const PREVIEW: (f64, f64) = (168.0, 105.0);
 /// Una copia más grande tarda demasiado para enseñar solo una miniatura.
 const PREVIEW_LIMIT: u64 = 8 << 20;
@@ -96,6 +98,10 @@ fn back_up(ui: &Rc<Ui>, page: &Rc<Page>) {
         page.backup.writing.set(false);
         page.backup.next.set(Some(Instant::now() + start.elapsed() * 5));
         page.backup.copied.replace(state);
+        // Escribir un libro grande ocupa bastante un momento, y glibc se lo queda.
+        if start.elapsed() > LONG {
+            stem::memory::release_unused();
+        }
         let error = match result {
             Ok(Ok(())) => return,
             Ok(Err(e)) => e,
