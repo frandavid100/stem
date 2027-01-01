@@ -1601,3 +1601,6 @@ msgstr "Poner nombre"
 
 msgid "Delete Name"
 msgstr "Eliminar nombre"
+
+msgid "That is not the password of “{name}”. Try again."
+msgstr "Esa no es la contraseña de «{name}». Inténtalo de nuevo."

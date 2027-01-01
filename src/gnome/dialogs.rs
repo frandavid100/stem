@@ -351,8 +351,13 @@ pub fn protect_sheet(ui: &Rc<Ui>, sheet: usize) {
 
 /// Quita la protección de una hoja; si tiene contraseña, la pide hasta que sea esa.
 pub fn unprotect_sheet(ui: &Rc<Ui>, sheet: usize) {
+    ask_to_unprotect(ui, sheet, false);
+}
+
+fn ask_to_unprotect(ui: &Rc<Ui>, sheet: usize, wrong: bool) {
     let Some(page) = ui.page() else { return };
     let Some((name, asks)) = page.doc.borrow().wb().sheet(sheet).filter(|s| s.is_protected()).map(|s| (s.name.clone(), protect::has_password(s))) else { return };
+    let said = t!("That is not the password of “{name}”. Try again.", name = name);
     let remove = move |ui: &Rc<Ui>, password: &str| {
         let done = protect::unprotect(&mut page.doc.borrow_mut(), sheet, password);
         ui.refresh(&page);
@@ -368,11 +373,13 @@ pub fn unprotect_sheet(ui: &Rc<Ui>, sheet: usize) {
     }
     let entry = gtk::PasswordEntry::builder().show_peek_icon(true).activates_default(true).placeholder_text(t!("Password")).build();
     let dialog = ask(ui, t!("Unprotect “{name}”", name = name), &entry.clone(), &entry.clone(), move |ui| {
-        if let Err(error) = remove(ui, &entry.text()) {
-            unprotect_sheet(ui, sheet);
-            ui.toast(&error);
+        if remove(ui, &entry.text()).is_err() {
+            ask_to_unprotect(ui, sheet, true);
         }
     });
+    if wrong {
+        dialog.set_body(&said);
+    }
     dialog.set_response_label("save", &t!("Unprotect"));
 }
 
