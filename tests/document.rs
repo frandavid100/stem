@@ -915,3 +915,164 @@ fn a_comment_with_replies_is_not_edited_as_a_note() {
     doc.run("review.replyComment", json!({"cell": "D5", "text": "Sí", "author": "Luis"})).unwrap();
     assert_eq!(doc.note(cell("D5")), None);
 }
+
+fn report(doc: &Document) -> Vec<Vec<String>> {
+    let sheet = doc.sheet();
+    let r = sheet.pivots[0].last_range.unwrap();
+    (r.start.row..=r.end.row).map(|row| (r.start.col..=r.end.col).map(|col| doc.edit_text(CellRef::new(row, col))).collect()).collect()
+}
+
+#[test]
+fn a_pivot_table_is_created_changed_and_kept() {
+    use gridcraft_model::PivotFunc;
+    use stem::pivots::{Area, Plan, at};
+    let mut doc = sales();
+    doc.select(&[range("B3:B3")], cell("B3"));
+    let mut plan = Plan::new(&doc).unwrap();
+    assert!(plan.is_new() && plan.is_ready());
+    assert_eq!((plan.names(Area::Rows).len(), plan.names(Area::Values).len()), (1, 1));
+    doc.put_pivot(&plan).unwrap();
+    assert_eq!((doc.wb().sheets.len(), doc.sheet_index()), (2, 0));
+    // Sin datos en la celda de arriba, pero dentro del informe.
+    let place = at(&doc, doc.sheet().pivots[0].last_range.unwrap().start).unwrap();
+    let simple = report(&doc);
+
+    // Un campo pasa de filas a columnas, sale de donde estaba.
+    plan = Plan::of(&doc, place).unwrap();
+    assert!(!plan.is_new());
+    let rows = plan.fields.iter().position(|f| f.name == plan.names(Area::Rows)[0]).unwrap();
+    plan.add(Area::Columns, rows);
+    assert!(plan.names(Area::Rows).is_empty());
+    plan.set_function(0, PivotFunc::Max);
+    let other = plan.offered(Area::Filters).into_iter().find(|i| *i != rows && !plan.fields[*i].numbers).unwrap();
+    plan.add(Area::Filters, other);
+    let items = plan.items(&doc, 0);
+    assert!(items.iter().all(|i| i.on));
+    plan.set_filter(0, Some(vec![items[0].label.clone()]));
+    doc.put_pivot(&plan).unwrap();
+    let changed = report(&doc);
+    assert_ne!(changed, simple);
+
+    let path = std::env::temp_dir().join(format!("stem-pivot-{}.xlsx", std::process::id()));
+    doc.save(&path).unwrap();
+    let mut back = Document::open(&path, None).unwrap();
+    std::fs::remove_file(&path).unwrap();
+    assert_eq!(report(&back), changed);
+    back.refresh_pivot((0, 0)).unwrap();
+    assert_eq!(report(&back), changed);
+    let plan = Plan::of(&back, (0, 0)).unwrap();
+    assert_eq!(plan.selected(0), Some(vec![items[0].shown.clone()]));
+
+    // Cada cosa se deshace de una vez, también la hoja que se creó.
+    doc.run("edit.undo", serde_json::json!({})).unwrap();
+    assert_eq!(report(&doc), simple);
+    doc.run("edit.undo", serde_json::json!({})).unwrap();
+    assert_eq!(doc.wb().sheets.len(), 1);
+}
+
+#[test]
+fn a_pivot_table_is_sorted_refused_and_deleted() {
+    use stem::pivots::{Area, Plan};
+    let mut doc = sales();
+    let plan = Plan::new(&doc).unwrap();
+    doc.put_pivot(&plan).unwrap();
+    let names = |doc: &Document| report(doc)[1..3].iter().map(|r| r[0].clone()).collect::<Vec<_>>();
+    assert_eq!(names(&doc), ["Norte", "Sur"]);
+    doc.select(&[range("B4:B4")], cell("B4"));
+    doc.sort_pivot((0, 0), false).unwrap();
+    assert_eq!(names(&doc), ["Sur", "Norte"]);
+    doc.select(&[range("A4:A4")], cell("A4"));
+    doc.sort_pivot((0, 0), false).unwrap();
+    assert_eq!(names(&doc), ["Norte", "Sur"]);
+
+    // Lo que hay debajo no se pisa, y la tabla queda como estaba.
+    doc.enter(0, cell("A9"), "mío", false, false).unwrap();
+    let before = report(&doc);
+    let mut plan = Plan::of(&doc, (0, 0)).unwrap();
+    plan.add(Area::Rows, 1);
+    let error = doc.put_pivot(&plan).unwrap_err();
+    assert!(error.contains("A9"), "{error}");
+    assert_eq!((report(&doc), doc.edit_text(cell("A9"))), (before, "mío".into()));
+    assert_eq!(doc.sheet().pivots[0].rows.len(), 1);
+
+    // Con más filtros que filas libres encima, la tabla baja.
+    let mut plan = Plan::new(&{ let mut d = sales(); d.select(&[range("A1:A1")], cell("A1")); d }).unwrap();
+    plan.remove(Area::Rows, 0);
+    for i in 0..3 {
+        plan.add(Area::Filters, i);
+    }
+    let mut other = sales();
+    other.put_pivot(&plan).unwrap();
+    assert_eq!(other.sheet().pivots[0].last_range.unwrap().a1(), "A1:B6");
+
+    doc.delete_pivot((0, 0)).unwrap();
+    assert!(doc.sheet().pivots.is_empty() && doc.edit_text(cell("A3")).is_empty());
+}
+
+#[test]
+fn a_pivot_table_shows_its_own_names_and_keeps_what_it_cannot_do() {
+    use gridcraft_model::{PivotDateGroup, PivotField, PivotFilter};
+    use stem::pivots::{Area, Plan};
+    let mut doc = sales();
+    let mut plan = Plan::new(&doc).unwrap();
+    let rows = plan.table.rows[0].source_col.clone();
+    plan.table.rows[0].caption = Some("Zona".into());
+    plan.table.rows.push(PivotField { source_col: rows.clone(), date_group: PivotDateGroup::Months, ..Default::default() });
+    assert_eq!(plan.names(Area::Rows)[0], "Zona");
+    assert!(plan.names(Area::Rows)[1].starts_with(&format!("{rows} (")));
+    // Los grupos de una misma columna se mueven juntos.
+    let column = plan.fields.iter().position(|f| f.name == rows).unwrap();
+    plan.add(Area::Columns, column);
+    assert_eq!((plan.names(Area::Rows).len(), plan.names(Area::Columns).len()), (0, 2));
+
+    // El filtro de una segmentación no se ve en el informe, pero se puede añadir.
+    let other = plan.offered(Area::Filters).into_iter().find(|i| *i != column).unwrap();
+    let source_col = plan.fields[other].name.clone();
+    plan.table.filters.push(PivotFilter { source_col, selected: Some(vec!["x".into()]), off_report: true, ..Default::default() });
+    assert!(plan.names(Area::Filters).is_empty() && plan.offered(Area::Filters).contains(&other));
+    plan.add(Area::Filters, other);
+    assert_eq!((plan.names(Area::Filters).len(), plan.table.filters.len()), (1, 1));
+
+    // Con algo que aquí no se sabe calcular, ni se abre ni se toca.
+    doc.put_pivot(&Plan::new(&doc).unwrap()).unwrap();
+    let mut plan = Plan::of(&doc, (0, 0)).unwrap();
+    let before = report(&doc);
+    plan.table.not_modelled = Some("calculated items".into());
+    let error = doc.put_pivot(&plan).unwrap_err();
+    assert!(!error.contains("PivotTable"), "{error}");
+    assert_eq!(report(&doc), before);
+
+    // Con elementos agrupados a mano, tampoco: solo se actualiza.
+    use gridcraft_model::{PivotGroupBy, PivotGroups};
+    plan.table.not_modelled = None;
+    let base = plan.table.rows[0].source_col.clone();
+    plan.table.groups.push(PivotGroups { name: format!("{base}2"), base, by: PivotGroupBy::Items(Vec::new()) });
+    let grouped = doc.put_pivot(&plan).unwrap_err();
+    assert!(!grouped.contains("PivotTable") && grouped != error, "{grouped}");
+    assert_eq!(report(&doc), before);
+}
+
+#[test]
+fn a_pivot_filter_of_numbers_is_named_as_in_its_list_after_reopening() {
+    use stem::pivots::{Area, Plan};
+    let mut doc = sales();
+    let mut plan = Plan::new(&{ let mut d = sales(); d.select(&[range("A1:A1")], cell("A1")); d }).unwrap();
+    let number = plan.fields.iter().rposition(|f| f.numbers).unwrap();
+    let column = range(&format!("{0}2:{0}9", ["A", "B", "C", "D", "E", "F"][number]));
+    doc.select(&[column], column.start);
+    doc.run("home.numberFormat", serde_json::json!({"format": "0.00"})).unwrap();
+    doc.select(&[range("A1:A1")], cell("A1"));
+    plan = Plan::new(&doc).unwrap();
+    plan.add(Area::Filters, number);
+    let items = plan.items(&doc, 0);
+    assert!(items[0].label.ends_with(".00") || items[0].label.ends_with(",00"), "{items:?}");
+    plan.set_filter(0, Some(vec![items[0].label.clone()]));
+    doc.put_pivot(&plan).unwrap();
+    let path = std::env::temp_dir().join(format!("stem-pivot-number-{}.xlsx", std::process::id()));
+    doc.save(&path).unwrap();
+    let back = Document::open(&path, None).unwrap();
+    std::fs::remove_file(&path).unwrap();
+    let plan = Plan::of(&back, (0, 0)).unwrap();
+    assert_eq!(plan.selected(0), Some(vec![items[0].shown.clone()]));
+    assert_eq!(plan.items(&back, 0).iter().filter(|i| i.on).count(), 1);
+}

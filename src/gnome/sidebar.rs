@@ -155,7 +155,7 @@ impl Sidebar {
             move |_| {
                 let Some(ui) = this.ui.upgrade() else { return };
                 let after = ui.page().map(|p| p.doc.borrow().sheet_index() + 1);
-                let name = ui.page().map(|p| free_name(&p.doc.borrow()));
+                let name = ui.page().map(|p| p.doc.borrow().new_sheet_name());
                 ui.run("home.insertSheet", json!({"before": after, "name": name}));
                 ui.take_keyboard();
             }
@@ -828,9 +828,4 @@ pub fn check(ui: &Rc<Ui>, settle: impl Fn()) {
         ui.run("edit.undo", json!({}));
         settle();
     }
-}
-
-/// «Hoja N» con el primer número libre.
-fn free_name(doc: &stem::document::Document) -> String {
-    (1..).map(|n| t!("Sheet{n}", n = n)).find(|name| !doc.wb().sheets.iter().any(|s| s.name.eq_ignore_ascii_case(name))).unwrap_or_default()
 }

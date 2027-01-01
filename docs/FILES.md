@@ -23,7 +23,7 @@ Stem keeps what it can't edit instead of throwing it away, and warns you when it
 | Password to open | Yes | Yes | Yes |
 | Charts | Yes | In part | Yes, also when you edit the chart: [see below](#editing-a-chart) |
 | Sheets that are only a chart | Yes | No | Yes |
-| Pivot tables | Yes, as last updated | No | Yes |
+| Pivot tables | Yes, as last updated | Yes: fields, filters and order | Yes |
 | Slicers and timelines | Yes, with what is chosen in them | No | Yes. Stem asks before saving if one would be lost because its table has new values or another source |
 | Shapes and text boxes | Yes | Inserting them, and changing their place, text, font, fill and outline. The font changes for the whole text at once | Yes |
 | WordArt, ink drawings, icons and equations | Yes | Only their place | Yes |

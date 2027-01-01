@@ -1,5 +1,5 @@
 //! Una ventana: pestañas con sus libros y las herramientas, que siguen a la pestaña visible.
-use super::{bar::Bar, dialogs, files, functions, grid::{Event, Grid}, limits, printing, queries, recent, rules, shapes, sidebar::Sidebar, spelling::Spelling, start::{self, Backup}, subtotals, tidy};
+use super::{bar::Bar, dialogs, files, functions, grid::{Event, Grid}, limits, pivots, printing, queries, recent, rules, shapes, sidebar::Sidebar, spelling::Spelling, start::{self, Backup}, subtotals, tidy};
 use adw::prelude::*;
 use gtk::{gdk, gio, glib};
 use posy_ui::{FileWatch, History, LossesButton, Room, Zoom, icons, menu::fill_when_opened};
@@ -701,6 +701,11 @@ impl Ui {
             ("link-edit", |ui| dialogs::link(ui)),
             ("limits", |ui| limits::edit(ui)),
             ("subtotals", |ui| subtotals::edit(ui)),
+            ("pivot", |ui| pivots::edit(ui)),
+            ("pivot-refresh", |ui| pivots::refresh(ui)),
+            ("pivot-ascending", |ui| pivots::sort(ui, false)),
+            ("pivot-descending", |ui| pivots::sort(ui, true)),
+            ("pivot-delete", |ui| pivots::delete(ui)),
             ("group", |ui| ui.group(true)),
             ("ungroup", |ui| ui.group(false)),
             ("picture", |ui| files::insert_picture(ui)),
@@ -1521,7 +1526,7 @@ impl Ui {
         let Some(page) = self.page() else { return };
         let menu = gio::Menu::new();
         let object = page.grid.selected_object();
-        let (cols, rows, grouped, list, note, link) = {
+        let (cols, rows, grouped, list, table, pivot, note, link) = {
             let doc = page.doc.borrow();
             let s = doc.selection();
             (
@@ -1533,6 +1538,8 @@ impl Ui {
                     s.ranges.iter().any(|r| doc.sheet().cols.range(r.start.col..=r.end.col).any(|(_, l)| l.outline > 0)),
                 ),
                 stem::subtotals::list(&doc).is_some(),
+                doc.sheet().table_at(s.active).is_some(),
+                stem::pivots::at(&doc, s.active).is_some(),
                 doc.sheet().comments.get(&s.active).map(|c| c.threaded),
                 doc.sheet().hyperlinks.contains_key(&s.active),
             )
@@ -1609,6 +1616,9 @@ impl Ui {
                 ],
             );
         }
+        if pivot {
+            section(&menu, [item(t!("Change Pivot Table…"), "win.pivot"), item(t!("Refresh Pivot Table"), "win.pivot-refresh"), item(t!("Delete Pivot Table"), "win.pivot-delete")]);
+        }
         if cols != rows {
             let (group, ungroup, grouped) =
                 if cols { (t!("Group Columns"), t!("Ungroup Columns"), grouped.1) } else { (t!("Group Rows"), t!("Ungroup Rows"), grouped.0) };
@@ -1619,15 +1629,25 @@ impl Ui {
             section(&menu, items);
         }
         let sort = gio::Menu::new();
-        sort.append_item(&run_item(t!("Ascending"), "run", "data.sortAscending", json!({})));
-        sort.append_item(&run_item(t!("Descending"), "run", "data.sortDescending", json!({})));
-        sort.append_item(&item(t!("By Several Columns…"), "win.sort"));
-        let mut data = vec![gio::MenuItem::new_submenu(Some(&t!("Sort")), &sort), item(t!("Filter"), "win.filter")];
-        if list {
-            data.push(item(t!("Subtotals…"), "win.subtotals"));
+        let mut data = vec![gio::MenuItem::new_submenu(Some(&t!("Sort")), &sort)];
+        if pivot {
+            // El informe se ordena desde sus campos: mover sus celdas lo estropearía.
+            sort.append_item(&item(t!("Ascending"), "win.pivot-ascending"));
+            sort.append_item(&item(t!("Descending"), "win.pivot-descending"));
+        } else {
+            sort.append_item(&run_item(t!("Ascending"), "run", "data.sortAscending", json!({})));
+            sort.append_item(&run_item(t!("Descending"), "run", "data.sortDescending", json!({})));
+            sort.append_item(&item(t!("By Several Columns…"), "win.sort"));
+            data.push(item(t!("Filter"), "win.filter"));
+            if list {
+                data.push(item(t!("Subtotals…"), "win.subtotals"));
+            }
+            if list || table {
+                data.push(item(t!("Pivot Table…"), "win.pivot"));
+            }
+            data.push(item(t!("Split Text into Columns…"), "win.split"));
+            data.push(item(t!("Allowed Values…"), "win.limits"));
         }
-        data.push(item(t!("Split Text into Columns…"), "win.split"));
-        data.push(item(t!("Allowed Values…"), "win.limits"));
         section(&menu, data);
         // Lo que se puede responder es un comentario, también en Excel.
         let (edit, delete) = match note {

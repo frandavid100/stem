@@ -12,6 +12,7 @@ mod functions;
 mod grid;
 mod hear;
 mod limits;
+mod pivots;
 mod places;
 mod printing;
 mod queries;

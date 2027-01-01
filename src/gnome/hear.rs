@@ -26,6 +26,13 @@ fn find(widget: &gtk::Widget, is: &dyn Fn(&gtk::Widget) -> bool) -> Option<gtk::
     std::iter::successors(widget.first_child(), |w| w.next_sibling()).find_map(|w| find(&w, is))
 }
 
+/// El nombre de un desplegable: lo lleva el botón de dentro, que es el que recibe el teclado.
+pub fn name_button(widget: &impl IsA<gtk::Widget>, name: &str) {
+    if let Some(button) = find(widget.upcast_ref(), &|w| w.is::<gtk::ToggleButton>()) {
+        button.update_property(&[Property::Label(name)]);
+    }
+}
+
 /// Quita el teclado a lo que va a desaparecer. Si no, GTK lo mueve después por su cuenta.
 pub fn leave(window: &impl IsA<gtk::Window>) {
     gtk::prelude::GtkWindowExt::set_focus(window, gtk::Widget::NONE);

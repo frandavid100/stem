@@ -16,6 +16,7 @@ pub mod memory;
 pub mod numbers;
 pub mod names;
 mod paste;
+pub mod pivots;
 pub mod printing;
 pub mod protect;
 pub mod queries;
