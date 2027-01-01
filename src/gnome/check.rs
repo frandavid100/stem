@@ -106,9 +106,10 @@ pub fn pictures(ui: &Rc<Ui>, folder: &Path) {
     wait();
     println!("ventana de {} x {}", ui.window.width(), ui.window.height());
     let grid = ui.page().unwrap().grid.clone();
-    grid.select_cell(CellRef::parse("E5").unwrap());
+    grid.select_cell(CellRef::parse("B13").unwrap());
     wait();
     shoot(ui, &folder.join("main.png"), 2).unwrap();
+    grid.set_zoom(120.0);
     grid.select_cell(CellRef::parse("E12").unwrap());
     grid.start_edit(super::grid::Mode::Enter, true);
     let (name, separator) = if stem::i18n::is_spanish() { ("SUMA", ";") } else { ("SUM", ",") };
@@ -120,8 +121,25 @@ pub fn pictures(ui: &Rc<Ui>, folder: &Path) {
     shoot(ui, &folder.join("formula.png"), 2).unwrap();
     grid.cancel();
     ui.run("sheet.activate", json!({"sheet": 1}));
+    grid.set_zoom(110.0);
     wait();
     shoot(ui, &folder.join("chart.png"), 2).unwrap();
+    // Una versión anterior del mismo libro, para compararla.
+    let (old, title) = if stem::i18n::is_spanish() { ("Copia de mayo.xlsx", "Ventas") } else { ("May copy.xlsx", "Sales") };
+    let old = folder.join(old);
+    let mut version = Document::open(Path::new(&book), None).unwrap();
+    for (cell, input) in [("A1", title), ("B9", "4650"), ("D7", "1890"), ("F10", "10800")] {
+        version.run("cell.set", json!({"cell": cell, "input": input})).unwrap();
+    }
+    version.save(&old).unwrap();
+    ui.run("sheet.activate", json!({"sheet": 0}));
+    grid.select_cell(CellRef::parse("B9").unwrap());
+    let version = Document::read_version(&old, None).unwrap();
+    ui.page().unwrap().doc.borrow_mut().compare_with(old.file_name().unwrap().to_string_lossy().into_owned(), version);
+    ui.fill_sidebar();
+    ui.sidebar.get().unwrap().panel.show(posy_ui::sidebar::View::Review);
+    wait();
+    shoot(ui, &folder.join("compare.png"), 2).unwrap();
     println!("CAPTURAS_BIEN");
     std::process::exit(0);
 }

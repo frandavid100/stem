@@ -335,8 +335,11 @@ impl Sidebar {
                 drop(doc);
                 let Ok(mut doc) = page.doc.try_borrow_mut() else { return };
                 let differences = review::differences(&mut doc, &page.problems.borrow());
-                self.set_comparison(differences.as_ref());
                 let mut list = review::findings(&doc);
+                // Antes de tocar el panel: al cambiar lo que dice un botón, GTK pregunta en el acto qué
+                // hay bajo el ratón, y si es la hoja, esta lee el libro.
+                drop(doc);
+                self.set_comparison(differences.as_ref());
                 list.extend(differences.into_iter().flat_map(|d| d.list));
                 self.panel.review.set(list);
             }

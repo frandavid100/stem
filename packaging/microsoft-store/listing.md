@@ -10,27 +10,39 @@ Edit Excel spreadsheets in a simple window, with everyday tools close at hand.
 
 **Description**
 
-Stem opens and saves Excel workbooks in a simple interface. Work with formulas, tables and charts, with everyday tools close at hand, and keep what is in your files.
+Stem opens, edits and saves Excel workbooks (.xlsx) in a simple window: your numbers in the middle, everyday tools in a single bar and a thumbnail of each sheet on the side.
 
-It is free software, with no ads, no accounts and no data collection. It is a sister app of Leaf, the word processor.
+Write formulas in English or Spanish and see the cells they use. Sort and filter tables, create charts, and compare a workbook with another version. Pivot tables, macros and other parts that Stem can't edit yet stay in the file.
 
-This is a test version: work on copies of important files. Stem can't save ODS files. Pivot tables are kept but can't be edited, and macros are kept but don't run. Stem tells you when parts of a workbook could not be read, and warns before saving if it knows something would be lost. To print, it opens a PDF in your PDF app.
+Stem is in beta, and on Windows it has only passed automatic checks: work on copies of your workbooks and tell us about any problem. It can't create pivot tables or conditional formats yet, and it doesn't run macros. It opens XLS, XLSB and ODS files, sometimes without some of their parts, and saves them as a copy in another format. It tells you when it could not read something, and warns before saving if it knows something would be lost. To print, it opens a PDF in your PDF app.
 
-Stem uses the GridCraft spreadsheet engine, with fixes of its own. Most of its code, tests and documentation are written by AI agents (Claude), directed by its developer. Stem has no connection with Microsoft.
+It is free, with no ads or accounts, and it collects no data. It is free software: its code is at github.com/frandavid100/stem. It is a sister app of Leaf, the word processor, and Petal, for presentations.
+
+David Prieto conceived or chose every detail of its interface, and AI agents (Claude) write most of the code, the tests and the documentation. Its engine is GridCraft, with fixes of its own.
+
+Stem is an independent project, not related to Microsoft. Excel is a trademark of Microsoft.
 
 **Features**
 
-- Open and save XLSX, XLSM, CSV and TSV files. Open XLS, ODS and XLSB files, and save them as a copy in another format.
-- Write formulas in English or Spanish, and see the cells they use while you type.
-- Use tables, filters, conditional formats, charts, images, notes and links.
-- Move between sheets with thumbnails, and search the whole workbook.
-- Compare a workbook with another version, and choose what to restore.
-- Protect a workbook with a password, and recover unsaved work.
-- Export to PDF.
+- Open and save XLSX, XLSM, CSV and TSV files
+- Open XLS, XLSB and ODS files, and save them as a copy in another format
+- Formulas in English or Spanish, with suggestions while you type
+- Tables, filters, charts, images, notes and links
+- A thumbnail of each sheet, and search in the whole workbook
+- Comparison of two versions of a workbook
+- Workbooks with a password
+- Recovery of unsaved work
+- PDF export
+- In English and Spanish, in light or dark style
 
-**Search terms**: spreadsheet, xlsx, csv, ods, formulas, charts, open source
+**Search terms**: spreadsheet, xlsx, csv, ods, formulas, charts, free software
 
-**Pictures**: `docs/screenshots/windows/main.png` (Edit Excel workbooks, with a thumbnail of each sheet), `formula.png` (See the cells a formula uses while you write it), `chart.png` (Charts and colors, as in your file)
+**Pictures**, from `docs/screenshots/windows/en/`:
+
+1. `main.png`: Your numbers in the middle, and a thumbnail of each sheet
+2. `formula.png`: See the cells a formula uses while you write it
+3. `chart.png`: Tables and charts, with their colors
+4. `compare.png`: Compare a workbook with another version and choose what to restore
 
 ## Español
 
@@ -40,24 +52,36 @@ Edita hojas de cálculo de Excel en una ventana sencilla, con las herramientas h
 
 **Descripción**
 
-Stem abre y guarda libros de Excel en una interfaz sencilla. Trabaja con fórmulas, tablas y gráficos, con las herramientas habituales a mano, y conserva lo que hay en tus archivos.
+Stem abre, edita y guarda libros de Excel (.xlsx) en una ventana sencilla: tus números en el centro, las herramientas habituales en una sola barra y una miniatura de cada hoja a un lado.
 
-Es software libre, sin anuncios, sin cuentas y sin recogida de datos. Es una app hermana de Leaf, el procesador de textos.
+Escribe fórmulas en español o en inglés y mira qué celdas usan. Ordena y filtra tablas, crea gráficos y compara un libro con otra versión. Las tablas dinámicas, las macros y otras partes que Stem aún no puede editar se quedan en el archivo.
 
-Es una versión de prueba: trabaja con copias de los archivos importantes. Stem no guarda archivos ODS. Las tablas dinámicas se conservan pero no se pueden editar, y las macros se conservan pero no se ejecutan. Stem avisa cuando no ha podido leer partes de un libro, y antes de guardar si sabe que se perdería algo. Para imprimir, abre un PDF en tu app de PDF.
+Stem está en fase beta y en Windows solo ha pasado pruebas automáticas: trabaja con copias de tus libros y cuéntanos los fallos. Todavía no puede crear tablas dinámicas ni formatos condicionales, y no ejecuta macros. Abre archivos XLS, XLSB y ODS, a veces sin algunas de sus partes, y los guarda como copia en otro formato. Te avisa cuando no ha podido leer algo y, antes de guardar, si sabe que se perdería algo. Para imprimir, abre un PDF en tu aplicación de PDF.
 
-Stem utiliza el motor de hojas de cálculo GridCraft, con correcciones propias. La mayor parte de su código, sus pruebas y su documentación las escriben agentes de IA (Claude), dirigidos por su desarrollador. Stem no tiene relación con Microsoft.
+Es gratis, sin anuncios ni cuentas, y no recoge datos. Es software libre: su código está en github.com/frandavid100/stem. Es hermana de Leaf, el procesador de textos, y de Petal, para presentaciones.
 
-**Funciones**
+David Prieto ha ideado o elegido cada detalle de su interfaz, y agentes de IA (Claude) escriben la mayor parte del código, las pruebas y la documentación. Su motor es GridCraft, con correcciones propias.
 
-- Abre y guarda archivos XLSX, XLSM, CSV y TSV. Abre archivos XLS, ODS y XLSB, y guárdalos como copia en otro formato.
-- Escribe fórmulas en español o en inglés y mira qué celdas usan mientras las escribes.
-- Usa tablas, filtros, formatos condicionales, gráficos, imágenes, notas y enlaces.
-- Muévete entre las hojas con miniaturas y busca en todo el libro.
-- Compara un libro con otra versión y elige qué restaurar.
-- Protege un libro con contraseña y recupera el trabajo sin guardar.
-- Exporta a PDF.
+Stem es un proyecto independiente, sin relación con Microsoft. Excel es una marca de Microsoft.
 
-**Términos de búsqueda**: hoja de cálculo, xlsx, csv, ods, fórmulas, gráficos, código abierto
+**Características**
 
-**Capturas**: las mismas. Edita libros de Excel, con una miniatura de cada hoja. Mira qué celdas usa una fórmula mientras la escribes. Gráficos y colores, como en tu archivo.
+- Abre y guarda archivos XLSX, XLSM, CSV y TSV
+- Abre archivos XLS, XLSB y ODS, y los guarda como copia en otro formato
+- Fórmulas en español o en inglés, con sugerencias mientras escribes
+- Tablas, filtros, gráficos, imágenes, notas y enlaces
+- Una miniatura de cada hoja y búsqueda en todo el libro
+- Comparación de dos versiones de un libro
+- Libros con contraseña
+- Recuperación del trabajo sin guardar
+- Exportación a PDF
+- En español y en inglés, con tema claro y oscuro
+
+**Términos de búsqueda**: hoja de cálculo, xlsx, csv, ods, fórmulas, gráficos, software libre
+
+**Capturas**, de `docs/screenshots/windows/es/`:
+
+1. `main.png`: Tus números en el centro, y una miniatura de cada hoja
+2. `formula.png`: Mira qué celdas usa una fórmula mientras la escribes
+3. `chart.png`: Tablas y gráficos, con sus colores
+4. `compare.png`: Compara un libro con otra versión y elige qué recuperar
