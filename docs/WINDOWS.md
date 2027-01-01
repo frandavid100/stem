@@ -19,6 +19,7 @@ There are no automatic updates, and Windows versions don't come out with every L
 - Settings and recovery copies are in `%LOCALAPPDATA%\stem`, also with the ZIP. Uninstalling keeps them.
 - Without the font of a workbook, such as Calibri, Stem shows Segoe UI. The file keeps its font.
 - The language and the number format are those of Windows.
+- Spelling is checked in Spanish and English only.
 
 ## How it is made
 
