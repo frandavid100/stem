@@ -2621,3 +2621,36 @@ msgstr "Gráficos, imágenes y formas, uno tras otro"
 
 msgid "{object} in {cell}"
 msgstr "{object}, en {cell}"
+
+msgid "Change Query Files Location"
+msgstr "Cambiar dónde están los archivos"
+
+msgid "Not on this computer\n{path}"
+msgstr "No está en este equipo\n{path}"
+
+msgid "Choose…"
+msgstr "Elegir…"
+
+msgid "Change {name}"
+msgstr "Cambiar {name}"
+
+msgid "Choose Where {name} Is"
+msgstr "Elegir dónde está {name}"
+
+msgid "This workbook takes its data from a place that is not on this computer. Choose where it is now."
+msgstr "Este libro toma sus datos de un sitio que no está en este equipo. Elige dónde está ahora."
+
+msgid "This workbook takes its data from places that are not on this computer. Choose where they are now."
+msgstr "Este libro toma sus datos de sitios que no están en este equipo. Elige dónde están ahora."
+
+msgid "Update"
+msgstr "Actualizar"
+
+msgid "Other files that it will look for when it is updated"
+msgstr "Otros archivos que buscará al actualizarse"
+
+msgid "This data was prepared in Excel with something Stem cannot do yet: {name}"
+msgstr "Estos datos se prepararon en Excel con algo que Stem todavía no sabe hacer: {name}"
+
+msgid "One of the steps this data was prepared with does not work with what the files have now ({detail})"
+msgstr "Uno de los pasos con los que se prepararon estos datos no funciona con lo que tienen ahora los archivos ({detail})"

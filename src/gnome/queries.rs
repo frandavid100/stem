@@ -1,6 +1,6 @@
 //! Datos de otros archivos: elegirlos, ver cómo llegan, insertarlos como una tabla y actualizarla.
 use super::{
-    files, recent,
+    files, places, recent,
     ui::{Page, Ui},
 };
 use adw::prelude::*;
@@ -60,15 +60,23 @@ pub fn insert(ui: &Rc<Ui>) {
 /// De dónde salen los de la tabla en la que se está.
 pub fn change(ui: &Rc<Ui>) {
     let Some(page) = ui.page() else { return };
-    let found = {
+    let (name, choice, places) = {
         let doc = page.doc.borrow();
         let Some(name) = query::query_at_selection(doc.state()) else { return };
-        doc.wb().queries.iter().find(|q| q.name == name).and_then(|q| Some((q.name.clone(), Choice::of(&q.source, &q.steps)?)))
+        let choice = doc.wb().queries.iter().find(|q| q.name == name).and_then(|q| Choice::of(&q.source, &q.steps));
+        (name.to_string(), choice, query::places_read(doc.wb(), Some(name)))
     };
-    let Some((name, choice)) = found else { return ui.toast(&t!("This data does not come from a file")) };
+    let Some(choice) = choice else {
+        // Lo que se preparó en Excel solo se puede buscar en otro sitio.
+        if places.is_empty() {
+            return ui.toast(&t!("This data does not come from a file"));
+        }
+        let (again, on) = (ui.clone(), page.clone());
+        return places::ask(ui, &page, places, move |chosen| update(&again, on, vec![name], chosen));
+    };
     let ui = ui.clone();
     glib::spawn_future_local(async move {
-        if !allowed(&ui, &page).await {
+        if !allowed(&ui, &page, &[]).await {
             return;
         }
         if let Some(window) = Window::new(&ui, Some(name)) {
@@ -445,32 +453,45 @@ fn with_sources<T>(page: &Page, read: stem::engine::query::ReadAhead, act: impl 
     done
 }
 
-/// Un libro que llega de fuera no lee otros archivos hasta que lo permite quien lo abre.
-async fn allowed(ui: &Rc<Ui>, page: &Rc<Page>) -> bool {
-    let places = {
-        let doc = page.doc.borrow();
-        if doc.state().queries_allowed {
-            return true;
-        }
-        // El permiso vale para todo el libro: se enseña todo lo que lee.
-        let mut places: Vec<String> = doc.wb().queries.iter().filter_map(|q| q.source.location()).map(|p| files::shown(Path::new(p))).collect();
-        places.sort();
-        places.dedup();
-        places
-    };
+/// Los archivos y carpetas que leen unas consultas.
+fn places_of(page: &Page, names: &[String]) -> Vec<String> {
+    let doc = page.doc.borrow();
+    let mut places: Vec<String> = names.iter().flat_map(|name| query::places_read(doc.wb(), Some(name))).collect();
+    places.sort();
+    places.dedup();
+    places
+}
+
+/// Un libro que llega de fuera no lee otros archivos hasta que lo permite quien lo abre. Elegir
+/// un sitio ya es permitirlo.
+async fn allowed(ui: &Rc<Ui>, page: &Rc<Page>, chosen: &[String]) -> bool {
+    if page.doc.borrow().state().queries_allowed {
+        return true;
+    }
+    // El permiso vale para todo el libro: se enseña todo lo que lee.
+    let names: Vec<String> = page.doc.borrow().wb().queries.iter().map(|q| q.name.clone()).collect();
+    let places = places_of(page, &names);
+    let unknown = page.doc.borrow().wb().queries.iter().any(|q| q.source.is_external() && query::files_of(page.doc.borrow().wb(), q).is_empty());
+    let asked = !unknown && !places.is_empty() && places.iter().all(|p| chosen.contains(p));
+    let mut places: Vec<String> = places.iter().map(|p| files::shown(Path::new(p))).collect();
+    if unknown {
+        places.push(t!("Other files that it will look for when it is updated"));
+    }
     // Lo que ya se permitió a este libro no se vuelve a preguntar mientras lea lo mismo.
     let pass = page.doc.borrow().path.as_ref().map(|path| format!("{}\t{}", path.display(), places.join("\t")));
     let passes = recent::setting(PASSES);
     if pass.as_ref().is_some_and(|pass| passes.lines().any(|p| p == pass)) {
         return page.doc.borrow_mut().run("query.allow", json!({})).is_ok();
     }
-    let body = t!("This workbook takes data from other files on this computer. Let it only if you trust whoever made it.");
-    let alert = adw::AlertDialog::new(Some(&t!("Read Other Files?")), Some(&format!("{body}\n\n{}", places.join("\n"))));
-    alert.add_responses(&[("cancel", &t!("Cancel")), ("read", &t!("Read"))]);
-    alert.set_response_appearance("read", adw::ResponseAppearance::Suggested);
-    alert.set_close_response("cancel");
-    if alert.choose_future(Some(&ui.window)).await != "read" {
-        return false;
+    if !asked {
+        let body = t!("This workbook takes data from other files on this computer. Let it only if you trust whoever made it.");
+        let alert = adw::AlertDialog::new(Some(&t!("Read Other Files?")), Some(&format!("{body}\n\n{}", places.join("\n"))));
+        alert.add_responses(&[("cancel", &t!("Cancel")), ("read", &t!("Read"))]);
+        alert.set_response_appearance("read", adw::ResponseAppearance::Suggested);
+        alert.set_close_response("cancel");
+        if alert.choose_future(Some(&ui.window)).await != "read" {
+            return false;
+        }
     }
     if let Some(pass) = pass {
         let kept = passes.lines().rev().take(MOST_PASSES - 1).collect::<Vec<_>>();
@@ -495,9 +516,19 @@ pub fn refresh(ui: &Rc<Ui>, all: bool) {
     if names.is_empty() {
         return;
     }
+    let places = places_of(&page, &names);
+    let away: Vec<String> = places.into_iter().filter(|p| !Path::new(p).exists()).collect();
+    if away.is_empty() {
+        return update(ui, page, names, Vec::new());
+    }
+    let (again, on) = (ui.clone(), page.clone());
+    places::ask(ui, &page, away, move |chosen| update(&again, on, names, chosen));
+}
+
+fn update(ui: &Rc<Ui>, page: Rc<Page>, names: Vec<String>, chosen: Vec<String>) {
     let ui = ui.clone();
     glib::spawn_future_local(async move {
-        if !allowed(&ui, &page).await {
+        if !allowed(&ui, &page, &chosen).await {
             return;
         }
         // Lo que se escriba mientras tanto podría quedar debajo de los datos nuevos.

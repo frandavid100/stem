@@ -4,6 +4,7 @@ use std::path::PathBuf;
 use stem::{
     core::{CellRef, Value},
     document::Document,
+    engine::{cmd::query, query::read_ahead},
     model::query::StepOp,
     queries::{self, Choice},
 };
@@ -135,4 +136,66 @@ fn problems_name_the_file_or_the_column() {
     let e = queries::explain(&doc.run("query.refresh", json!({"name": name})).unwrap_err());
     assert!(e.contains("datos.csv") && !e.contains("os error"), "{e}");
     assert!(queries::look(doc.wb(), &Choice::new(folder.0.join("nada"), true)).is_err());
+}
+
+#[test]
+fn where_the_files_of_another_computer_would_be() {
+    assert_eq!(queries::name_of(r"C:\Datos\Ventas\\"), "Ventas");
+    assert!(queries::is_file(r"C:\Datos\tiendas.XLSX") && !queries::is_file(r"C:\Datos\Ventas 1.5"));
+    let moved = |other| queries::moved(other, r"C:\Datos\Ventas", "/casa/Docs/ventas");
+    assert_eq!(moved(r"c:\datos\Tiendas\norte.xlsx").as_deref(), Some("/casa/Docs/Tiendas/norte.xlsx"));
+    assert_eq!(moved(r"C:\Datos\Ventas\enero.csv").as_deref(), Some("/casa/Docs/ventas/enero.csv"));
+    assert_eq!(moved(r"D:\Otra\cosa.csv"), None);
+    // Con otro nombre no se sabe dónde está lo demás.
+    assert_eq!(queries::moved(r"C:\Datos\Tiendas", r"C:\Datos\Ventas", "/casa/Docs/2026"), None);
+}
+
+/// Como escribe Excel la consulta de una carpeta, con su archivo de muestra.
+const MADE_IN_EXCEL: &str = r#"shared #"Sample File" = let Source = Folder.Files("C:\Datos\Ventas"), Navigation1 = Source{0}[Content] in Navigation1;
+
+shared #"Transform File" = let
+    Source = (Parameter1) => let
+        Source = Csv.Document(Parameter1,[Delimiter=";", Encoding=65001, QuoteStyle=QuoteStyle.None]),
+        #"Promoted Headers" = Table.PromoteHeaders(Source, [PromoteAllScalars=true])
+    in
+        #"Promoted Headers"
+in
+    Source;
+
+shared Sales = let
+    Source = Folder.Files("C:\Datos\Ventas"),
+    #"Invoke Custom Function1" = Table.AddColumn(Source, "Transform File", each #"Transform File"([Content])),
+    #"Removed Other Columns1" = Table.SelectColumns(#"Invoke Custom Function1", {"Transform File"}),
+    #"Expanded Table Column1" = Table.ExpandTableColumn(#"Removed Other Columns1", "Transform File", Table.ColumnNames(#"Transform File"(#"Sample File"))),
+    #"Changed Type" = Table.TransformColumnTypes(#"Expanded Table Column1",{{"Region", type text}, {"Amount", type number}})
+in
+    #"Changed Type";"#;
+
+#[test]
+fn a_workbook_made_in_excel_is_updated_from_the_folder_of_this_computer() {
+    let folder = Folder::new("excel");
+    folder.write("enero.csv", "Region;Amount\nNorte;10,5\n");
+    folder.write("febrero.csv", "Region;Amount\nSur;20\nEste;30\n");
+    let book = std::env::temp_dir().join(format!("stem-excel-{}.xlsx", std::process::id()));
+    std::fs::write(&book, gridcraft_xlsx::testing::power_query_workbook(MADE_IN_EXCEL)).unwrap();
+    let mut doc = Document::open(&book, None).unwrap();
+    std::fs::remove_file(&book).unwrap();
+    assert_eq!(query::places_read(doc.wb(), Some("Sales")), [r"C:\Datos\Ventas"]);
+    doc.run("query.allow", json!({})).unwrap();
+    let read = |doc: &Document| read_ahead(doc.wb(), query::sources_read(doc.state(), Some("Sales")));
+    let why = queries::explain(&read(&doc).unwrap_err());
+    assert!(why.contains("Ventas") && !why.contains("Error"), "{why}");
+
+    doc.run("query.relocate", json!({"from": r"C:\Datos\Ventas", "to": folder.0})).unwrap();
+    doc.session.query_sources = read(&doc).unwrap();
+    // Ya no hace falta leerlos.
+    std::fs::remove_dir_all(&folder.0).unwrap();
+    doc.run("query.refresh", json!({"name": "Sales"})).unwrap();
+    assert_eq!(["A2", "B2", "A4", "B4"].map(|at| cell(&doc, at)), [Value::text("Norte"), Value::number(10.5), Value::text("Este"), Value::number(30.0)]);
+}
+
+#[test]
+fn what_stem_cannot_repeat_from_excel_is_named() {
+    let why = queries::explain("Expression.Error: The M function 'Table.Profile' isn't supported yet.");
+    assert!(why.contains("Table.Profile") && !why.contains("Error"), "{why}");
 }
