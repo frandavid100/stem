@@ -48,6 +48,11 @@ impl Backup {
         Backup { copy: RefCell::new(copy.map(Arc::new)), ..Default::default() }
     }
 
+    /// Lo que hay ahora en el libro ya está copiado.
+    pub fn has(&self, wb: &Arc<Workbook>) -> bool {
+        !self.writing.get() && self.copy.borrow().is_some() && self.copied.borrow().as_ptr() == Arc::as_ptr(wb)
+    }
+
     /// El libro ya no tiene nada que recuperar.
     pub fn discard(&self) {
         if let Some(copy) = self.copy.take() {

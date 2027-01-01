@@ -307,7 +307,9 @@ async fn save_copy(ui: &Rc<Ui>, page: &Rc<Page>) -> bool {
 
 /// `None`: no se ha podido y hay que elegir otro sitio.
 async fn write(ui: &Rc<Ui>, page: &Rc<Page>, path: &Path) -> Option<bool> {
-    let result = page.doc.borrow_mut().save(path);
+    let copied = page.backup.has(page.doc.borrow().wb());
+    let same = !page.watch.changed();
+    let result = page.doc.borrow_mut().save_with(path, &stem::recovery::root(), copied);
     ui.update();
     match result {
         Ok(()) => {
@@ -317,7 +319,13 @@ async fn write(ui: &Rc<Ui>, page: &Rc<Page>, path: &Path) -> Option<bool> {
             super::ui::release_memory_soon();
             Some(true)
         }
-        Err(e) => (!dialogs::save_failed(&ui.window, &file_name(path), &stem::i18n::tr(&e)).await).then_some(false),
+        Err(e) => {
+            // Si se ha llegado a escribir en él, no ha sido otro programa.
+            if same && page.doc.borrow().path.as_deref() == Some(path) {
+                page.watch.follow(Some((path, Stamp::of(path))));
+            }
+            (!dialogs::save_failed(&ui.window, &file_name(path), &stem::i18n::tr(&e)).await).then_some(false)
+        }
     }
 }
 

@@ -1,5 +1,5 @@
 //! Un libro abierto: una sesión del motor, su archivo y lo que se perdería al guardarlo.
-use crate::{disk, formula_text, i18n, inherit, local, memory, paste, reach};
+use crate::{disk, formula_text, i18n, inherit, local, memory, paste, reach, recovery};
 use gridcraft_core::{CellRef, RangeRef, Region, Value, parse, region};
 use gridcraft_engine::{DocState, EngineError, Selection, Session, Trust, compare::Compare, display, formula::FormulaLocale, io};
 use gridcraft_engine::cmd::data::{FilterChoice, filter_choices};
@@ -30,6 +30,8 @@ pub struct Document {
     recent: Vec<Repeat>,
     /// El cálculo manual que trae el archivo. Aquí se calcula siempre.
     mode: Option<CalcMode>,
+    /// La copia de lo que no se pudo guardar y dejó el archivo estropeado.
+    rescue: Option<recovery::Copy>,
 }
 
 /// Una orden de formato o de estructura, con lo que se eligió.
@@ -114,7 +116,7 @@ impl Document {
             d.undo.clear();
             d.saved = d.wb.clone();
         }
-        Document { session, path: None, origin: None, password: None, relocked: false, lost: Vec::new(), unread: Vec::new(), cut: Vec::new(), title, recent: Vec::new(), mode: None }
+        Document { session, path: None, origin: None, password: None, relocked: false, lost: Vec::new(), unread: Vec::new(), cut: Vec::new(), title, recent: Vec::new(), mode: None, rescue: None }
     }
 
     pub fn open(path: &Path, password: Option<&str>) -> Result<Document, OpenError> {
@@ -171,7 +173,7 @@ impl Document {
         let title = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
         let state = DocState::opened(wb, calc, Some(name), title.clone(), Trust::FromFile);
         session.add_document(state);
-        Ok(Document { session, path: Some(path.to_path_buf()), origin: None, password: password.and_then(|p| io::Password::new(p).ok()), relocked: false, lost: Vec::new(), unread: unread(&warnings), cut: cut(&warnings), title, recent: Vec::new(), mode })
+        Ok(Document { session, path: Some(path.to_path_buf()), origin: None, password: password.and_then(|p| io::Password::new(p).ok()), relocked: false, lost: Vec::new(), unread: unread(&warnings), cut: cut(&warnings), title, recent: Vec::new(), mode, rescue: None })
     }
 
     /// Los formatos de datos no guardan el ancho de las columnas: se ensanchan las que enseñarían
@@ -660,7 +662,6 @@ impl Document {
         self.run("data.filterBy", params)
     }
 
-    /// Escribe el libro. `path` pasa a ser su archivo solo si se ha escrito entero.
     /// Escribe todas las hojas en un PDF.
     pub fn export_pdf(&mut self, path: &Path) -> Result<(), String> {
         use base64::Engine;
@@ -679,7 +680,13 @@ impl Document {
         wb
     }
 
+    /// Escribe el libro. `path` pasa a ser su archivo solo si se ha escrito entero.
     pub fn save(&mut self, path: &Path) -> Result<(), String> {
+        self.save_with(path, &recovery::root(), false)
+    }
+
+    /// `copied`: lo que hay en el libro ya tiene su copia de recuperación.
+    pub fn save_with(&mut self, path: &Path, recovery: &Path, copied: bool) -> Result<(), String> {
         let name = path.to_str().ok_or_else(|| crate::t!("The file name is not valid"))?;
         let wb = self.to_write();
         if !memory::can_save(&wb) {
@@ -691,7 +698,32 @@ impl Document {
         if let Some(password) = &password {
             bytes = io::encrypt(&bytes, password).map_err(|e| e.to_string())?;
         }
-        disk::write(path, &bytes).map_err(|e| disk_error(&e))?;
+        // Si se corta la luz mientras se escribe sobre el propio archivo, aquí queda el libro.
+        let keep = || {
+            let copy = recovery::Copy::new(recovery).ok()?;
+            let name = path.file_name().unwrap_or_default().to_string_lossy();
+            if copy.write(&wb, &name, Some(path), password.as_ref(), &self.cut).is_ok() {
+                return Some(copy);
+            }
+            copy.discard();
+            None
+        };
+        let mut copy = None;
+        let written = disk::write_or(path, &bytes, || copy = if copied { None } else { keep() });
+        // Con el archivo estropeado, la copia se queda aunque el libro se cierre sin guardar.
+        let old = if written.as_ref().is_err_and(disk::is_damaged) {
+            let copy = copy.or_else(keep);
+            if copy.is_some() { std::mem::replace(&mut self.rescue, copy) } else { None }
+        } else {
+            copy
+        };
+        if let Some(old) = old {
+            old.discard();
+        }
+        written.map_err(|e| disk_error(&e))?;
+        if let Some(rescue) = self.rescue.take() {
+            rescue.discard();
+        }
         self.title = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
         self.path = Some(path.to_path_buf());
         self.origin = None;
@@ -843,6 +875,12 @@ fn explain(error: &EngineError) -> String {
 /// Un fallo del disco, para quien no sabe qué es un «os error 13».
 fn disk_error(e: &std::io::Error) -> String {
     use std::io::ErrorKind::*;
+    if disk::is_damaged(e) {
+        return crate::t!("The file was only partly written and may be damaged. Your changes are still here: save them somewhere else.");
+    }
+    if disk::is_broken(e) {
+        return crate::t!("It could not be written completely. The disk or the network folder may be full or disconnected.");
+    }
     match e.kind() {
         NotFound => crate::t!("The file or its folder no longer exists."),
         PermissionDenied | ReadOnlyFilesystem => crate::t!("You do not have permission for this file or its folder."),
@@ -859,6 +897,24 @@ fn saves_as_opened(path: &Path) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Con dos nombres se escribe sobre el propio archivo. Un corte ahí deja una copia que recuperar.
+    #[test]
+    fn overwriting_keeps_a_copy_only_while_it_lasts() {
+        let folder = std::env::temp_dir().join(format!("stem-encima-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&folder);
+        std::fs::create_dir_all(&folder).unwrap();
+        let (path, other, root) = (folder.join("a.xlsx"), folder.join("b.xlsx"), folder.join("copias"));
+        let mut doc = Document::blank("a".into());
+        doc.save_with(&path, &root, false).unwrap();
+        assert!(!root.exists(), "al sustituirlo no hace falta");
+        std::fs::hard_link(&path, &other).unwrap();
+        doc.save_with(&path, &root, false).unwrap();
+        assert!(root.exists());
+        assert_eq!(std::fs::read_dir(&root).unwrap().count(), 0);
+        assert_eq!(std::fs::read(&path).unwrap(), std::fs::read(&other).unwrap());
+        std::fs::remove_dir_all(folder).unwrap();
+    }
 
     #[test]
     fn what_the_engine_could_not_read_is_counted() {
