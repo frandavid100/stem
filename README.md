@@ -6,7 +6,7 @@ Stem is a spreadsheet app for GNOME that opens and saves Excel workbooks. It is 
 [Leaf](https://github.com/frandavid100/leaf), the word processor, and aims for the same thing:
 fidelity to your files behind a simple interface, in English and Spanish.
 
-**Stem is an early alpha. Work on copies of important files.**
+**Stem is in beta. Work on copies of important files.**
 
 ## Try Stem
 
@@ -14,10 +14,10 @@ fidelity to your files behind a simple interface, in English and Spanish.
 
 Install Stem from [FlatPark](https://flatpark.org/apps/io.github.frandavid100.stem/) to get updates
 through your software manager. You can also
-[download the Flatpak](https://github.com/frandavid100/stem/releases/tag/v0.1.0-alpha.9) and open it with
+[download the Flatpak](https://github.com/frandavid100/stem/releases/tag/v0.1.0-beta.1) and open it with
 GNOME Software; you then update it by hand. There are packages for x86_64 and for ARM (aarch64).
 [Installation](packaging/INSTALL.md) ·
-[What is new and what is missing](docs/releases/v0.1.0-alpha.9.md)
+[What is new and what is missing](docs/releases/v0.1.0-beta.1.md)
 
 There are also experimental builds [for Windows](docs/WINDOWS.md) and [for Mac](docs/MACOS.md), which
 nobody has tried by hand.
