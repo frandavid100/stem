@@ -122,13 +122,36 @@ jobs:
         run: ./tools/test_windows.ps1
       - name: Installer
         run: ./tools/test_windows.ps1 -Installer
+      - name: Images
+        if: always() && matrix.os == 'windows-2022'
+        run: |
+          $portable = 'window.png', 'typed.png', 'print.png', 'es_ES ñ/ventana.png' | ForEach-Object { "dist/windows/logs/portable/$_" }
+          ./tools/show_images.ps1 -Files $portable
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Windows-try-${{ matrix.os }}
+          path: dist/windows/logs
+  pictures:
+    needs: build
+    runs-on: windows-2022
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: Stem-Windows
+          path: dist/windows
       - name: Pictures for the Microsoft Store
-        if: matrix.os == 'windows-2022'
         run: |
           Set-DisplayResolution -Width 1600 -Height 900 -Force -ErrorAction Continue
-          $exe = (Get-ChildItem "$env:RUNNER_TEMP/Stem ñ portable" -Recurse -Filter stem.exe).FullName
+          Expand-Archive (Get-ChildItem dist/windows/*-portable.zip).FullName "$env:RUNNER_TEMP/stem"
+          $exe = (Get-ChildItem "$env:RUNNER_TEMP/stem" -Recurse -Filter stem.exe).FullName
           $env:PATH = "$env:SystemRoot\system32;$env:SystemRoot"
-          foreach ($kind in @('en', 'en_US', 'bookshop', 'Bookshop 2026'), @('es', 'es_ES', 'libreria', 'Librería 2026')) {
+          foreach ($kind in @('en', 'en_US', 'garden', 'Rooftop garden'), @('es', 'es_ES', 'huerto', 'El huerto de la azotea')) {
             $language, $region, $book, $name = $kind
             $folder = (New-Item "dist/windows/logs/store/$language" -ItemType Directory -Force).FullName
             $env:STEM_CHECK_BOOK = "$env:RUNNER_TEMP/$name.xlsx"
@@ -143,13 +166,5 @@ jobs:
             Get-ChildItem "$folder/*.png" | Rename-Item -NewName { "store-$language-$($_.Name)" }
           }
       - name: Images
-        if: always() && matrix.os == 'windows-2022'
-        run: |
-          $portable = 'window.png', 'typed.png', 'print.png', 'es_ES ñ/ventana.png' | ForEach-Object { "dist/windows/logs/portable/$_" }
-          $store = Get-ChildItem dist/windows/logs/store -Recurse -Filter *.png -ErrorAction SilentlyContinue | ForEach-Object FullName
-          ./tools/show_images.ps1 -Files (@($portable) + @($store))
-      - uses: actions/upload-artifact@v4
         if: always()
-        with:
-          name: Windows-try-${{ matrix.os }}
-          path: dist/windows/logs
+        run: ./tools/show_images.ps1 -Files (Get-ChildItem dist/windows/logs/store -Recurse -Filter *.png).FullName
