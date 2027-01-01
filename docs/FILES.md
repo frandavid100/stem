@@ -14,10 +14,11 @@ Stem keeps what it can't edit instead of throwing it away, and warns you when it
 | Conditional formats | Yes | Yes, except their order | Yes |
 | Names of cells | In the sidebar, the name box and formulas | Yes | Yes |
 | Names of formulas and constants | In formulas | No | Yes |
-| Protected sheets | Yes | Yes | Yes |
+| Protected sheets | Yes | Protecting and unprotecting them, and choosing which cells can be changed | Yes |
 | Allowed values in a cell, such as drop-down lists | Yes | Yes | Yes |
 | Notes, links and images | Yes | Yes | Yes |
 | Several fonts or colors in one cell | Yes | Only the text | Yes |
+| Page, margins, headers and print areas | When you set up the page, print or export as PDF | Yes, except the font of the headers and those only for the first or even pages | Yes |
 | Password to open | Yes | Yes | Yes |
 | Charts | Yes | In part | Yes, also when you edit the chart: [see below](#editing-a-chart) |
 | Sheets that are only a chart | Yes | No | Yes |
@@ -26,9 +27,10 @@ Stem keeps what it can't edit instead of throwing it away, and warns you when it
 | Shapes and text boxes | Yes | Inserting them, and changing their place, text, font, fill and outline. The font changes for the whole text at once | Yes |
 | Grouped shapes, diagrams, form controls, embedded objects | Yes | No | Yes |
 | Macros (`.xlsm`) | No | No | Yes, but they never run. A copy saved as `.xlsx` doesn't have them |
+| Data brought from other files with Stem | Yes, in its table | Yes: updating it and changing where it comes from | Yes |
 | Results that depend on another workbook | Yes, the last ones | No | Yes |
 
-Data in Power Query, connections and custom XML is not shown. In the workbooks we checked, it was kept.
+Power Query queries made in Excel can be updated when Stem knows all their steps, and it tells you when it doesn't. Their steps are not shown, and neither are connections and custom XML. In the workbooks we checked, all of them were kept. Queries made in Stem are saved in the workbook, but Excel only shows the table with the data.
 
 These are not kept: the history of a shared workbook, saved custom views, XML maps of single cells and the order last used to sort a range. The data itself, already sorted, is.
 

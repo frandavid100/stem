@@ -2,11 +2,13 @@
 mod bar;
 mod check;
 mod check_books;
+mod check_mix;
 mod check_tidy;
 mod dialogs;
 mod files;
 mod functions;
 mod grid;
+mod hear;
 mod limits;
 mod places;
 mod printing;
@@ -16,6 +18,7 @@ mod review;
 mod rules;
 mod shapes;
 mod sidebar;
+mod spelling;
 mod start;
 mod subtotals;
 mod tidy;
@@ -134,6 +137,7 @@ pub fn run() -> glib::ExitCode {
             ("win.close-tab", &["<Control>w"]),
             ("win.find", &["<Control>f"]),
             ("win.replace", &["<Control>h"]),
+            ("win.corrections", &["F7"]),
             ("win.sidebar", &["F9"]),
             ("win.zoom-in", &["<Control>plus", "<Control>equal", "<Control>KP_Add"]),
             ("win.zoom-out", &["<Control>minus", "<Control>KP_Subtract"]),
@@ -174,6 +178,7 @@ pub fn run() -> glib::ExitCode {
             ui::windows().iter().for_each(|ui| ui.redraw());
         });
         app.add_action(&action);
+        app.add_action(&spelling::action());
     });
     app.connect_activate(|app| {
         let ui = Ui::open_window(app);

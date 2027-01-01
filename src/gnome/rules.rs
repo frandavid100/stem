@@ -1,5 +1,8 @@
 //! El diálogo de las reglas de color: las que hay en la hoja y, en otra página, la que se crea o se cambia.
-use super::ui::{Page, Place, Ui};
+use super::{
+    hear,
+    ui::{Page, Place, Ui},
+};
 use adw::prelude::*;
 use gtk::glib;
 use std::{cell::RefCell, rc::Rc};
@@ -223,7 +226,11 @@ impl Dialog {
             move |_| {
                 let done = this.page.doc.borrow_mut().remove_rule(index);
                 if this.finish(done) {
+                    hear::leave(&this.ui.window);
                     this.fill();
+                    if !this.list.child_focus(gtk::DirectionType::TabForward) {
+                        this.views.child_focus(gtk::DirectionType::TabForward);
+                    }
                 }
             }
         ));
@@ -276,6 +283,7 @@ impl Dialog {
         let entry = |i: usize| adw::EntryRow::builder().text(choice.as_ref().map_or("", |c| &c.values[i])).activates_default(true).build();
         let values = [entry(0), entry(1)];
         let count = adw::SpinRow::with_range(1.0, 1000.0, 1.0);
+        hear::name_number(&count);
         count.set_title(&t!("How Many"));
         count.set_value(choice.as_ref().map_or(10, |c| c.count).into());
         let mut periods: Vec<String> = rules::PERIODS.map(String::from).into();
@@ -388,6 +396,7 @@ impl Dialog {
         let alone = self.list.first_child().is_none();
         if alone {
             header.set_show_start_title_buttons(false);
+            self.dialog.set_focus(Some(&show));
             let cancel = gtk::Button::with_label(&t!("Cancel"));
             cancel.connect_clicked(glib::clone!(
                 #[weak(rename_to = dialog)]

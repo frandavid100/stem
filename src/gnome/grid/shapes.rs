@@ -6,7 +6,7 @@ use gridcraft_xlsx::{ShapeFont, figure, shape_text};
 use serde_json::{Value as Json, json};
 use stem::{
     model::{Color, ObjKind, Shape, ShapeTextAlign, VAlign},
-    shapes, t,
+    shapes,
 };
 
 /// El texto de una forma mientras se escribe en ella.
@@ -146,7 +146,7 @@ impl Grid {
         }
         let Some(shape) = self.selected_shape().filter(shapes::has_inside) else { return false };
         if self.read(|d| d.sheet().is_protected()).unwrap_or(true) {
-            self.emit(Event::Error(t!("The cell or chart you're trying to change is on a protected sheet.")));
+            self.emit(Event::Error(stem::protect::refusal()));
             return true;
         }
         self.set_copied(false);

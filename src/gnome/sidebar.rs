@@ -1,7 +1,6 @@
 //! El panel lateral: la pieza común, con las hojas y la búsqueda de Stem.
 use super::{
-    dialogs,
-    review, start,
+    dialogs, hear, review, spelling, start,
     ui::{Page, Place, Ui, item, main_menu, run_item},
 };
 use adw::prelude::*;
@@ -47,6 +46,8 @@ pub struct Sidebar {
     starting: Cell<bool>,
     /// El nombre de la versión con la que se compara.
     comparing: RefCell<Option<String>>,
+    /// Ya se sabe qué faltas de ortografía hay.
+    listed: Cell<bool>,
 }
 
 impl Sidebar {
@@ -67,7 +68,7 @@ impl Sidebar {
         panel.set_add(&add);
         let kinds = review::outline_kinds();
         panel.outline.set_kinds(&kinds.each_ref().map(String::as_str));
-        panel.review.set_kinds(review::kinds(false));
+        panel.review.set_kinds(review::kinds(false, false));
         panel.review.set_can_compare(true);
 
         let this = Rc::new(Sidebar {
@@ -86,6 +87,7 @@ impl Sidebar {
             waiting: Default::default(),
             starting: Default::default(),
             comparing: Default::default(),
+            listed: Default::default(),
         });
         this.connect(&add);
         this
@@ -336,6 +338,14 @@ impl Sidebar {
 
     /// Estructura y Revisión recorren todo el libro: solo se llenan cuando se ven.
     pub fn fill(&self) {
+        if let Some(ui) = self.ui.upgrade() {
+            spelling::check(&ui);
+        }
+        self.list();
+    }
+
+    /// Sin volver a revisar la ortografía.
+    pub fn list(&self) {
         let Some(page) = self.ui.upgrade().and_then(|ui| ui.page()) else { return };
         let Ok(doc) = page.doc.try_borrow() else { return };
         match self.panel.view() {
@@ -347,11 +357,11 @@ impl Sidebar {
                 drop(doc);
                 let Ok(mut doc) = page.doc.try_borrow_mut() else { return };
                 let differences = review::differences(&mut doc, &page.problems.borrow());
-                let mut list = review::findings(&doc);
+                let mut list = review::findings(&page, &doc);
                 // Antes de tocar el panel: al cambiar lo que dice un botón, GTK pregunta en el acto qué
                 // hay bajo el ratón, y si es la hoja, esta lee el libro.
                 drop(doc);
-                self.set_comparison(differences.as_ref());
+                self.set_comparison(differences.as_ref(), page.spelling.is_listed());
                 list.extend(differences.into_iter().flat_map(|d| d.list));
                 self.panel.review.set(list);
             }
@@ -360,7 +370,7 @@ impl Sidebar {
     }
 
     /// Al empezar a comparar se ven solo las diferencias.
-    fn set_comparison(&self, with: Option<&review::Differences>) {
+    fn set_comparison(&self, with: Option<&review::Differences>, listed: bool) {
         let panel = &self.panel.review;
         panel.set_comparison_note(with.map(|d| d.note.as_str()).filter(|n| !n.is_empty()));
         let all = with.is_some_and(|d| !d.list.is_empty());
@@ -369,8 +379,11 @@ impl Sidebar {
             panel.set_all(&names.each_ref().map(|(key, name)| (*key, name.as_str()))[..if all { 2 } else { 0 }]);
         }
         let name = with.map(|d| d.name.clone());
-        if self.comparing.replace(name.clone()) != name {
-            panel.set_kinds(review::kinds(name.is_some()));
+        let compared = self.comparing.replace(name.clone()) != name;
+        if self.listed.replace(listed) != listed || compared {
+            panel.set_kinds(review::kinds(name.is_some(), listed));
+        }
+        if compared {
             panel.set_comparison(name.as_deref());
             panel.set_filter(name.map(|_| review::DIFFERENCES));
         }
@@ -431,7 +444,8 @@ impl Sidebar {
         if entry.protected {
             line.append(&gtk::Image::builder().icon_name("channel-secure-symbolic").tooltip_text(t!("Protected sheet")).css_classes(["dim-label"]).build());
         }
-        let row = gtk::ListBoxRow::builder().child(&content).build();
+        let about: Vec<String> = [(entry.hidden, t!("Hidden sheet")), (entry.protected, t!("Protected sheet"))].into_iter().filter(|(on, _)| *on).map(|(_, text)| text).collect();
+        let row = hear::row(&content, &entry.name, &about.join(", "));
         // Una hoja que es solo un gráfico se ve, pero no se mueve ni cambia de nombre.
         let Place::Sheet(index) = entry.place else {
             row.add_controller(self.after_click());
@@ -445,6 +459,32 @@ impl Sidebar {
             row,
             move |x: f64, y: f64| this.menu(&row, index, x, y)
         );
+        let keys = gtk::EventControllerKey::new();
+        keys.connect_key_pressed(glib::clone!(
+            #[strong]
+            open,
+            #[weak(rename_to = this)]
+            self,
+            #[weak]
+            row,
+            #[upgrade_or]
+            glib::Propagation::Proceed,
+            move |_, key, _, state| {
+                if state.contains(gdk::ModifierType::ALT_MASK) {
+                    return match key {
+                        gdk::Key::Up | gdk::Key::KP_Up => this.shift(index, false),
+                        gdk::Key::Down | gdk::Key::KP_Down => this.shift(index, true),
+                        _ => return glib::Propagation::Proceed,
+                    };
+                }
+                if key != gdk::Key::Menu && !(key == gdk::Key::F10 && state.contains(gdk::ModifierType::SHIFT_MASK)) {
+                    return glib::Propagation::Proceed;
+                }
+                open(row.width() as f64 / 2.0, row.height() as f64 / 2.0);
+                glib::Propagation::Stop
+            }
+        ));
+        row.add_controller(keys);
         let click = gtk::GestureClick::builder().button(gdk::BUTTON_SECONDARY).build();
         click.connect_pressed(glib::clone!(
             #[strong]
@@ -516,6 +556,24 @@ impl Sidebar {
         ));
         row.add_controller(drop);
         row
+    }
+
+    /// Mueve una hoja un sitio, con Alt y las flechas. El teclado se queda en ella.
+    fn shift(self: &Rc<Self>, index: usize, down: bool) -> glib::Propagation {
+        let weak = Rc::downgrade(self);
+        // Moverla rehace la lista, y esta fila todavía está atendiendo la tecla.
+        glib::idle_add_local_once(move || {
+            let Some((this, ui)) = weak.upgrade().and_then(|this| Some((this.clone(), this.ui.upgrade()?))) else { return };
+            let count = this.shown.borrow().0.iter().filter(|e| matches!(e.place, Place::Sheet(_))).count();
+            let Some(to) = (if down { Some(index + 1).filter(|to| *to < count) } else { index.checked_sub(1) }) else { return };
+            hear::leave(&ui.window);
+            ui.run("sheet.move", json!({"sheet": index, "to": to}));
+            if let Some((row, _)) = this.sheet(to) {
+                row.grab_focus();
+                posy_ui::access::announce(&row, &t!("{n} of {all}", n = to + 1, all = count));
+            }
+        });
+        glib::Propagation::Stop
     }
 
     /// Elegida una hoja, lo que se teclea va a ella.
@@ -634,6 +692,7 @@ impl Sidebar {
     fn rename(self: &Rc<Self>, row: &gtk::ListBoxRow, index: usize) {
         let Some((_, Entry { name, .. })) = self.sheet(index) else { return };
         let entry = gtk::Entry::builder().text(&name).max_length(31).activates_default(false).build();
+        entry.update_property(&[gtk::accessible::Property::Label(&t!("Sheet Name"))]);
         let popover = gtk::Popover::builder().child(&entry).build();
         entry.connect_activate(glib::clone!(
             #[weak(rename_to = this)]
@@ -648,6 +707,15 @@ impl Sidebar {
                 }
             }
         ));
+        let ui = self.ui.clone();
+        popover.connect_closed(move |_| {
+            let ui = ui.clone();
+            glib::idle_add_local_once(move || {
+                if let Some(ui) = ui.upgrade() {
+                    ui.take_keyboard();
+                }
+            });
+        });
         self.popup(&popover, row, row.width() as f64 / 2.0, row.height() as f64);
         entry.grab_focus();
     }

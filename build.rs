@@ -1,9 +1,14 @@
-//! El icono y la versión que enseña Windows en el ejecutable. En los demás sistemas no hace nada.
+//! El icono y la versión que enseña Windows en el ejecutable, y un ejecutable más pequeño en Linux.
 use std::{env, fs, path::Path, process::Command};
 
 fn main() {
     println!("cargo:rerun-if-changed=packaging/windows");
-    if env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("windows") {
+    let system = env::var("CARGO_CFG_TARGET_OS").unwrap_or_default();
+    if system == "linux" && env::var("CARGO_CFG_TARGET_ARCH").as_deref() == Ok("x86_64") {
+        // Las direcciones que hay que ajustar al abrirlo, en 15 kB en vez de 1,2 MB (glibc 2.36 o posterior).
+        println!("cargo:rustc-link-arg-bins=-Wl,-z,pack-relative-relocs");
+    }
+    if system != "windows" {
         return;
     }
     let out = env::var("OUT_DIR").unwrap();

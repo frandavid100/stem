@@ -1,5 +1,8 @@
 //! Lo que admite una celda: desplegar su lista, avisar de lo que no admite y cambiarlo.
-use super::ui::{Ui, close};
+use super::{
+    hear,
+    ui::{Ui, close},
+};
 use adw::prelude::*;
 use gtk::{gdk, glib};
 use std::{cell::RefCell, rc::Rc};
@@ -43,8 +46,9 @@ pub fn choose(ui: &Rc<Ui>, cell: CellRef, at: gdk::Rectangle) {
             list.remove_all();
             let rows = filter_list_items(&labels, typed, MAX_ROWS);
             for i in &rows {
-                let label = gtk::Label::builder().label(choices[*i].label.replace('\n', " ")).xalign(0.0).ellipsize(gtk::pango::EllipsizeMode::End).max_width_chars(50).build();
-                list.append(&label);
+                let name = choices[*i].label.replace('\n', " ");
+                let label = gtk::Label::builder().label(&name).xalign(0.0).ellipsize(gtk::pango::EllipsizeMode::End).max_width_chars(50).build();
+                list.append(&hear::row(&label, &name, ""));
             }
             let chosen = rows.iter().position(|i| now.as_ref() == Some(&choices[*i])).unwrap_or(0);
             list.select_row(list.row_at_index(chosen as i32).as_ref());
@@ -55,6 +59,7 @@ pub fn choose(ui: &Rc<Ui>, cell: CellRef, at: gdk::Rectangle) {
     // Al menos tan ancha como la celda.
     let content = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(6).width_request((at.width() - 12).clamp(120, 400)).build();
     let search = gtk::SearchEntry::builder().placeholder_text(t!("Find")).build();
+    search.update_property(&[gtk::accessible::Property::Label(&t!("Find"))]);
     let long = choices.len() > SHORT;
     if long {
         content.append(&search);
@@ -227,7 +232,7 @@ pub fn edit(ui: &Rc<Ui>) {
     };
     let refresh: Rc<dyn Fn()> = {
         let (now, was, page) = (now.clone(), was.clone(), page.clone());
-        let (op, first, second, others, refusal, problem) = (op.clone(), first.clone(), second.clone(), others.clone(), refusal.clone(), problem.clone());
+        let (cells, op, first, second, others, refusal, problem) = (cells.clone(), op.clone(), first.clone(), second.clone(), others.clone(), refusal.clone(), problem.clone());
         let dialog = dialog.downgrade();
         Rc::new(move || {
             let form = now();
@@ -247,7 +252,11 @@ pub fn edit(ui: &Rc<Ui>) {
             let doc = page.doc.borrow();
             let result = form.read(doc.wb(), doc.sheet_index(), &was);
             problem.set_visible(result.as_ref().is_err_and(|e| !e.is_empty()));
-            problem.set_label(result.as_ref().err().map_or("", String::as_str));
+            let why = result.as_ref().err().map_or("", String::as_str);
+            problem.set_label(why);
+            for text in [&cells, &first, &second].into_iter().filter_map(|row| row.delegate()) {
+                text.update_property(&[gtk::accessible::Property::Description(why)]);
+            }
             if let Some(dialog) = dialog.upgrade() {
                 dialog.set_response_enabled("save", result.is_ok());
             }

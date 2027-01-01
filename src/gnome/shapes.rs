@@ -1,5 +1,5 @@
 //! Las opciones de una forma: relleno, contorno y tamaño.
-use super::ui::Ui;
+use super::{hear, ui::Ui};
 use adw::prelude::*;
 use gtk::{gdk, glib};
 use std::rc::Rc;
@@ -52,6 +52,7 @@ impl NumberRow {
     /// `unit`, cuántas de las que se enseñan son una de las que se guardan.
     fn new(title: String, before: f64, unit: f64, (min, max, step): (f64, f64, f64), digits: u32) -> NumberRow {
         let row = adw::SpinRow::with_range(min, max.max(before * unit), step);
+        hear::name_number(&row);
         row.set_digits(digits);
         row.set_title(&title);
         row.set_value(before * unit);
@@ -99,6 +100,7 @@ pub fn options(ui: &Rc<Ui>) {
     dialog.set_response_appearance("save", adw::ResponseAppearance::Suggested);
     dialog.set_default_response(Some("save"));
     dialog.set_close_response("cancel");
+    dialog.set_focus(Some(if inside { &fill.row } else { &line.row }));
     let ui = ui.clone();
     glib::spawn_future_local(async move {
         if dialog.choose_future(Some(&ui.window)).await != "save" {

@@ -1,5 +1,5 @@
 //! Una ventana: pestañas con sus libros y las herramientas, que siguen a la pestaña visible.
-use super::{bar::Bar, dialogs, files, functions, grid::{Event, Grid}, limits, printing, queries, recent, rules, shapes, sidebar::Sidebar, start::{self, Backup}, subtotals, tidy};
+use super::{bar::Bar, dialogs, files, functions, grid::{Event, Grid}, limits, printing, queries, recent, rules, shapes, sidebar::Sidebar, spelling::Spelling, start::{self, Backup}, subtotals, tidy};
 use adw::prelude::*;
 use gtk::{gdk, gio, glib};
 use posy_ui::{FileWatch, History, LossesButton, Room, Zoom, icons};
@@ -26,6 +26,7 @@ pub struct Page {
     touched: Cell<bool>,
     /// Por qué no se han podido recuperar algunas diferencias con otra versión.
     pub problems: RefCell<HashMap<String, String>>,
+    pub spelling: Spelling,
     /// La hoja que es solo un gráfico que se está viendo en lugar de la activa.
     chart: Cell<Option<usize>>,
     stack: gtk::Stack,
@@ -444,6 +445,7 @@ impl Ui {
                 }
             }
         ));
+        super::hear::name_dialogs(&self.window);
         // Cerrado un diálogo, se sigue en la hoja: el menú del que salió ya no existe para devolverle el teclado.
         self.window.connect_visible_dialog_notify(glib::clone!(
             #[weak(rename_to = ui)]
@@ -511,6 +513,7 @@ impl Ui {
 
     fn add_actions(self: &Rc<Self>) {
         let plain: Vec<(&str, fn(&Rc<Ui>))> = vec![
+            ("corrections", super::spelling::show),
             ("new", |ui| ui.new_document()),
             ("recoverable", |ui| {
                 ui.new_document();
@@ -678,6 +681,16 @@ impl Ui {
             ));
             self.window.add_action(&action);
         }
+        let correct = gio::SimpleAction::new("correct", Some(&<(String, String)>::static_variant_type()));
+        correct.connect_activate(glib::clone!(
+            #[weak(rename_to = ui)]
+            self,
+            move |_, target| {
+                let Some((word, params)) = target.and_then(|t| t.get::<(String, String)>()) else { return };
+                super::spelling::correct(&ui, &word, &serde_json::from_str(&params).unwrap_or_default());
+            }
+        ));
+        self.window.add_action(&correct);
         for name in ["run", "run-never", "run-table", "run-no-table", "run-chart", "run-image", "run-shape", "run-object", "run-note", "run-link", "run-cells"] {
             let action = gio::SimpleAction::new(name, Some(&<(String, String)>::static_variant_type()));
             action.set_enabled(name == "run");
@@ -961,6 +974,27 @@ impl Ui {
         (1..).map(|n| if n == 1 { t!("Untitled Workbook") } else { t!("Untitled Workbook {n}", n = n) }).find(|t| !used.contains(t)).unwrap_or_default()
     }
 
+    /// El panel de Revisión, con un tipo a la vista.
+    pub fn show_review(&self, kind: usize) {
+        self.show_sidebar();
+        if let Some(sidebar) = self.sidebar.get() {
+            sidebar.panel.show(posy_ui::sidebar::View::Review);
+            sidebar.panel.review.show_kind(kind);
+        }
+    }
+
+    /// Si se ve esa parte del panel.
+    pub fn is_showing(&self, view: posy_ui::View) -> bool {
+        self.split.shows_sidebar() && self.sidebar.get().is_some_and(|s| s.panel.view() == view)
+    }
+
+    /// La lista de Revisión, sin volver a revisar la ortografía.
+    pub fn list_review(&self) {
+        if let Some(sidebar) = self.sidebar.get() {
+            sidebar.list();
+        }
+    }
+
     pub fn fill_sidebar(&self) {
         if let Some(sidebar) = self.sidebar.get() {
             sidebar.fill();
@@ -1049,7 +1083,7 @@ impl Ui {
             let (dirty, reload, save_copy) = watch(page);
             let watch = FileWatch::new(dirty, reload, save_copy);
             content.prepend(&watch.root);
-            Page { grid: grid.clone(), doc: doc.clone(), tab: tab.clone(), backup: Backup::new(copy), watch, touched: Cell::new(touched), problems: RefCell::default(), chart: Cell::default(), stack, picture }
+            Page { grid: grid.clone(), doc: doc.clone(), tab: tab.clone(), backup: Backup::new(copy), watch, touched: Cell::new(touched), problems: RefCell::default(), spelling: Spelling::default(), chart: Cell::default(), stack, picture }
         });
         self.pages.borrow_mut().push(page.clone());
         grid.set_document(doc);
@@ -1353,6 +1387,9 @@ impl Ui {
             section(&menu, [run_item(t!("Delete"), "run-object", "object.delete", json!({}))]);
             return popup(&gtk::PopoverMenu::from_model(Some(&menu)), &page.grid, x, y);
         }
+        if let Some(words) = super::spelling::cell_menu(&page, x, y).filter(|_| !cols && !rows) {
+            menu.append_section(None, &words);
+        }
         let special = gio::Menu::new();
         for (label, what) in [(t!("Values Only"), "values"), (t!("Formulas Only"), "formulas"), (t!("Format Only"), "formats"), (t!("Column Widths"), "columnWidths")] {
             special.append_item(&run_item(label, "run", "edit.pasteSpecial", json!({"what": what})));
@@ -1473,7 +1510,7 @@ fn document_menu(history: &gio::Menu) -> (gtk::MenuButton, Zoom) {
     let update = item(t!("Update All Data"), "win.data-refresh-all");
     update.set_attribute_value("hidden-when", Some(&"action-disabled".to_variant()));
     section(&menu, [update]);
-    section(&menu, [item(t!("Freeze Rows and Columns Before the Cell"), "win.freeze"), item(t!("Grid Lines"), "win.gridlines"), item(t!("Show #### When a Number Doesn't Fit"), "app.hashes")]);
+    section(&menu, [item(t!("Freeze Rows and Columns Before the Cell"), "win.freeze"), item(t!("Grid Lines"), "win.gridlines"), item(t!("Show #### When a Number Doesn't Fit"), "app.hashes"), item(t!("Check Spelling as You Type"), "app.spelling")]);
     let popover = gtk::PopoverMenu::from_model(Some(&menu));
     let zoom = Zoom::new("win.zoom-out", "win.zoom-in", &[], |percent| format!("win.zoom({percent}.0)"));
     zoom.attach(&popover);
