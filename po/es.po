@@ -1356,6 +1356,12 @@ msgstr "No hay diferencias"
 msgid "Each cell is compared with the one in the same place. If you have inserted rows or columns, there will be more differences."
 msgstr "Compara cada celda con la que está en su mismo sitio. Si has insertado filas o columnas, saldrán más diferencias."
 
+msgid "It has a comment"
+msgstr "Tiene un comentario"
+
+msgid "It has a note"
+msgstr "Tiene una nota"
+
 msgid "It looks the same, but its value is different"
 msgstr "Se ve igual, pero su valor es distinto"
 
