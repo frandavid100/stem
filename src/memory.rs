@@ -78,6 +78,27 @@ pub fn release_unused() {
     }
 }
 
+/// Devuelve al sistema las páginas de unos datos que van dentro del programa y ya no se usan.
+pub fn forget(data: &'static [u8]) {
+    #[cfg(target_os = "linux")]
+    {
+        unsafe extern "C" {
+            fn madvise(from: *mut std::ffi::c_void, size: usize, advice: i32) -> i32;
+        }
+        const DONT_NEED: i32 = 4;
+        // Solo páginas enteras, de hasta 64 KB: en las de los bordes hay otros datos.
+        const PAGE: usize = 1 << 16;
+        let (from, to) = (data.as_ptr() as usize, data.as_ptr() as usize + data.len());
+        let (from, to) = (from.next_multiple_of(PAGE), to / PAGE * PAGE);
+        if from < to {
+            // SAFETY: son datos constantes del ejecutable: al volver a leerlos salen de su archivo.
+            unsafe { madvise(from as *mut _, to - from, DONT_NEED) };
+        }
+    }
+    #[cfg(not(target_os = "linux"))]
+    let _ = data;
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

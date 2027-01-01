@@ -1,6 +1,6 @@
 //! El panel lateral: la pieza común, con las hojas y la búsqueda de Stem.
 use super::{
-    dialogs, hear, review, start,
+    dialogs, hear, review, spelling, start,
     ui::{Page, Place, Ui, item, main_menu, run_item},
 };
 use adw::prelude::*;
@@ -46,6 +46,8 @@ pub struct Sidebar {
     starting: Cell<bool>,
     /// El nombre de la versión con la que se compara.
     comparing: RefCell<Option<String>>,
+    /// Ya se sabe qué faltas de ortografía hay.
+    listed: Cell<bool>,
 }
 
 impl Sidebar {
@@ -66,7 +68,7 @@ impl Sidebar {
         panel.set_add(&add);
         let kinds = review::outline_kinds();
         panel.outline.set_kinds(&kinds.each_ref().map(String::as_str));
-        panel.review.set_kinds(review::kinds(false));
+        panel.review.set_kinds(review::kinds(false, false));
         panel.review.set_can_compare(true);
 
         let this = Rc::new(Sidebar {
@@ -85,6 +87,7 @@ impl Sidebar {
             waiting: Default::default(),
             starting: Default::default(),
             comparing: Default::default(),
+            listed: Default::default(),
         });
         this.connect(&add);
         this
@@ -335,6 +338,14 @@ impl Sidebar {
 
     /// Estructura y Revisión recorren todo el libro: solo se llenan cuando se ven.
     pub fn fill(&self) {
+        if let Some(ui) = self.ui.upgrade() {
+            spelling::check(&ui);
+        }
+        self.list();
+    }
+
+    /// Sin volver a revisar la ortografía.
+    pub fn list(&self) {
         let Some(page) = self.ui.upgrade().and_then(|ui| ui.page()) else { return };
         let Ok(doc) = page.doc.try_borrow() else { return };
         match self.panel.view() {
@@ -346,11 +357,11 @@ impl Sidebar {
                 drop(doc);
                 let Ok(mut doc) = page.doc.try_borrow_mut() else { return };
                 let differences = review::differences(&mut doc, &page.problems.borrow());
-                let mut list = review::findings(&doc);
+                let mut list = review::findings(&page, &doc);
                 // Antes de tocar el panel: al cambiar lo que dice un botón, GTK pregunta en el acto qué
                 // hay bajo el ratón, y si es la hoja, esta lee el libro.
                 drop(doc);
-                self.set_comparison(differences.as_ref());
+                self.set_comparison(differences.as_ref(), page.spelling.is_listed());
                 list.extend(differences.into_iter().flat_map(|d| d.list));
                 self.panel.review.set(list);
             }
@@ -359,7 +370,7 @@ impl Sidebar {
     }
 
     /// Al empezar a comparar se ven solo las diferencias.
-    fn set_comparison(&self, with: Option<&review::Differences>) {
+    fn set_comparison(&self, with: Option<&review::Differences>, listed: bool) {
         let panel = &self.panel.review;
         panel.set_comparison_note(with.map(|d| d.note.as_str()).filter(|n| !n.is_empty()));
         let all = with.is_some_and(|d| !d.list.is_empty());
@@ -368,8 +379,11 @@ impl Sidebar {
             panel.set_all(&names.each_ref().map(|(key, name)| (*key, name.as_str()))[..if all { 2 } else { 0 }]);
         }
         let name = with.map(|d| d.name.clone());
-        if self.comparing.replace(name.clone()) != name {
-            panel.set_kinds(review::kinds(name.is_some()));
+        let compared = self.comparing.replace(name.clone()) != name;
+        if self.listed.replace(listed) != listed || compared {
+            panel.set_kinds(review::kinds(name.is_some(), listed));
+        }
+        if compared {
             panel.set_comparison(name.as_deref());
             panel.set_filter(name.map(|_| review::DIFFERENCES));
         }
