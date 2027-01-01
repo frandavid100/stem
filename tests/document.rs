@@ -770,3 +770,37 @@ fn a_format_can_be_applied_again() {
     doc.run("data.filter", serde_json::json!({})).unwrap();
     assert!(doc.session.format_painter.is_none());
 }
+
+/// Se enseña con lo que trae el archivo, y nada se cambia hasta tener los resultados de verdad.
+#[test]
+fn a_book_with_many_formulas_is_shown_before_it_is_calculated() {
+    let path = std::env::temp_dir().join(format!("stem-muchas-{}.xlsx", std::process::id()));
+    let mut doc = Document::blank("Muchas".into());
+    doc.enter(0, cell("A1"), "1", false, false).unwrap();
+    doc.run("cell.set", serde_json::json!({"cell": "C1", "input": "suelta"})).unwrap();
+    doc.run("selection.set", serde_json::json!({"range": "A2:A25000"})).unwrap();
+    doc.enter(0, cell("A2"), "=A1+1", true, false).unwrap();
+    doc.save(&path).unwrap();
+    // Otro programa dejó un resultado sin poner al día.
+    let wrong = {
+        let mut wb = stem::model::Workbook::clone(doc.wb());
+        let sheet = wb.sheet_mut(0).unwrap();
+        sheet.cells.get_mut(cell("A24999")).unwrap().value = stem::core::Value::Number(7.0);
+        stem::engine::io::save_bytes(&wb, path.to_str().unwrap()).unwrap()
+    };
+    std::fs::write(&path, wrong).unwrap();
+
+    let mut soon = Document::open_soon(&path, None).unwrap();
+    assert_eq!(soon.sheet().value(cell("A24999")).as_f64(), Some(7.0), "lo que dice el archivo");
+    assert!(!soon.is_dirty());
+    soon.enter(0, cell("A1"), "11", false, false).unwrap();
+    assert_eq!(soon.sheet().value(cell("A24999")).as_f64(), Some(25009.0));
+    assert_eq!(soon.edit_text(cell("C1")), "suelta");
+    soon.run("edit.undo", serde_json::json!({})).unwrap();
+    assert!(!soon.is_dirty());
+
+    let now = Document::open(&path, None).unwrap();
+    std::fs::remove_file(&path).unwrap();
+    assert!(**now.wb() == **soon.wb() || now.sheet().cells == soon.sheet().cells);
+    assert!(!now.is_dirty() && !now.session.is_calculating());
+}

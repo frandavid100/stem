@@ -1,4 +1,5 @@
 //! La interfaz de Stem, en GTK 4 y libadwaita.
+mod ahead;
 mod bar;
 mod check;
 mod check_books;
@@ -105,7 +106,8 @@ pub fn run() -> glib::ExitCode {
     if gtk::init().is_ok() {
         stem::system::use_bundled_texts();
     }
-    let app = adw::Application::builder().application_id(app_id()).flags(gio::ApplicationFlags::HANDLES_OPEN).build();
+    let app: ahead::Application = glib::Object::builder().property("application-id", app_id()).property("flags", gio::ApplicationFlags::HANDLES_OPEN).build();
+    let app: adw::Application = app.upcast();
     app.connect_startup(|app| {
         glib::set_application_name("Stem");
         #[cfg(target_os = "macos")]

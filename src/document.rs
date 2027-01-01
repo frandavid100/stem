@@ -1,5 +1,5 @@
 //! Un libro abierto: una sesión del motor, su archivo y lo que se perdería al guardarlo.
-use crate::{disk, formula_text, i18n, inherit, limits::{self, Choice, Refusal}, local, memory, paste, printing::{self, What}, reach};
+use crate::{disk, formula_text, i18n, inherit, limits::{self, Choice, Refusal}, live::{self, Live}, local, memory, paste, printing::{self, What}, reach};
 use gridcraft_core::{CellRef, RangeRef, Region, Value, letters_to_col, parse, region};
 use gridcraft_engine::{DocState, EngineError, Selection, Session, Trust, compare::Compare, display, formula::FormulaLocale, io};
 use gridcraft_engine::cmd::data::{FilterChoice, filter_choices};
@@ -12,7 +12,7 @@ use std::{
 };
 
 pub struct Document {
-    pub session: Session,
+    pub session: Live,
     pub path: Option<PathBuf>,
     /// De dónde venía un libro recuperado: se propone al guardarlo.
     pub origin: Option<PathBuf>,
@@ -129,10 +129,17 @@ impl Document {
             d.undo.clear();
             d.saved = d.wb.clone();
         }
-        Document { session, path: None, origin: None, password: None, relocked: false, lost: Vec::new(), unread: Vec::new(), cut: Vec::new(), title, recent: Vec::new(), mode: None }
+        Document { session: session.into(), path: None, origin: None, password: None, relocked: false, lost: Vec::new(), unread: Vec::new(), cut: Vec::new(), title, recent: Vec::new(), mode: None }
     }
 
     pub fn open(path: &Path, password: Option<&str>) -> Result<Document, OpenError> {
+        let mut doc = Self::open_soon(path, password)?;
+        doc.session.settle();
+        Ok(doc)
+    }
+
+    /// Como `open`, pero un libro con muchas fórmulas se puede enseñar ya, mientras se calcula.
+    pub fn open_soon(path: &Path, password: Option<&str>) -> Result<Document, OpenError> {
         Self::read(path, Some(path), password)
     }
 
@@ -170,7 +177,9 @@ impl Document {
     }
 
     pub fn from_bytes(path: &Path, bytes: &[u8], password: Option<&str>) -> Result<Document, OpenError> {
-        Self::load(path, Some(path), bytes, password)
+        let mut doc = Self::load(path, Some(path), bytes, password)?;
+        doc.session.settle();
+        Ok(doc)
     }
 
     fn load(path: &Path, source: Option<&Path>, bytes: &[u8], password: Option<&str>) -> Result<Document, OpenError> {
@@ -186,10 +195,14 @@ impl Document {
         wb.source_path = source.and_then(|p| io::source_path(p.to_str()?));
         // Con el cálculo manual, lo que depende de una celda corregida se quedaría como estaba.
         let mode = (wb.calc.mode == CalcMode::Manual).then(|| std::mem::take(&mut wb.calc.mode));
-        calc.recalc_opened(&mut wb);
+        let soon = live::has_results(&wb);
+        if !soon {
+            calc.recalc_opened(&mut wb);
+        }
         let title = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
         let state = DocState::opened(wb, calc, Some(name), title.clone(), Trust::FromFile);
         session.add_document(state);
+        let session = if soon { Live::calculating(session) } else { session.into() };
         Ok(Document { session, path: Some(path.to_path_buf()), origin: None, password: password.and_then(|p| io::Password::new(p).ok()), relocked: false, lost: Vec::new(), unread: unread(&warnings), cut: cut(&warnings), title, recent: Vec::new(), mode })
     }
 
@@ -728,7 +741,8 @@ impl Document {
             && matches!(&choice.value, Value::Text(t) if *t != is)
         {
             let name = self.wb().sheet(sheet).map(|s| s.name.clone()).unwrap_or_default();
-            let _ = self.session.execute("cell.set", json!({"cell": cell.a1(), "sheet": name, "input": limits::input(self.wb(), &choice.value)}));
+            let params = json!({"cell": cell.a1(), "sheet": name, "input": limits::input(self.wb(), &choice.value)});
+            let _ = self.session.execute("cell.set", params);
         }
         self.session.group_end(group).map_err(|e| explain(&e))?;
         Ok(None)
@@ -900,6 +914,7 @@ impl Document {
     /// Escribe el libro. `path` pasa a ser su archivo solo si se ha escrito entero.
     pub fn save(&mut self, path: &Path) -> Result<(), String> {
         let name = path.to_str().ok_or_else(|| crate::t!("The file name is not valid"))?;
+        self.session.settle();
         let wb = self.to_write();
         if !memory::can_save(&wb) {
             return Err(crate::t!("There is not enough free memory to save it. Your changes are still here: close other apps or workbooks and try again."));
@@ -969,7 +984,15 @@ fn percent_text(wb: &Workbook, sheet: &Sheet, cell: CellRef) -> Option<String> {
 }
 
 fn app_region() -> &'static Region {
-    region::find(&i18n::region_tag()).unwrap_or_else(region::default_region)
+    static FOUND: std::sync::OnceLock<&Region> = std::sync::OnceLock::new();
+    FOUND.get_or_init(|| region::find(&i18n::region_tag()).unwrap_or_else(region::default_region))
+}
+
+/// Mira la región y el idioma. Hay que llamarla antes de leer un libro mientras GTK arranca: GTK
+/// cambia el entorno, y otro hilo no puede leerlo a la vez.
+pub fn know_region() {
+    app_region();
+    i18n::is_spanish();
 }
 
 fn read(name: &str, bytes: &[u8], password: Option<&str>) -> Result<(Workbook, Vec<String>), OpenError> {

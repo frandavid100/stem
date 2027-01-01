@@ -1,5 +1,5 @@
 //! Abrir, guardar, exportar e imprimir.
-use super::ui::{Page, Ui};
+use super::{ahead, ui::{Page, Ui}};
 use adw::prelude::*;
 use gtk::{gio, glib};
 use posy_ui::{
@@ -75,10 +75,10 @@ async fn read(ui: &Rc<Ui>, path: &Path) -> Option<(Document, Stamp)> {
         ui.busy.start();
         let (from, with) = (path.to_path_buf(), password.clone());
         // Un libro grande tarda: se lee aparte para que la ventana siga respondiendo.
-        let result = gio::spawn_blocking(move || {
-            // Antes de leerlo: si cambia mientras tanto, se sabrá.
-            let stamp = Stamp::of(&from);
-            Document::open(&from, with.as_deref()).map(|doc| (doc, stamp))
+        let started = ahead::take(path).filter(|_| with.is_none());
+        let result = gio::spawn_blocking(move || match started {
+            Some(reading) => reading.join().unwrap_or_else(|e| std::panic::resume_unwind(e)),
+            None => ahead::read(&from, with.as_deref()),
         })
         .await;
         ui.busy.stop();

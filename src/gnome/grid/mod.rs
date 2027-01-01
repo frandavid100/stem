@@ -657,6 +657,12 @@ impl Grid {
         }
     }
 
+    /// Suelta el libro del que guarda medidas, que va a dejar su sitio a otro.
+    pub fn forget_book(&self) {
+        self.imp().lines.take();
+        self.imp().chart_sheets.take();
+    }
+
     fn lines(&self, wb: &Arc<Workbook>, si: usize, sheet: &Sheet) -> Rc<Lines> {
         let mut cache = self.imp().lines.borrow_mut();
         if let Some(lines) = cache.as_ref().filter(|l| Arc::ptr_eq(&l.wb, wb) && l.sheet == si) {
