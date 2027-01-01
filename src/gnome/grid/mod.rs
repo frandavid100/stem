@@ -3,6 +3,7 @@
 mod chart_sheets;
 mod edit;
 mod input;
+mod limits;
 mod objects;
 mod paint;
 
@@ -32,6 +33,10 @@ pub enum Event {
     Error(String),
     Context(f64, f64),
     Filter(CellRef, gdk::Rectangle),
+    /// Desplegar la lista de esta celda.
+    List(CellRef, gdk::Rectangle),
+    /// La celda no admite lo que se ha escrito.
+    Refused(stem::limits::Refusal),
     OpenLink(String),
     /// Donde se quieren soltar estas celdas ya hay datos.
     Overwrite(RangeRef, CellRef),
@@ -215,6 +220,12 @@ mod imp {
         pub edit: RefCell<Option<edit::Edit>>,
         pub loading: Cell<bool>,
         pub completion: edit::Completion,
+        /// El mensaje que trae el límite de la celda activa.
+        pub hint: gtk::Label,
+        /// Escribir aunque el límite no lo admita: se ha preguntado.
+        pub anyway: Cell<bool>,
+        /// La tecla con la que se quiso guardar lo escrito.
+        pub leaving: Cell<Option<(gdk::Key, gdk::ModifierType, bool)>>,
     }
 
     impl Default for Grid {
@@ -254,6 +265,9 @@ mod imp {
                 edit: Default::default(),
                 loading: Default::default(),
                 completion: Default::default(),
+                hint: Default::default(),
+                anyway: Default::default(),
+                leaving: Default::default(),
             }
         }
     }
@@ -306,6 +320,7 @@ mod imp {
             grid.set_hexpand(true);
             grid.set_vexpand(true);
             grid.set_overflow(gtk::Overflow::Hidden);
+            grid.setup_hint();
             grid.setup_editor();
             grid.setup_input();
             grid.set_has_tooltip(true);
@@ -319,6 +334,7 @@ mod imp {
             }
             self.completion.dispose();
             self.editor.unparent();
+            self.hint.unparent();
         }
     }
 
@@ -349,6 +365,7 @@ mod imp {
             let grid = self.obj();
             grid.update_adjustments();
             grid.place_editor();
+            grid.place_hint();
             self.completion.present();
         }
         fn snapshot(&self, snapshot: &gtk::Snapshot) {
@@ -361,6 +378,9 @@ mod imp {
                 grid.snapshot_child(&self.editor, snapshot);
                 grid.paint_editor_border(snapshot);
                 snapshot.pop();
+            }
+            if self.hint.is_visible() {
+                grid.snapshot_child(&self.hint, snapshot);
             }
         }
     }
@@ -488,6 +508,7 @@ impl Grid {
         self.load_text();
         self.queue_allocate();
         self.describe();
+        self.show_hint();
         self.queue_draw();
     }
 
