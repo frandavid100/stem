@@ -4,18 +4,18 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
 <channel>
 <title>Stem</title>
 <item>
-<title>0.1.0-beta.1</title>
-<pubDate>Fri, 01 Jan 2027 09:35:24 -0000</pubDate>
-<sparkle:version>100.1001.1</sparkle:version>
-<sparkle:shortVersionString>0.1.0-beta.1</sparkle:shortVersionString>
+<title>0.1.0-beta.2</title>
+<pubDate>Fri, 01 Jan 2027 21:01:43 -0000</pubDate>
+<sparkle:version>100.1002.1</sparkle:version>
+<sparkle:shortVersionString>0.1.0-beta.2</sparkle:shortVersionString>
 <sparkle:minimumSystemVersion>15.0</sparkle:minimumSystemVersion>
 <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
-<description xml:lang="en"><![CDATA[<ul><li>Editing a chart that came in a file changes only what you edit. Before, it could lose its axis limits, labels, fonts or error bars.</li><li>Charts can have error bars, and trendline equations are next to their line.</li><li>CSV files with codes such as 00A keep them as text instead of turning them into times.</li><li>Changing a cell in a very large sheet takes much less memory.</li><li>Workbooks with many formulas that read a large pivot table open in a few seconds.</li></ul>]]></description>
-<description xml:lang="es"><![CDATA[<ul><li>Editar un gráfico que venía en un archivo cambia solo lo que editas. Antes podía perder los límites de los ejes, las etiquetas, la letra o las barras de error.</li><li>Los gráficos pueden tener barras de error, y las ecuaciones de las líneas de tendencia están junto a su línea.</li><li>Los archivos CSV con códigos como 00A los conservan como texto en vez de convertirlos en horas.</li><li>Cambiar una celda en una hoja muy grande ocupa mucha menos memoria.</li><li>Los libros con muchas fórmulas que leen una tabla dinámica grande se abren en unos segundos.</li></ul>]]></description>
-<enclosure url="https://github.com/frandavid100/stem/releases/download/v0.1.0-beta.1-macos.1/Stem-0.1.0-beta.1-macos.1-arm64.zip" length="32834372" type="application/octet-stream" sparkle:edSignature="O5iQQgxSwGuKPJ6t0XQGAhbqpKR+CdSMaU0ZV5zC9TROK/q0sRlC1XclBKk4MLvHZlLy1+cghUZDEpPsmdjFAw=="></enclosure>
+<description xml:lang="en"><![CDATA[<ul><li>Changes that a protected sheet doesn&#x27;t allow, such as merging cells or creating tables, are no longer made.</li><li>On Linux, screen readers say the cell you are in and what is selected. F6 goes round the parts of the window, and charts and images can be chosen with the keyboard.</li><li>Inserting and deleting rows and columns keeps links, formats, objects and the height of turned text.</li><li>Print areas with several ranges, or with a table, are kept when saving.</li><li>Large OpenDocument workbooks that fit in memory are no longer refused.</li><li>The right-click menus of the sheet show all their options.</li><li>Long sessions with several workbooks take less memory.</li></ul>]]></description>
+<description xml:lang="es"><![CDATA[<ul><li>Ya no se hacen los cambios que una hoja protegida no permite, como combinar celdas o crear tablas.</li><li>En Linux, los lectores de pantalla dicen en qué celda estás y qué hay seleccionado. F6 recorre las partes de la ventana, y los gráficos e imágenes se pueden elegir con el teclado.</li><li>Insertar y eliminar filas y columnas conserva los enlaces, los formatos, los objetos y la altura del texto girado.</li><li>Las áreas de impresión con varios rangos, o con una tabla, se conservan al guardar.</li><li>Ya no se rechazan los libros grandes de OpenDocument que caben en la memoria.</li><li>Los menús del clic derecho sobre la hoja enseñan todas sus opciones.</li><li>Las sesiones largas con varios libros ocupan menos memoria.</li></ul>]]></description>
+<enclosure url="https://github.com/frandavid100/stem/releases/download/v0.1.0-beta.2-macos.1/Stem-0.1.0-beta.2-macos.1-arm64.zip" length="32875606" type="application/octet-stream" sparkle:edSignature="No8JP/JQg/PBkzuc9rWvTPwutqLKFk0+zcF7h7Jd/9gAu/m18jJOpI70IlpcnznSboLf66ZnS8ssCLZEn5egBQ=="></enclosure>
 </item>
 </channel>
 </rss><!-- sparkle-signatures:
-edSignature: EpMS6Hq19nx0A81OUNCiPdyJMtd+Aw8K9fWGzPZnkg6YBCwXAl3ZzrGic5WZkv+daVqB6TfplhyJMiXx3nbiAg==
-length: 2257
+edSignature: hcbL7BupPw/NdlC9MUJd8TjVX5kzjOi11z3UjI5byZMD2Ik9ZwahMOeK48n9Iy8r1+xoWWZZUaVqpEuj5c94Bg==
+length: 2641
 -->
