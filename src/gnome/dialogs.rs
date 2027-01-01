@@ -816,6 +816,7 @@ pub fn shortcuts(ui: &Rc<Ui>) {
                 (t!("Find in Workbook"), "<Control>f"),
                 (t!("Replace"), "<Control>h"),
                 (t!("Previous or Next Sheet"), "<Control>Page_Up <Control>Page_Down"),
+                (t!("Move the Sheet Selected in the Sidebar"), "<Alt>Up <Alt>Down"),
             ],
         ),
         (

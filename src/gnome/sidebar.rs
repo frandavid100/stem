@@ -449,11 +449,20 @@ impl Sidebar {
         keys.connect_key_pressed(glib::clone!(
             #[strong]
             open,
+            #[weak(rename_to = this)]
+            self,
             #[weak]
             row,
             #[upgrade_or]
             glib::Propagation::Proceed,
             move |_, key, _, state| {
+                if state.contains(gdk::ModifierType::ALT_MASK) {
+                    return match key {
+                        gdk::Key::Up | gdk::Key::KP_Up => this.shift(index, false),
+                        gdk::Key::Down | gdk::Key::KP_Down => this.shift(index, true),
+                        _ => return glib::Propagation::Proceed,
+                    };
+                }
                 if key != gdk::Key::Menu && !(key == gdk::Key::F10 && state.contains(gdk::ModifierType::SHIFT_MASK)) {
                     return glib::Propagation::Proceed;
                 }
@@ -533,6 +542,24 @@ impl Sidebar {
         ));
         row.add_controller(drop);
         row
+    }
+
+    /// Mueve una hoja un sitio, con Alt y las flechas. El teclado se queda en ella.
+    fn shift(self: &Rc<Self>, index: usize, down: bool) -> glib::Propagation {
+        let weak = Rc::downgrade(self);
+        // Moverla rehace la lista, y esta fila todavía está atendiendo la tecla.
+        glib::idle_add_local_once(move || {
+            let Some((this, ui)) = weak.upgrade().and_then(|this| Some((this.clone(), this.ui.upgrade()?))) else { return };
+            let count = this.shown.borrow().0.iter().filter(|e| matches!(e.place, Place::Sheet(_))).count();
+            let Some(to) = (if down { Some(index + 1).filter(|to| *to < count) } else { index.checked_sub(1) }) else { return };
+            hear::leave(&ui.window);
+            ui.run("sheet.move", json!({"sheet": index, "to": to}));
+            if let Some((row, _)) = this.sheet(to) {
+                row.grab_focus();
+                posy_ui::access::announce(&row, &t!("{n} of {all}", n = to + 1, all = count));
+            }
+        });
+        glib::Propagation::Stop
     }
 
     /// Elegida una hoja, lo que se teclea va a ella.
