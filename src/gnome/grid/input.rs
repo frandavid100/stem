@@ -6,6 +6,7 @@ use serde_json::json;
 use stem::{
     core::addr::col_to_letters,
     engine::{Selection, selection::jump},
+    model::Underline,
     reach,
 };
 
@@ -912,13 +913,13 @@ impl Grid {
                 self.run("edit.fillRight", json!({}));
             }
             Key::b => {
-                self.run("home.bold", json!({}));
+                self.switch_font("home.bold");
             }
             Key::i => {
-                self.run("home.italic", json!({}));
+                self.switch_font("home.italic");
             }
             Key::u => {
-                self.run("home.underline", json!({}));
+                self.switch_font("home.underline");
             }
             Key::z if shift => {
                 self.run("edit.redo", json!({}));
@@ -932,6 +933,23 @@ impl Grid {
             _ => return false,
         }
         true
+    }
+
+    /// Pone o quita negrita, cursiva o subrayado y lo dice al lector de pantalla: en la celda no se oye.
+    fn switch_font(&self, command: &str) {
+        if !self.run(command, json!({})) {
+            return;
+        }
+        let text = self.read(|d| {
+            let font = &d.wb().styles.get(d.sheet().style_id(d.selection().active)).font;
+            let (name, on) = match command {
+                "home.bold" => (t!("Bold"), font.bold),
+                "home.italic" => (t!("Italic"), font.italic),
+                _ => (t!("Underline"), font.underline != Underline::None),
+            };
+            if on { t!("{name}: on", name = name) } else { t!("{name}: off", name = name) }
+        });
+        posy_ui::access::announce(self, &text.unwrap_or_default());
     }
 
     pub fn copy(&self, cut: bool) {
