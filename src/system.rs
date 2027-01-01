@@ -98,14 +98,14 @@ mod imp {
         process::Command,
     };
 
-    fn default(key: &str) -> String {
-        let out = Command::new("/usr/bin/defaults").args(["read", "-g", key]).output();
+    fn default(domain: &str, key: &str) -> String {
+        let out = Command::new("/usr/bin/defaults").args(["read", domain, key]).output();
         out.ok().filter(|o| o.status.success()).map(|o| String::from_utf8_lossy(&o.stdout).into_owned()).unwrap_or_default()
     }
 
     /// `es_ES`, o `en_US@rg=eszzzz` con la región aparte del idioma.
     pub fn region() -> String {
-        let locale = default("AppleLocale");
+        let locale = default("-g", "AppleLocale");
         let (base, extra) = locale.trim().split_once('@').unwrap_or((locale.trim(), ""));
         let chosen = extra.split(';').find_map(|e| e.strip_prefix("rg=")).and_then(|r| r.get(..2));
         match (chosen, base.split('_').next()) {
@@ -116,7 +116,10 @@ mod imp {
     }
 
     pub fn languages() -> Vec<String> {
-        default("AppleLanguages").split('"').skip(1).step_by(2).map(str::to_string).collect()
+        // En Ajustes del Sistema se puede elegir un idioma solo para Stem.
+        let own = default("io.github.frandavid100.stem", "AppleLanguages");
+        let list = if own.is_empty() { default("-g", "AppleLanguages") } else { own };
+        list.split('"').skip(1).step_by(2).map(str::to_string).collect()
     }
 
     /// Dentro de `Stem.app` nada está donde se compiló, y al abrirla desde el Finder no hay entorno.
