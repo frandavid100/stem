@@ -237,6 +237,16 @@ impl Grid {
         self.imp().editor.is_visible() && self.imp().editor.grab_focus()
     }
 
+    /// Lo que tiene el teclado en la hoja: la celda o la forma en la que se escribe o, si no, la hoja.
+    pub fn keyboard_place(&self) -> gtk::Widget {
+        let writer = &self.imp().writer;
+        if writer.is_visible() {
+            return writer.clone().upcast();
+        }
+        let editor = &self.imp().editor;
+        if self.is_editing() && editor.is_visible() { editor.clone().upcast() } else { self.clone().upcast() }
+    }
+
     /// Empieza a escribir. `clear` quita lo que había, como al teclear sobre una celda.
     pub fn start_edit(&self, mode: Mode, clear: bool) {
         if self.read(|d| protect::is_locked(d.wb(), d.sheet(), d.selection().active)) == Some(true) {
@@ -257,6 +267,7 @@ impl Grid {
         if self.selected_object().is_some() {
             self.clear_object();
         }
+        self.cancel_format();
         self.set_copied(false);
         let original = self.read(|d| d.edit_text(cell)).unwrap_or_default();
         if !clear && original.chars().nth(MAX_PREVIEW).is_some() {

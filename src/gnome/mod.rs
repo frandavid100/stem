@@ -2,11 +2,13 @@
 mod bar;
 mod check;
 mod check_books;
+mod check_tidy;
 mod dialogs;
 mod files;
 mod functions;
 mod grid;
 mod limits;
+mod places;
 mod printing;
 mod queries;
 mod recent;
@@ -17,6 +19,7 @@ mod sidebar;
 mod spelling;
 mod start;
 mod subtotals;
+mod tidy;
 mod ui;
 mod updates;
 

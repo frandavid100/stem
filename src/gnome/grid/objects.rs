@@ -60,6 +60,17 @@ fn shaded(color: [u8; 3], shade: f32) -> [u8; 3] {
     color.map(|v| (f32::from(v) + (to - f32::from(v)) * shade.abs()).round() as u8)
 }
 
+/// Lo que se puede elegir en la hoja además de las celdas, de abajo arriba.
+fn selectable(sh: &Sheet) -> Vec<(ObjRef, Anchor)> {
+    let stacked = sh.stacked().into_iter().filter_map(|at| match at {
+        StackedAt::Image(i) => sh.images.get(i).map(|o| (ObjRef::new(ObjKind::Image, o.id), o.anchor)),
+        StackedAt::Shape(i) => sh.shapes.get(i).and_then(|o| Some((sh.object_ref(o.id)?, o.anchor))),
+        StackedAt::Chart(i) => sh.charts.get(i).map(|o| (ObjRef::new(ObjKind::Chart, o.id), o.anchor)),
+        StackedAt::Kept(_) => None,
+    });
+    stacked.chain(sh.slicers.iter().map(|o| (ObjRef::new(ObjKind::Slicer, o.id), o.anchor))).collect()
+}
+
 impl Grid {
     fn chart_layout(&self, text: &str, size: f32, bold: bool) -> pango::Layout {
         self.layout(TextKey::plain(text.to_string(), (size * pango::SCALE as f32) as i32, bold))
@@ -84,17 +95,28 @@ impl Grid {
                 Some(shape) => self.shape_has(shape, r, g.z, x, y),
                 None => r.expand_contains(x, y),
             };
-            let mut all: Vec<(ObjRef, Anchor)> = Vec::new();
-            all.extend(sh.stacked().into_iter().filter_map(|at| match at {
-                StackedAt::Image(i) => sh.images.get(i).map(|o| (ObjRef::new(ObjKind::Image, o.id), o.anchor)),
-                StackedAt::Shape(i) => sh.shapes.get(i).and_then(|o| Some((sh.object_ref(o.id)?, o.anchor))),
-                StackedAt::Chart(i) => sh.charts.get(i).map(|o| (ObjRef::new(ObjKind::Chart, o.id), o.anchor)),
-                StackedAt::Kept(_) => None,
-            }));
-            all.extend(sh.slicers.iter().map(|o| (ObjRef::new(ObjKind::Slicer, o.id), o.anchor)));
-            all.into_iter().rev().map(|(o, a)| (o, anchor_rect(&g, &a))).find(|(o, r)| pressed(o, r))
+            selectable(sh).into_iter().rev().map(|(o, a)| (o, anchor_rect(&g, &a))).find(|(o, r)| pressed(o, r))
         })
         .flatten()
+    }
+
+    /// Elige el gráfico, la imagen o la forma siguiente, o la anterior, de arriba abajo en la hoja.
+    /// Sin ninguno elegido, el primero.
+    pub(super) fn step_object(&self, back: bool) {
+        let now = self.selected_object();
+        let to = self.read(|d| {
+            let mut all = selectable(d.sheet());
+            all.sort_by_key(|(_, a)| (a.cell.row, a.cell.col));
+            let count = all.len();
+            let to = match all.iter().position(|(o, _)| Some(*o) == now) {
+                Some(i) => (i + if back { count - 1 } else { 1 }) % count,
+                None => 0,
+            };
+            all.get(to).map(|(o, _)| *o)
+        });
+        if let Some(object) = to.flatten() {
+            self.show_object(object);
+        }
     }
 
     pub(super) fn object_rect(&self, o: ObjRef) -> Option<Rect> {
@@ -715,7 +737,9 @@ impl Grid {
                     if *dash {
                         stroke.set_dash(&[4.0 * z, 3.0 * z]);
                     }
-                    s.append_stroke(&polyline(pts, false), &stroke, &color(c));
+                    // Una serie de miles de valores pasa muchas veces por cada columna de puntos de la pantalla.
+                    let thinned = if *dash { None } else { stem::graphics::thin(pts, 0.5 / (z * self.scale_factor() as f32)) };
+                    s.append_stroke(&polyline(thinned.as_deref().unwrap_or(pts), false), &stroke, &color(c));
                 }
                 Prim::Polygon { pts, fill, stroke } => {
                     if pts.len() > 2 {

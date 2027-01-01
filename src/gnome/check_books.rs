@@ -2,7 +2,8 @@
 //! aplicación de verdad. Lo abre, lo pinta, lo guarda sin cambios, vuelve a escribir lo que ya había
 //! en algunas celdas, lo edita al azar, deshace y rehace todo, lo guarda editado y lo vuelve a abrir.
 //! Cada vez que algo no sale como debía escribe una línea `FALLO`. Quita de la carpeta lo que deja,
-//! salvo con `STEM_CHECK_KEEP`. `STEM_CHECK_CHARTS` cambia solo los gráficos, cada cosa en una copia. `STEM_CHECK_SEED` cambia las ediciones y `STEM_CHECK_STEPS`, cuántas.
+//! salvo con `STEM_CHECK_KEEP`. `STEM_CHECK_CHARTS` cambia solo los gráficos, cada cosa en una copia, y
+//! `STEM_CHECK_TIDY` solo ordena, quita duplicados y separa textos. `STEM_CHECK_SEED` cambia las ediciones y `STEM_CHECK_STEPS`, cuántas.
 //! `STEM_CHECK_SESSION=minutos` trabaja sin parar con los libros de la lista, varios abiertos a la vez,
 //! y dice lo que ocupa la aplicación cada vez que los ha cerrado todos.
 use super::{check::settle, ui::{Page, Ui}};
@@ -52,6 +53,7 @@ pub fn run(ui: &Rc<Ui>, list: &str, out: &Path) {
             Ok(doc) if std::env::var_os("STEM_CHECK_RECOVER").is_some() => recovered(&doc, Path::new(file)),
             Ok(doc) if std::env::var_os("STEM_CHECK_LOOK").is_some() => look(ui, doc, Path::new(file), out),
             Ok(doc) if std::env::var_os("STEM_CHECK_CHARTS").is_some() => charts(doc, Path::new(file), out),
+            Ok(doc) if std::env::var_os("STEM_CHECK_TIDY").is_some() => super::check_tidy::run(doc, Path::new(file), out),
             Ok(doc) if std::env::var_os("STEM_CHECK_PAGE").is_some() => page_setup(doc, Path::new(file), out),
             Ok(doc) if std::env::var_os("STEM_CHECK_OUTLINE").is_some() => outlines(ui, doc, Path::new(file), out),
             Ok(doc) => book(ui, doc, Path::new(file), out),
@@ -617,7 +619,7 @@ fn slow(start: Instant, what: &str) {
     }
 }
 
-fn tell(what: &str, wrong: &[String], done: &[String]) {
+pub(super) fn tell(what: &str, wrong: &[String], done: &[String]) {
     if !wrong.is_empty() {
         println!("  FALLO {what}: {}", wrong.join(" ; "));
         println!("    ediciones: {}", done.join(" | "));
@@ -724,7 +726,7 @@ fn volatile(wb: &Workbook) -> bool {
 
 /// Lo que no es igual en dos libros, lo primero de cada clase. Con `exact` han de ser el mismo; si no,
 /// uno viene del archivo del otro y sus estilos pueden tener otros números.
-fn differences(a: &Workbook, b: &Workbook, exact: bool) -> Vec<String> {
+pub(super) fn differences(a: &Workbook, b: &Workbook, exact: bool) -> Vec<String> {
     let mut found: BTreeMap<String, (usize, String)> = BTreeMap::new();
     let mut hit = |kind: &str, what: String| {
         let entry = found.entry(kind.to_string()).or_insert((0, String::new()));

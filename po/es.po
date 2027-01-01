@@ -1635,6 +1635,102 @@ msgstr "Buscar actualizaciones…"
 msgid "Check for Updates Automatically"
 msgstr "Buscar actualizaciones automáticamente"
 
+msgid "Copy Formatting"
+msgstr "Copiar formato"
+
+msgid "Select the cells to apply the formatting to. Escape cancels."
+msgstr "Selecciona las celdas a las que aplicar el formato. Escape cancela."
+
+msgid "By Several Columns…"
+msgstr "Por varias columnas…"
+
+msgid "Sort By"
+msgstr "Ordenar por"
+
+msgid "Then By"
+msgstr "Después por"
+
+msgid "Add Column"
+msgstr "Añadir columna"
+
+msgid "Keep the First Row on Top"
+msgstr "Mantener la primera fila arriba"
+
+msgid "Include the Columns Beside"
+msgstr "Incluir las columnas de al lado"
+
+msgid "Column {letter}"
+msgstr "Columna {letter}"
+
+msgid "Select some data first"
+msgstr "Selecciona antes unos datos"
+
+msgid "Duplicate Rows…"
+msgstr "Filas duplicadas…"
+
+msgid "Delete Duplicate Rows…"
+msgstr "Eliminar filas duplicadas…"
+
+msgid "Delete Duplicate Rows"
+msgstr "Eliminar filas duplicadas"
+
+msgid "Rows with the same content in these columns are deleted, except the first one."
+msgstr "Se eliminan las filas con el mismo contenido en estas columnas, menos la primera."
+
+msgid "There are no duplicate rows"
+msgstr "No hay filas duplicadas"
+
+msgid "1 row deleted"
+msgstr "1 fila eliminada"
+
+msgid "{n} rows deleted"
+msgstr "{n} filas eliminadas"
+
+msgid "Split Text into Columns…"
+msgstr "Separar texto en columnas…"
+
+msgid "Split Text into Columns"
+msgstr "Separar texto en columnas"
+
+msgid "The selected texts don't have that separator"
+msgstr "Los textos seleccionados no tienen ese separador"
+
+msgid "Select texts from a single column"
+msgstr "Selecciona textos de una sola columna"
+
+msgid "There are no texts in the selection"
+msgstr "No hay textos en la selección"
+
+msgid "Separator"
+msgstr "Separador"
+
+msgid "Other Separator"
+msgstr "Otro separador"
+
+msgid "Split"
+msgstr "Separar"
+
+msgid "Tab"
+msgstr "Tabulador"
+
+msgid "Semicolon"
+msgstr "Punto y coma"
+
+msgid "Vertical Bar"
+msgstr "Barra vertical"
+
+msgid "Comma"
+msgstr "Coma"
+
+msgid "Line Break"
+msgstr "Salto de línea"
+
+msgid "Space"
+msgstr "Espacio"
+
+msgid "Other"
+msgstr "Otro"
+
 msgid "Custom…"
 msgstr "Personalizado…"
 
@@ -2570,3 +2666,48 @@ msgstr "Actualizar datos"
 
 msgid "Column{n}"
 msgstr "Columna{n}"
+
+msgid "{cell}, empty"
+msgstr "{cell}, vacía"
+
+msgid "{from} to {to} selected. {cell}"
+msgstr "De {from} a {to}, seleccionadas. {cell}"
+
+msgid "Charts, Images and Shapes, One After Another"
+msgstr "Gráficos, imágenes y formas, uno tras otro"
+
+msgid "{object} in {cell}"
+msgstr "{object}, en {cell}"
+
+msgid "Change Query Files Location"
+msgstr "Cambiar dónde están los archivos"
+
+msgid "Not on this computer\n{path}"
+msgstr "No está en este equipo\n{path}"
+
+msgid "Choose…"
+msgstr "Elegir…"
+
+msgid "Change {name}"
+msgstr "Cambiar {name}"
+
+msgid "Choose Where {name} Is"
+msgstr "Elegir dónde está {name}"
+
+msgid "This workbook takes its data from a place that is not on this computer. Choose where it is now."
+msgstr "Este libro toma sus datos de un sitio que no está en este equipo. Elige dónde está ahora."
+
+msgid "This workbook takes its data from places that are not on this computer. Choose where they are now."
+msgstr "Este libro toma sus datos de sitios que no están en este equipo. Elige dónde están ahora."
+
+msgid "Update"
+msgstr "Actualizar"
+
+msgid "Other files that it will look for when it is updated"
+msgstr "Otros archivos que buscará al actualizarse"
+
+msgid "This data was prepared in Excel with something Stem cannot do yet: {name}"
+msgstr "Estos datos se prepararon en Excel con algo que Stem todavía no sabe hacer: {name}"
+
+msgid "One of the steps this data was prepared with does not work with what the files have now ({detail})"
+msgstr "Uno de los pasos con los que se prepararon estos datos no funciona con lo que tienen ahora los archivos ({detail})"

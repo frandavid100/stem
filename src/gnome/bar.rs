@@ -584,7 +584,10 @@ impl Bar {
             model.splice(0, 1, &[&style.font.name]);
         }
         self.font.set_selected(index as u32);
-        self.size.set_value(style.font.size as f64);
+        // Aunque sea el mismo, ponerlo vuelve a escribir el número.
+        if self.size.value() != style.font.size as f64 {
+            self.size.set_value(style.font.size as f64);
+        }
         let theme = std::array::from_fn(|i| {
             let [r, g, b] = stem::model::Color::Theme(i as u8, 0).resolve(&wb.theme).unwrap_or([0; 3]).map(|v| v as f32 / 255.0);
             gtk::gdk::RGBA::new(r, g, b, 1.0)

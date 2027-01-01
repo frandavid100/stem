@@ -286,6 +286,7 @@ impl Grid {
 
     fn cursor_name(&self, x: f64, y: f64) -> &'static str {
         match self.spot(x, y) {
+            Some(Spot::Cell(_) | Spot::Border(_) | Spot::FillHandle | Spot::Filter(..)) if self.imp().painting.get() => "crosshair",
             Some(Spot::ColEdge(_)) => "col-resize",
             Some(Spot::RowEdge(_)) => "row-resize",
             Some(Spot::Outline(Some(_))) => "pointer",
@@ -322,6 +323,7 @@ impl Grid {
         self.imp().object.set(None);
         self.load_text();
         self.show_hint();
+        self.describe();
         self.queue_draw();
         self.emit(Event::Changed);
     }
@@ -341,6 +343,14 @@ impl Grid {
             && (n > 1 || shift || ctrl)
         {
             spot = Spot::Cell(cell);
+        }
+        // Eligiendo las celdas que toman un formato, todo lo que hay en ellas es para elegirlas.
+        let painting = imp.painting.get();
+        if painting
+            && matches!(spot, Spot::Border(_) | Spot::FillHandle | Spot::Filter(..))
+            && let Some(g) = self.geometry()
+        {
+            spot = Spot::Cell(g.cell_at(x, y));
         }
         if self.is_editing() {
             if self.can_point() {
@@ -440,7 +450,7 @@ impl Grid {
             }
             Spot::Cell(cell) => {
                 // Como en Excel, un clic abre el enlace al soltar; arrastrando o con el teclado solo se selecciona.
-                imp.link.replace(self.link(cell).filter(|_| n == 1 && !shift).map(|l| l.target));
+                imp.link.replace(self.link(cell).filter(|_| n == 1 && !shift && !painting).map(|l| l.target));
                 if ctrl && imp.link.borrow().is_some() {
                     return;
                 }
@@ -647,6 +657,7 @@ impl Grid {
     fn drop_drag(&self) {
         let Some(g) = self.geometry() else { return };
         match self.imp().drag.take() {
+            Drag::Cells | Drag::Cols(_) | Drag::Rows(_) if self.imp().painting.get() => self.paint_format(),
             Drag::Resize { cols: true, line, before, now, .. } if now != before => {
                 self.run("home.columnWidth", json!({"cols": self.selected_lines(true, line), "width": now}));
             }
@@ -768,9 +779,17 @@ impl Grid {
 
     /// Selecciona un gráfico y lo trae a la vista.
     pub fn show_object(&self, object: ObjRef) {
-        let Some(cell) = self.read(|d| d.sheet().object_anchor(object).map(|a| a.cell)).flatten() else { return };
+        let corners = self.read(|d| {
+            let sheet = d.sheet();
+            let a = sheet.object_anchor(object)?;
+            let (x, y) = (sheet.col_left(a.cell.col) + (a.dx + a.width) as f64, sheet.row_top(a.cell.row) + (a.dy + a.height) as f64);
+            Some((a.cell, CellRef::new(sheet.row_at(y), sheet.col_at(x))))
+        });
+        let Some((start, end)) = corners.flatten() else { return };
         self.set_object(Some(object));
-        self.scroll_to(cell);
+        // Entero si cabe y, si no, desde su principio.
+        self.scroll_to(end);
+        self.scroll_to(start);
         self.queue_draw();
         self.emit(Event::Changed);
     }
@@ -807,6 +826,10 @@ impl Grid {
                 Key::Escape => {
                     self.clear_object();
                     self.emit(Event::Changed);
+                    return true;
+                }
+                Key::Tab | Key::KP_Tab | Key::ISO_Left_Tab if !ctrl => {
+                    self.step_object(shift || key == Key::ISO_Left_Tab);
                     return true;
                 }
                 _ => {}
@@ -871,6 +894,7 @@ impl Grid {
                 if ctrl { used } else { CellRef::new(c.row, used.col) }
             }),
             Key::Tab | Key::KP_Tab | Key::ISO_Left_Tab if !ctrl => self.tab(shift || key == Key::ISO_Left_Tab),
+            Key::Return | Key::KP_Enter if !ctrl && !alt && !shift && self.imp().painting.get() => self.paint_format(),
             // Con algo recién copiado aquí, Intro lo pega, como en Excel.
             Key::Return | Key::KP_Enter if !ctrl && !alt && !shift && self.imp().copied.borrow().is_some() && self.clipboard().is_local() => self.paste(false),
             Key::Return | Key::KP_Enter if !ctrl && !alt => self.enter(shift),
@@ -891,10 +915,13 @@ impl Grid {
             }
             // Como en Excel: vacía la celda y empieza a escribir.
             Key::BackSpace if !ctrl => self.start_edit(Mode::Enter, true),
+            Key::Escape if self.imp().painting.get() => self.cancel_format(),
             Key::Escape => {
                 self.run("edit.clearClipboard", json!({}));
                 self.set_copied(false);
             }
+            // Como en Excel. Después, Tab pasa al siguiente.
+            Key::_5 | Key::KP_5 if ctrl && alt => self.step_object(false),
             Key::Menu => self.menu_here(),
             Key::F10 if shift => self.menu_here(),
             Key::space if ctrl && !shift => self.lines_of_selection(true),
@@ -906,6 +933,9 @@ impl Grid {
     }
 
     fn menu_here(&self) {
+        if let Some(r) = self.selected_object().and_then(|o| self.object_rect(o)) {
+            return self.emit(Event::Context((r.x() + r.width() / 2.0) as f64, (r.y() + r.height() / 2.0) as f64));
+        }
         let r = self.active_rectangle();
         self.emit(Event::Context((r.x() + r.width() / 2) as f64, (r.y() + r.height()) as f64));
     }
@@ -943,6 +973,9 @@ impl Grid {
     fn shortcut(&self, key: gdk::Key, shift: bool) -> bool {
         use gdk::Key;
         match key.to_lower() {
+            Key::c if shift => {
+                let _ = WidgetExt::activate_action(self, "win.copy-format", None);
+            }
             Key::c | Key::Insert => self.copy(false),
             Key::x => self.copy(true),
             Key::v => self.paste(shift),
@@ -994,6 +1027,7 @@ impl Grid {
     }
 
     pub fn copy(&self, cut: bool) {
+        self.cancel_format();
         let Some(doc) = self.doc() else { return };
         let result = doc.borrow_mut().run(if cut { "edit.cut" } else { "edit.copy" }, json!({"html": true}));
         match result {

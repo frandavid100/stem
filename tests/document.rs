@@ -673,3 +673,100 @@ fn a_color_rule_changes_without_touching_the_others() {
     assert_eq!(doc.rules().len(), count);
     std::fs::remove_file(&path).unwrap();
 }
+
+fn filled(rows: &[&[&str]]) -> Document {
+    let mut doc = Document::blank("Prueba".into());
+    for (r, row) in rows.iter().enumerate() {
+        for (c, text) in row.iter().enumerate() {
+            doc.enter(0, CellRef::new(r as u32, c as u32), text, false, false).unwrap();
+        }
+    }
+    doc
+}
+
+fn shown(doc: &Document, range: &str) -> Vec<String> {
+    stem::core::RangeRef::parse(range).unwrap().iter().map(|c| doc.sheet().value(c).display()).collect()
+}
+
+fn select(doc: &mut Document, range: &str) {
+    let range = stem::core::RangeRef::parse(range).unwrap();
+    doc.select(&[range], range.start);
+}
+
+#[test]
+fn rows_are_sorted_whole_by_several_columns() {
+    let mut doc = filled(&[&["Zona", "Kilos"], &["Sur", "1"], &["Norte", "2"], &["Sur", "3"]]);
+    // Con solo una columna seleccionada, las de al lado van con ella.
+    select(&mut doc, "A1:A4");
+    let block = doc.block().unwrap();
+    assert!(block.header);
+    let range = block.beside.unwrap();
+    assert_eq!(range.a1(), "A1:B4");
+    doc.sort(range, true, &[(0, false), (1, true)]).unwrap();
+    assert_eq!(shown(&doc, "A1:B4"), ["Zona", "Kilos", "Norte", "2", "Sur", "3", "Sur", "1"]);
+    doc.run("data.sortDescending", serde_json::json!({})).unwrap();
+    assert_eq!(shown(&doc, "A2:B4"), ["Sur", "3", "Sur", "1", "Norte", "2"]);
+    doc.run("edit.undo", serde_json::json!({"steps": 2})).unwrap();
+    assert_eq!(shown(&doc, "A2:B4"), ["Sur", "1", "Norte", "2", "Sur", "3"]);
+}
+
+#[test]
+fn a_table_without_its_duplicates_has_no_empty_rows() {
+    let mut doc = filled(&[&["Fruta", "Kilos", "Doble"], &["Pera", "3", "=B2*2"], &["pera", "3", "=B3*2"], &["Uva", "5", "=B4*2"], &["Total", "", "=SUM(C2:C4)"]]);
+    doc.run("insert.table", serde_json::json!({"range": "A1:C4"})).unwrap();
+    select(&mut doc, "A2");
+    let block = doc.block().unwrap();
+    assert_eq!(block.range.a1(), "A1:C4");
+    assert_eq!(doc.drop_duplicates(block.range, block.header, &[0, 1]).unwrap(), 1);
+    assert_eq!(doc.sheet().tables[0].range.a1(), "A1:C3");
+    assert_eq!(shown(&doc, "A2:C4"), ["Pera", "3", "6", "Uva", "5", "10", "Total", "", "16"]);
+    doc.run("edit.undo", serde_json::json!({})).unwrap();
+    assert_eq!(doc.sheet().tables[0].range.a1(), "A1:C4");
+    assert_eq!(shown(&doc, "A5:C5"), ["Total", "", "22"]);
+}
+
+#[test]
+fn splitting_texts_writes_over_nothing_and_keeps_codes() {
+    let mut doc = filled(&[&["'Gil; 007; +34 600", "antes"], &["12", "x"], &["'Ruiz; 5; =A1", "después"]]);
+    select(&mut doc, "A1:A3");
+    assert_eq!(stem::tidy::guess_separator(&doc.texts()), Some(";"));
+    doc.split_texts(";").unwrap();
+    assert_eq!(shown(&doc, "A1:D3"), ["Gil", "007", "+34 600", "antes", "12", "", "", "x", "Ruiz", "5", "=A1", "después"]);
+    assert_eq!(doc.sheet().value(cell("B3")).as_f64(), Some(5.0));
+    doc.run("edit.undo", serde_json::json!({})).unwrap();
+    assert_eq!(shown(&doc, "A3:B3"), ["Ruiz; 5; =A1", "después"]);
+    // Si hay sitio, no se inserta nada.
+    select(&mut doc, "B1");
+    doc.enter(0, cell("B1"), "a|b", false, false).unwrap();
+    doc.split_texts("|").unwrap();
+    assert_eq!(shown(&doc, "B1:C1"), ["a", "b"]);
+    // Nada acaba escondido dentro de unas celdas combinadas.
+    let mut doc = filled(&[&["a b", "", "x"], &["c d", "", ""]]);
+    doc.run("home.mergeCells", serde_json::json!({"range": "B2:C2"})).unwrap();
+    select(&mut doc, "A1:A2");
+    doc.split_texts(" ").unwrap();
+    assert_eq!((shown(&doc, "A1:B2"), doc.sheet().merges.clone()), (["a", "b", "c", "d"].map(String::from).to_vec(), vec![RangeRef::parse("C2:D2").unwrap()]));
+    doc.run("home.mergeCells", serde_json::json!({"range": "A1:B1"})).unwrap();
+    select(&mut doc, "A1");
+    assert!(doc.enter(0, cell("A1"), "a b", false, false).is_ok() && doc.split_texts(" ").is_err());
+}
+
+#[test]
+fn a_format_can_be_applied_again() {
+    let mut doc = filled(&[&["a", "b"], &["c", "d"]]);
+    select(&mut doc, "A1");
+    doc.run("home.bold", serde_json::json!({"on": true})).unwrap();
+    doc.take_format().unwrap();
+    select(&mut doc, "B1");
+    doc.run("edit.formatPainter", serde_json::json!({"apply": true})).unwrap();
+    select(&mut doc, "A2:B2");
+    doc.repeat(1).unwrap();
+    let bold = |doc: &Document, at| doc.wb().styles.get(doc.sheet().style_id(cell(at))).font.bold;
+    assert!(["B1", "A2", "B2"].iter().all(|at| bold(&doc, at)));
+    doc.run("edit.undo", serde_json::json!({})).unwrap();
+    assert!(bold(&doc, "B1") && !bold(&doc, "A2"));
+    // Al escribir o pegar otra cosa se suelta el libro de entonces.
+    doc.run("home.insertRows", serde_json::json!({})).unwrap();
+    doc.run("data.filter", serde_json::json!({})).unwrap();
+    assert!(doc.session.format_painter.is_none());
+}
