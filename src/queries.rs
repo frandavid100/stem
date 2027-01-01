@@ -89,6 +89,36 @@ pub struct Look {
     pub amounts: Vec<String>,
 }
 
+/// El nombre de un archivo o de una carpeta, también de los de Windows.
+pub fn name_of(path: &str) -> &str {
+    path.rsplit(['/', '\\']).find(|part| !part.is_empty()).unwrap_or(path)
+}
+
+/// Si una ruta es la de un archivo de los que se leen y no la de una carpeta.
+pub fn is_file(path: &str) -> bool {
+    name_of(path).rsplit_once('.').is_some_and(|(_, e)| TEXT.iter().chain(&BOOKS).any(|known| e.eq_ignore_ascii_case(known)))
+}
+
+/// Dónde estaría `other` si lo que lo rodea se movió con `from`, que ahora está en `to`.
+pub fn moved(other: &str, from: &str, to: &str) -> Option<String> {
+    let parts = |path: &str| path.split(['/', '\\']).filter(|part| !part.is_empty()).map(str::to_string).collect::<Vec<_>>();
+    let (other, from) = (parts(other), parts(from));
+    let same = other.iter().zip(&from).take_while(|(a, b)| a.to_lowercase() == b.to_lowercase()).count();
+    if same == 0 {
+        return None;
+    }
+    let mut at = PathBuf::from(to);
+    // Sube desde lo elegido hasta lo que comparten, que se tiene que seguir llamando igual.
+    for part in from[same..].iter().rev() {
+        if at.file_name()?.to_str()?.to_lowercase() != part.to_lowercase() {
+            return None;
+        }
+        at.pop();
+    }
+    at.extend(&other[same..]);
+    at.to_str().map(str::to_string)
+}
+
 fn extension(path: &Path) -> String {
     path.extension().and_then(|e| e.to_str()).unwrap_or_default().to_lowercase()
 }
@@ -238,12 +268,18 @@ fn sample(table: &QTable, amounts: &[bool], wb: &Workbook) -> Vec<Vec<(String, b
 
 /// Un fallo del motor al leer o colocar los datos, para quien no conoce sus nombres.
 pub fn explain(error: &str) -> String {
+    // Las consultas de Excel dicen antes la clase de fallo, que no ayuda a nadie.
+    let step = ["Expression.Error: ", "DataFormat.Error: ", "DataSource.Error: "].iter().find_map(|kind| error.strip_prefix(kind));
+    let error = step.unwrap_or(error);
     let between = |start: &str, end: &str| error.split_once(start).and_then(|(_, rest)| rest.split_once(end)).map(|(name, _)| name.to_string());
     let file = || {
-        let name = error.split(": ").next().unwrap_or_default();
-        Path::new(name).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()
+        name_of(error.split(": ").next().unwrap_or_default()).to_string()
     };
-    if let Some(name) = between("The column '", "' of the table wasn't found") {
+    if let Some(name) = between("The M function '", "'").or_else(|| between("The name '", "' wasn't recognized")) {
+        t!("This data was prepared in Excel with something Stem cannot do yet: {name}", name = name)
+    } else if let Some(name) = between("The key didn't match any rows in the table. Key: [Item=\"", "\"") {
+        t!("“{name}” is not in the workbook.", name = name)
+    } else if let Some(name) = between("The column '", "' of the table wasn't found") {
         t!("The column “{name}” is not in the data anymore.", name = name)
     } else if error.contains(" has no .") && error.contains(" files.") {
         t!("The folder no longer has files of this kind.")
@@ -267,6 +303,8 @@ pub fn explain(error: &str) -> String {
         t!("“{name}” is no longer there. Change the source of the data to choose it again.", name = file())
     } else if error.contains("os error 13)") {
         t!("You do not have permission for this file or its folder.")
+    } else if let Some(detail) = step {
+        t!("One of the steps this data was prepared with does not work with what the files have now ({detail})", detail = detail.trim_end_matches('.'))
     } else {
         crate::i18n::tr(error)
     }

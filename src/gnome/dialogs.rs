@@ -799,6 +799,7 @@ pub fn shortcuts(ui: &Rc<Ui>) {
                 (t!("Repeat Last Action"), "F4"),
                 (t!("Paste What Was Just Copied"), "Return"),
                 (t!("Paste Values Only"), "<Control><Shift>v"),
+                (t!("Copy Formatting"), "<Control><Shift>c"),
                 (t!("Find in Workbook"), "<Control>f"),
                 (t!("Replace"), "<Control>h"),
                 (t!("Spelling"), "F7"),
@@ -831,6 +832,7 @@ pub fn shortcuts(ui: &Rc<Ui>) {
                 (t!("Whole Column"), "<Control>space"),
                 (t!("Whole Row"), "<Shift>space"),
                 (t!("The Data Around, Then Everything"), "<Control>a"),
+                (t!("Charts, Images and Shapes, One After Another"), "<Control><Alt>5 Tab"),
             ],
         ),
         (

@@ -37,6 +37,24 @@ toolbarview > .top-bar.raised { box-shadow: inset 0 -1px @headerbar_shade_color;
 toolbarview > .bottom-bar.raised { box-shadow: inset 0 1px @headerbar_shade_color; }
 ";
 
+/// La misma línea con menos puntos, o nada si no merece la pena. De los puntos seguidos que caen en
+/// la misma franja de `step` de ancho se quedan el primero, el más alto, el más bajo y el último, en
+/// su orden: lo que se ve es igual.
+pub fn thin(pts: &[[f32; 2]], step: f32) -> Option<Vec<[f32; 2]>> {
+    if pts.len() < 500 {
+        return None;
+    }
+    let mut thinned = Vec::with_capacity(2000);
+    for strip in pts.chunk_by(|a, b| (a[0] / step).floor() == (b[0] / step).floor()) {
+        let by_height = |a: &usize, b: &usize| strip[*a][1].total_cmp(&strip[*b][1]);
+        let (low, high) = ((0..strip.len()).min_by(by_height)?, (0..strip.len()).max_by(by_height)?);
+        let mut keep = [0, low.min(high), low.max(high), strip.len() - 1].to_vec();
+        keep.dedup();
+        thinned.extend(keep.into_iter().map(|i| strip[i]));
+    }
+    (thinned.len() * 2 < pts.len()).then_some(thinned)
+}
+
 /// Si el sistema ofrece una tarjeta gráfica, en `dev` (`/dev`) y `sys` (`/sys`). Sin ella, OpenGL
 /// lo hace el procesador: cargarlo ocupa más de 100 MB y tarda medio segundo.
 fn has_card(dev: &Path, sys: &Path) -> bool {
@@ -65,6 +83,21 @@ fn virtual_card_draws(sys: &Path) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_long_line_keeps_its_peaks_with_fewer_points() {
+        let mut pts: Vec<[f32; 2]> = (0..20_000).map(|i| [i as f32 * 0.02, (i % 7) as f32]).collect();
+        pts[9_999][1] = 90.0;
+        pts[12_345][1] = -90.0;
+        let thinned = thin(&pts, 0.5).expect("sobran puntos");
+        assert!(thinned.len() <= 4 * 801, "{}", thinned.len());
+        assert_eq!((thinned[0], thinned.last()), (pts[0], pts.last()));
+        assert!(thinned.contains(&pts[9_999]) && thinned.contains(&pts[12_345]));
+        assert!(thinned.is_sorted_by(|a, b| a[0] <= b[0]), "siguen en orden");
+        // Un hueco, o un punto por franja, se queda como está.
+        assert_eq!(thin(&pts[..400], 0.5), None);
+        assert_eq!(thin(&pts, 0.01), None);
+    }
 
     #[test]
     fn a_virtual_screen_without_acceleration_is_no_card() {
