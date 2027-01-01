@@ -11,6 +11,8 @@ on:
       - '.github/workflows/windows.yml'
       - 'packaging/windows/**'
       - 'tools/*windows*'
+      - 'tools/test_reader.ps1'
+      - 'packaging/accesskit/**'
       - 'tools/licenses.py'
       - 'src/**'
       - 'build.rs'
@@ -44,6 +46,11 @@ jobs:
             mingw-w64-ucrt-x86_64-gcc
             mingw-w64-ucrt-x86_64-pkgconf
             mingw-w64-ucrt-x86_64-gtk4
+            mingw-w64-ucrt-x86_64-meson
+            mingw-w64-ucrt-x86_64-sassc
+            mingw-w64-ucrt-x86_64-shaderc
+            mingw-w64-ucrt-x86_64-vulkan-headers
+            patch
             mingw-w64-ucrt-x86_64-libadwaita
             mingw-w64-ucrt-x86_64-librsvg
             mingw-w64-ucrt-x86_64-adwaita-icon-theme
@@ -56,6 +63,17 @@ jobs:
         with:
           key: windows-gnu
           cache-on-failure: true
+      - id: gtk
+        run: echo "version=$(pkg-config --modversion gtk4)" >> "$(cygpath -u "$GITHUB_OUTPUT")"
+      - uses: actions/cache@v4
+        with:
+          path: gtk-accesskit
+          key: gtk-accesskit-windows-83a4a1d798ff-${{ steps.gtk.outputs.version }}
+      - name: GTK that screen readers can see
+        # The GTK of MSYS2 and Homebrew comes without AccessKit. Built once for each version of GTK.
+        run: |
+          curl -fsSL --retry 3 -o "/tmp/gtk-accesskit.sh" https://raw.githubusercontent.com/frandavid100/posy-ui/83a4a1d798ff6659115f61e029a529980a8093ba/packaging/gtk-accesskit.sh
+          bash "/tmp/gtk-accesskit.sh" gtk-accesskit
       - name: Build
         run: cargo build --release --locked
       - name: Test

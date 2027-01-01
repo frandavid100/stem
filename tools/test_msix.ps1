@@ -117,6 +117,12 @@ Write-Output 'The recovery copy is in the private folder of the package'
 [Windows.Forms.SendKeys]::SendWait('^s')
 Start-Sleep 3
 Save-Screen '3-saved'
+# Los paquetes anteriores a AccessKit no los ve ningún lector de pantalla.
+$build = Get-Content "$($installed.InstallLocation)/BUILD.json" -Raw | ConvertFrom-Json
+if ($build.accesskit) {
+    $names = & "$PSScriptRoot/test_reader.ps1" $window.MainWindowHandle 'A2, '
+    Write-Output "Screen reader, with $($build.accesskit): $($names -join ' | ')"
+} else { Write-Output 'This package has no AccessKit' }
 Copy-Item $book "$env:RUNNER_TEMP/book.zip"
 Expand-Archive "$env:RUNNER_TEMP/book.zip" "$env:RUNNER_TEMP/book"
 $inside = Get-ChildItem "$env:RUNNER_TEMP/book/xl" -Recurse -Filter '*.xml' | Get-Content -Raw -Encoding utf8
