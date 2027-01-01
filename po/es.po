@@ -15,6 +15,36 @@ msgstr "Recuperar de otra versión"
 msgid "Accounting"
 msgstr "Contabilidad"
 
+msgid "Arrow"
+msgstr "Flecha"
+
+msgid "Block Arrow"
+msgstr "Flecha gruesa"
+
+msgid "Delete Shape"
+msgstr "Eliminar forma"
+
+msgid "Edit Text"
+msgstr "Editar texto"
+
+msgid "Ellipse"
+msgstr "Elipse"
+
+msgid "Fill"
+msgstr "Relleno"
+
+msgid "Flip Horizontally"
+msgstr "Voltear horizontalmente"
+
+msgid "Flip Vertically"
+msgstr "Voltear verticalmente"
+
+msgid "Format Shape"
+msgstr "Cambiar forma"
+
+msgid "Height"
+msgstr "Alto"
+
 msgid "Insert Chart"
 msgstr "Insertar gráfico"
 
@@ -29,6 +59,9 @@ msgstr "Insertar enlace…"
 
 msgid "Insert Note…"
 msgstr "Insertar nota…"
+
+msgid "Insert Shape"
+msgstr "Insertar forma"
 
 msgid "Insert Table"
 msgstr "Insertar tabla"
@@ -303,11 +336,44 @@ msgstr "Verde"
 msgid "Grid Lines"
 msgstr "Líneas de cuadrícula"
 
+msgid "Insert Text Box"
+msgstr "Insertar cuadro de texto"
+
+msgid "Rectangle"
+msgstr "Rectángulo"
+
+msgid "Rotation (degrees)"
+msgstr "Rotación (grados)"
+
+msgid "Rounded Rectangle"
+msgstr "Rectángulo redondeado"
+
+msgid "Shape"
+msgstr "Forma"
+
+msgid "Shape Options"
+msgstr "Opciones de la forma"
+
+msgid "Shape Options…"
+msgstr "Opciones de la forma…"
+
 msgid "Show #### When a Number Doesn't Fit"
 msgstr "Mostrar #### si un número no cabe"
 
 msgid "Header Row"
 msgstr "Fila de encabezado"
+
+msgid "Straight Line"
+msgstr "Línea recta"
+
+msgid "Text Box"
+msgstr "Cuadro de texto"
+
+msgid "Text Box or Shape"
+msgstr "Cuadro de texto o forma"
+
+msgid "Thickness (pt)"
+msgstr "Grosor (pt)"
 
 msgid "This sheet is only a chart"
 msgstr "Esta hoja es solo un gráfico"
@@ -647,6 +713,9 @@ msgstr "Columna entera"
 
 msgid "Whole Row"
 msgstr "Fila entera"
+
+msgid "Width"
+msgstr "Ancho"
 
 msgid "Workbook"
 msgstr "Libro"

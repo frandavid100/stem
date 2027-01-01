@@ -15,6 +15,7 @@ use stem::{
     document::Document,
     engine::display,
     model::{HAlign, ObjKind, ObjRef, PatternType, Underline, VAlign},
+    shapes,
     t,
 };
 
@@ -30,8 +31,10 @@ pub struct Bar {
     font: gtk::DropDown,
     fonts: Vec<String>,
     size: gtk::SpinButton,
-    /// Las que no hacen nada con un gráfico o una imagen.
+    /// Las que no hacen nada con un gráfico, una imagen o una forma.
     cells: Vec<gtk::Widget>,
+    /// Las que cambian las celdas o la forma elegida.
+    looks: Vec<gtk::Widget>,
     palettes: Vec<Palette>,
     align_h: [gtk::ToggleButton; 3],
     align_v: [gtk::ToggleButton; 3],
@@ -270,15 +273,15 @@ impl Bar {
         let align = menu_button("format-justify-left-symbolic", t!("Alignment"));
         let as_widgets = |b: &[gtk::ToggleButton; 3]| b.clone().map(|b| b.upcast::<gtk::Widget>());
         let (h, v) = (as_widgets(&align_h), as_widgets(&align_v));
+        let indents = row(&[
+            push("format-indent-less-symbolic", t!("Decrease Indent"), ui, "home.decreaseIndent", json!({})).upcast_ref(),
+            push("format-indent-more-symbolic", t!("Increase Indent"), ui, "home.increaseIndent", json!({})).upcast_ref(),
+            wrap.upcast_ref(),
+        ]);
         align.set_popover(Some(&popover(&[
             row(&[&h[0], &h[1], &h[2]]).upcast_ref(),
             row(&[&v[0], &v[1], &v[2]]).upcast_ref(),
-            row(&[
-                push("format-indent-less-symbolic", t!("Decrease Indent"), ui, "home.decreaseIndent", json!({})).upcast_ref(),
-                push("format-indent-more-symbolic", t!("Increase Indent"), ui, "home.increaseIndent", json!({})).upcast_ref(),
-                wrap.upcast_ref(),
-            ])
-            .upcast_ref(),
+            indents.upcast_ref(),
         ])));
 
         // Una función sobre lo seleccionado.
@@ -314,11 +317,8 @@ impl Bar {
         stats.set_width_request(120);
 
         let always = |id, icon, label: String, widget: &gtk::ToggleButton| Tool::new(id, icon, &label, widget).placed(Placement::Always);
-        let cells = [format_button.upcast_ref::<gtk::Widget>(), bold.upcast_ref(), italic.upcast_ref(), underline.upcast_ref(), size.upcast_ref()]
-            .into_iter()
-            .chain([&text, &fill, &borders, &align, &sum].map(|b| b.upcast_ref()))
-            .cloned()
-            .collect();
+        let cells = [format_button.upcast_ref::<gtk::Widget>(), borders.upcast_ref(), sum.upcast_ref(), indents.upcast_ref()].map(Clone::clone).into();
+        let looks = [bold.upcast_ref::<gtk::Widget>(), italic.upcast_ref(), underline.upcast_ref(), size.upcast_ref(), text.upcast_ref(), fill.upcast_ref(), align.upcast_ref()].map(Clone::clone).into();
         let toolbar = Toolbar::new(
             vec![
                 Group::new(
@@ -362,6 +362,7 @@ impl Bar {
             fonts,
             size,
             cells,
+            looks,
             palettes: vec![text_color, fill_color],
             align_h,
             align_v,
@@ -504,7 +505,9 @@ impl Bar {
         self.updating.set(true);
         let (wb, sheet, selection) = (doc.wb(), doc.sheet(), doc.selection());
         let c = selection.active;
-        let style = wb.styles.get(sheet.style_id(c));
+        let shape = object.filter(|o| o.kind == ObjKind::Shape).and_then(|o| shapes::find(doc, o.id)).filter(|s| shapes::has_inside(s));
+        let drawn = shape.map(shapes::style);
+        let style = drawn.as_ref().unwrap_or_else(|| wb.styles.get(sheet.style_id(c)));
         let value = sheet.value(c);
         self.format.set_label(&format_name(style.num_fmt.as_str()));
         for (i, (_, code)) in formats().iter().enumerate() {
@@ -581,10 +584,12 @@ impl Bar {
         let name = self.stat_rows[picked].0.label().unwrap_or_default();
         self.stat.set_label(&format!("{name}: {}", values[picked]));
         self.cells.iter().for_each(|w| w.set_sensitive(object.is_none()));
+        self.looks.iter().for_each(|w| w.set_sensitive(object.is_none() || shape.is_some()));
         self.toolbar.show_end(object.is_none() && stats.count > 1);
         self.toolbar.follow(match object.map(|o| o.kind) {
             Some(ObjKind::Chart) => Some("chart"),
             Some(ObjKind::Image) => Some("image"),
+            Some(ObjKind::Shape) => Some("shape"),
             Some(_) => None,
             None => sheet.table_at(c).map(|_| "table"),
         });
@@ -617,6 +622,8 @@ fn elements(ui: &Rc<Ui>) -> Vec<Tool> {
     let parts = std::iter::once(item(t!("Title…"), "win.chart-title")).chain(chart_elements().map(|(label, action)| item(label, action))).chain([item(t!("Trendline…"), "win.chart-trendline"), item(t!("Error Bars…"), "win.chart-errors")]).collect();
     let positions = image_positions().map(|(label, mode)| run_item(label, "run-image", "object.setAnchorMode", json!({"mode": mode}))).into();
 
+    let options = gtk::Button::builder().icon_name("document-properties-symbolic").css_classes(["flat"]).action_name("win.shape-options").build();
+
     let note = ElementMenu::new(&t!("Note"));
     note.home().command(&t!("Edit Note…"), "win.note-edit");
     command(note.home(), t!("Delete Note"), "run-note", "review.deleteComment", json!({}));
@@ -637,6 +644,9 @@ fn elements(ui: &Rc<Ui>) -> Vec<Tool> {
         Tool::menu("image", icons::IMAGE, &image_menu()).of("image"),
         menu("image-position", icons::IMAGE_POSITION, t!("Image Position"), positions).only_of("image"),
         engine("image-delete", "user-trash-symbolic", t!("Delete Image"), "win.run-image", "object.delete").only_of("image"),
+        Tool::menu("shape", icons::SHAPE, &shape_menu()).of("shape"),
+        Tool::new("shape-options", "document-properties-symbolic", &t!("Shape Options…"), &options).only_of("shape"),
+        engine("shape-delete", "user-trash-symbolic", t!("Delete Shape"), "win.run-object", "object.delete").only_of("shape"),
         Tool::menu("note", icons::COMMENT, &note).placed(Placement::More),
         Tool::menu("link", icons::LINK, &link).placed(Placement::More),
     ]
@@ -761,6 +771,25 @@ fn image_menu() -> ElementMenu {
     }
     command(menu.home(), t!("Delete Image"), "run-image", "object.delete", json!({}));
     menu.insert().command(&t!("Insert Image…"), "win.picture");
+    menu
+}
+
+pub fn shape_flips() -> [(String, &'static str); 2] {
+    [(t!("Flip Horizontally"), "horizontal"), (t!("Flip Vertically"), "vertical")]
+}
+
+fn shape_menu() -> ElementMenu {
+    let menu = ElementMenu::new(&t!("Text Box or Shape"));
+    menu.home().command(&t!("Edit Text"), "win.shape-text");
+    menu.home().command(&t!("Shape Options…"), "win.shape-options");
+    for (label, way) in shape_flips() {
+        command(menu.home(), label, "run-shape", "shape.edit", json!({"flip": way}));
+    }
+    command(menu.home(), t!("Delete Shape"), "run-object", "object.delete", json!({}));
+    let names = [t!("Arrow"), t!("Straight Line"), t!("Rectangle"), t!("Rounded Rectangle"), t!("Ellipse"), t!("Block Arrow")];
+    for (label, kind) in std::iter::once((t!("Text Box"), "textBox")).chain(names.into_iter().zip(shapes::KINDS)) {
+        menu.insert().command_with(&label, "win.insert-shape", Some(&kind.to_variant()));
+    }
     menu
 }
 

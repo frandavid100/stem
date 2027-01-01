@@ -716,6 +716,27 @@ impl Document {
         Ok(())
     }
 
+    /// Varias órdenes seguidas que se deshacen de una vez. La primera que dé un `id` de forma lo pone en
+    /// las siguientes; su respuesta es la que se devuelve.
+    pub(crate) fn in_one_step(&mut self, label: &str, steps: Vec<(&str, Json)>) -> Result<Json, String> {
+        let run = |s: &mut Session| {
+            let mut first = Json::Null;
+            for (i, (id, mut params)) in steps.into_iter().enumerate() {
+                if let Some(shape) = first.get("shape") {
+                    params["id"] = shape.clone();
+                }
+                let done = s.execute(id, params)?;
+                if i == 0 {
+                    first = done;
+                }
+            }
+            Ok(first)
+        };
+        let done = self.session.grouped(label, run).map_err(|e| explain(&e))?;
+        self.forget_after_typing(false);
+        Ok(done)
+    }
+
     fn number_format(&self, sheet: usize, cell: CellRef) -> String {
         self.wb().sheet(sheet).map(|s| self.wb().styles.get(s.style_id(cell)).num_fmt.as_str().to_string()).unwrap_or_default()
     }
