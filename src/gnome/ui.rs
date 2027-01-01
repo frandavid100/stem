@@ -1,5 +1,5 @@
 //! Una ventana: pestañas con sus libros y las herramientas, que siguen a la pestaña visible.
-use super::{bar::Bar, dialogs, files, grid::{Event, Grid}, recent, rules, sidebar::Sidebar, start::{self, Backup}};
+use super::{bar::Bar, dialogs, files, grid::{Event, Grid}, printing, recent, rules, sidebar::Sidebar, start::{self, Backup}};
 use adw::prelude::*;
 use gtk::{gdk, gio, glib};
 use posy_ui::{FileWatch, History, LossesButton, Room, Zoom, icons};
@@ -494,7 +494,7 @@ impl Ui {
     }
 
     fn add_actions(self: &Rc<Self>) {
-        let plain: [(&str, fn(&Rc<Ui>)); 33] = [
+        let plain: [(&str, fn(&Rc<Ui>)); 34] = [
             ("new", |ui| ui.new_document()),
             ("recoverable", |ui| {
                 ui.new_document();
@@ -513,8 +513,9 @@ impl Ui {
                     files::save_as(ui, &page);
                 }
             }),
-            ("export-pdf", |ui| files::export_pdf(ui)),
-            ("print", |ui| files::print(ui)),
+            ("export-pdf", |ui| printing::export_pdf(ui)),
+            ("print", |ui| printing::print(ui)),
+            ("page-setup", |ui| printing::page_setup(ui)),
             ("protect", |ui| files::protect(ui)),
             ("number-format", |ui| {
                 if let Some(bar) = ui.bar.get() {
@@ -1034,6 +1035,7 @@ impl Ui {
             });
         }
         self.zoom.set(sheet.zoom as f64);
+        self.enable("page-setup", shown.is_none());
         self.enable("zoom-in", sheet.zoom < 400);
         self.enable("zoom-out", sheet.zoom > 25);
         if let Some(sidebar) = self.sidebar.get() {
@@ -1251,7 +1253,8 @@ fn document_menu(history: &gio::Menu) -> (gtk::MenuButton, Zoom) {
     let menu = gio::Menu::new();
     section(&menu, [Zoom::item()]);
     menu.append_section(None, history);
-    section(&menu, [item(t!("Save"), "win.save"), item(t!("Save As…"), "win.save-as"), item(t!("Export as PDF…"), "win.export-pdf"), item(t!("Print…"), "win.print"), item(t!("Protect with a Password…"), "win.protect")]);
+    section(&menu, [item(t!("Save"), "win.save"), item(t!("Save As…"), "win.save-as"), item(t!("Protect with a Password…"), "win.protect")]);
+    section(&menu, [item(t!("Page Setup…"), "win.page-setup"), item(t!("Export as PDF…"), "win.export-pdf"), item(t!("Print…"), "win.print")]);
     section(&menu, [item(t!("Freeze Rows and Columns Before the Cell"), "win.freeze"), item(t!("Grid Lines"), "win.gridlines"), item(t!("Show #### When a Number Doesn't Fit"), "app.hashes")]);
     let popover = gtk::PopoverMenu::from_model(Some(&menu));
     let zoom = Zoom::new("win.zoom-out", "win.zoom-in", &[], |percent| format!("win.zoom({percent}.0)"));

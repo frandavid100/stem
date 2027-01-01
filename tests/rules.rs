@@ -67,7 +67,7 @@ fn check(file: &str) -> Result<usize, String> {
     let place = doc.rules().iter().position(|(i, _)| *i == index).unwrap();
     let like = |r: &CfRule| match r {
         CfRule::DataBar { .. } => rules::bars()[3].1.clone(),
-        CfRule::ColorScale { stops } => if stops.len() == 2 { rules::scales()[5].1.clone() } else { rules::scales()[2].1.clone() },
+        CfRule::ColorScale { stops } => if stops.len() == 2 { rules::scales()[4].1.clone() } else { rules::scales()[2].1.clone() },
         _ => rules::dots(true),
     };
     let new = match doc.rule_choice(&rule) {

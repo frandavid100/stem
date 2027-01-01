@@ -163,7 +163,7 @@ pub fn styles() -> [(String, Style); 5] {
 }
 
 /// Del valor más bajo al más alto.
-pub fn scales() -> [(String, CfRule); 6] {
+pub fn scales() -> [(String, CfRule); 5] {
     let scale = |colors: &[u32]| {
         let kinds = if colors.len() == 2 { vec![CfValueKind::Min, CfValueKind::Max] } else { vec![CfValueKind::Min, CfValueKind::Percentile(50.0), CfValueKind::Max] };
         CfRule::ColorScale { stops: kinds.into_iter().zip(colors.iter().map(|c| hex(*c))).collect() }
@@ -174,7 +174,6 @@ pub fn scales() -> [(String, CfRule); 6] {
         (t!("From Blue to Red"), scale(&[0x5A8AC6, 0xFFFFFF, 0xF8696B])),
         (t!("From White to Green"), scale(&[0xFFFFFF, 0x63BE7B])),
         (t!("From White to Red"), scale(&[0xFFFFFF, 0xF8696B])),
-        (t!("From White to Blue"), scale(&[0xFFFFFF, 0x5A8AC6])),
     ]
 }
 

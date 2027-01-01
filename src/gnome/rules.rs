@@ -48,6 +48,8 @@ pub fn show(ui: &Rc<Ui>) {
         let header = adw::HeaderBar::new();
         header.pack_start(&add);
         this.fill();
+        // El diálogo no crece al pasar a otra página: se le da sitio para la de una regla.
+        this.dialog.set_content_height(440);
         this.views.add(&adw::NavigationPage::new(&framed(&header, &this.list), &t!("Color Rules")));
     }
     this.dialog.present(Some(&ui.window));
@@ -93,7 +95,7 @@ fn paint(cr: &gtk::cairo::Context, [r, g, b]: [u8; 3]) {
 
 /// Una celda con lo que pone la regla.
 fn sample(rule: &CfRule, theme: &Theme) -> gtk::DrawingArea {
-    let area = gtk::DrawingArea::builder().content_width(36).content_height(24).valign(gtk::Align::Center).css_classes(["rule-sample"]).overflow(gtk::Overflow::Hidden).build();
+    let area = gtk::DrawingArea::builder().content_width(32).content_height(24).valign(gtk::Align::Center).css_classes(["rule-sample"]).overflow(gtk::Overflow::Hidden).build();
     let (rule, theme) = (rule.clone(), theme.clone());
     area.set_draw_func(move |_, cr, w, h| {
         let (w, h) = (f64::from(w), f64::from(h));
@@ -163,7 +165,7 @@ impl Samples {
         let found = own.as_ref().and_then(|own| list.iter().position(|(_, r)| same(own, r)));
         let extra = own.filter(|_| found.is_none()).map(|rule| (t!("As It Is"), rule));
         let list: Vec<_> = extra.into_iter().chain(list).collect();
-        let strip = gtk::Box::builder().spacing(3).halign(gtk::Align::End).hexpand(true).build();
+        let strip = gtk::Box::builder().spacing(2).halign(gtk::Align::End).hexpand(true).build();
         let mut buttons: Vec<gtk::ToggleButton> = Vec::new();
         for (name, rule) in &list {
             let button = gtk::ToggleButton::builder().child(&sample(rule, theme)).tooltip_text(name).css_classes(["flat", "rule-choice"]).build();
