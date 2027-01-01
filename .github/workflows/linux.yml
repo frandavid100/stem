@@ -28,5 +28,5 @@ jobs:
           sudo env DEBIAN_FRONTEND=noninteractive apt-get install -yq libgtk-4-dev libadwaita-1-dev libglib2.0-dev-bin xvfb dbus-x11
       - name: Test
         run: xvfb-run -a dbus-run-session -- cargo test --release --locked --no-fail-fast
-      - name: Build
-        run: cargo build --release --locked
+      - name: Build as it is published
+        run: packaging/link_start.py
