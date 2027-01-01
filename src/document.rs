@@ -310,6 +310,13 @@ impl Document {
         Ok(done)
     }
 
+    /// Varios comandos en un solo paso que deshacer.
+    pub(crate) fn grouped(&mut self, label: &str, work: impl FnOnce(&mut Session) -> Result<(), EngineError>) -> Result<(), String> {
+        self.session.grouped(label, work).map_err(|e| explain(&e))?;
+        self.forget_after_typing(false);
+        Ok(())
+    }
+
     /// Inserta los datos de otros archivos, o cambia de dónde salen, con los importes con céntimos.
     pub fn insert_data(&mut self, id: &str, params: Json, amounts: &[String]) -> Result<Json, String> {
         let old: Vec<String> = params["name"].as_str().and_then(|name| self.loaded(name)).map(|t| t.columns.iter().map(|c| c.name.clone()).collect()).unwrap_or_default();

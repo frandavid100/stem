@@ -15,6 +15,7 @@ mod rules;
 mod shapes;
 mod sidebar;
 mod start;
+mod subtotals;
 mod ui;
 mod updates;
 

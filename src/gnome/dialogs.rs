@@ -727,6 +727,8 @@ pub fn shortcuts(ui: &Rc<Ui>) {
                 (t!("Today's Date"), "<Control>semicolon"),
                 (t!("Number Format"), "<Control>1"),
                 (t!("Filter"), "<Control><Shift>l"),
+                (t!("Group Rows or Columns"), "<Shift><Alt>Right"),
+                (t!("Ungroup Rows or Columns"), "<Shift><Alt>Left"),
                 (t!("Insert Link…"), "<Control>k"),
                 (t!("Fixed Reference in a Formula"), "F4"),
             ],
