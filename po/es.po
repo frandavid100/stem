@@ -1517,3 +1517,9 @@ msgstr "{cell}, vacía"
 
 msgid "{from} to {to} selected. {cell}"
 msgstr "De {from} a {to}, seleccionadas. {cell}"
+
+msgid "Charts and Images, One After Another"
+msgstr "Gráficos e imágenes, uno tras otro"
+
+msgid "{object} in {cell}"
+msgstr "{object}, en {cell}"
