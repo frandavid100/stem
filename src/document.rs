@@ -870,6 +870,16 @@ mod tests {
     }
 }
 
+/// Las series de un gráfico que admiten barras de error: las mismas, y las apiladas.
+pub fn error_series(chart: &Chart) -> Vec<usize> {
+    use gridcraft_model::ChartKind::*;
+    let fits = |k| {
+        gridcraft_chart::supports_trendline(k)
+            || matches!(k, ColumnStacked | ColumnStacked100 | BarStacked | BarStacked100 | LineStacked | LineStacked100 | LineStacked100Markers | AreaStacked | AreaStacked100)
+    };
+    chart.series_kinds().into_iter().enumerate().filter(|(_, k)| fits(*k)).map(|(i, _)| i).collect()
+}
+
 /// Las series de un gráfico que admiten línea de tendencia.
 pub fn trend_series(chart: &Chart) -> Vec<usize> {
     let kinds = chart.series_kinds();

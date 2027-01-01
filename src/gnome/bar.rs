@@ -611,7 +611,7 @@ fn elements(ui: &Rc<Ui>) -> Vec<Tool> {
     let style = menu_button("stem-table-style-symbolic", t!("Table Style"));
     style.set_popover(Some(&popover(&[table_styles(ui).upcast_ref()])));
     let types = chart_types().map(|(label, kind)| run_item(label, "run-chart", "chart.changeType", json!({"type": kind}))).collect();
-    let parts = std::iter::once(item(t!("Title…"), "win.chart-title")).chain(chart_elements().map(|(label, action)| item(label, action))).chain([item(t!("Trendline…"), "win.chart-trendline")]).collect();
+    let parts = std::iter::once(item(t!("Title…"), "win.chart-title")).chain(chart_elements().map(|(label, action)| item(label, action))).chain([item(t!("Trendline…"), "win.chart-trendline"), item(t!("Error Bars…"), "win.chart-errors")]).collect();
     let positions = image_positions().map(|(label, mode)| run_item(label, "run-image", "object.setAnchorMode", json!({"mode": mode}))).into();
 
     let note = ElementMenu::new(&t!("Note"));
@@ -739,6 +739,7 @@ fn chart_menu() -> ElementMenu {
         elements.switch(label, action);
     });
     elements.command(&t!("Trendline…"), "win.chart-trendline");
+    elements.command(&t!("Error Bars…"), "win.chart-errors");
     command(menu.home(), t!("Swap Rows and Columns"), "run-chart", "chart.switchRowColumn", json!({}));
     command(menu.home(), t!("Delete Chart"), "run-chart", "object.delete", json!({}));
     command(menu.insert(), t!("Insert Chart"), "run-cells", "insert.recommendedCharts", json!({}));

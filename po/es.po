@@ -1472,3 +1472,33 @@ msgstr "Mostrar la ecuación"
 
 msgid "Show R²"
 msgstr "Mostrar R²"
+
+msgid "Error Bars…"
+msgstr "Barras de error…"
+
+msgid "Error Bars"
+msgstr "Barras de error"
+
+msgid "Standard Error"
+msgstr "Error estándar"
+
+msgid "Standard Deviation"
+msgstr "Desviación estándar"
+
+msgid "Fixed Value"
+msgstr "Valor fijo"
+
+msgid "From Cells"
+msgstr "Desde celdas"
+
+msgid "Error Above, Such as D2:D9"
+msgstr "Error hacia arriba, como D2:D9"
+
+msgid "Error Below, if Different"
+msgstr "Error hacia abajo, si es distinto"
+
+msgid "Number of Deviations"
+msgstr "Número de desviaciones"
+
+msgid "Value"
+msgstr "Valor"
