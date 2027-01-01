@@ -114,6 +114,14 @@ pub fn show(ui: &Rc<Ui>) {
     view.add_top_bar(&header);
     let dialog = adw::Dialog::builder().title(t!("All Functions")).content_width(480).content_height(620).child(&view).focus_widget(&search).build();
     search.set_key_capture_widget(Some(&dialog));
+    // Escape cierra la lista: el buscador se lo queda y no llega al diálogo.
+    search.connect_stop_search(glib::clone!(
+        #[weak]
+        dialog,
+        move |_| {
+            dialog.close();
+        }
+    ));
     list.connect_row_activated(glib::clone!(
         #[weak]
         dialog,
