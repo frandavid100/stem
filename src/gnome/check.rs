@@ -144,6 +144,31 @@ pub fn pictures(ui: &Rc<Ui>, folder: &Path) {
     std::process::exit(0);
 }
 
+/// Con «Reducir movimiento», la selección salta a su celda. El ajuste es de GTK 4.22.
+fn motion(ui: &Ui) {
+    let Some(page) = ui.page() else { return };
+    let glides = |cell| {
+        page.grid.select_cell(CellRef::parse(cell).unwrap());
+        let start = Instant::now();
+        let mut seen = false;
+        while start.elapsed().as_millis() < 300 {
+            glib::MainContext::default().iteration(false);
+            seen |= page.grid.is_gliding();
+        }
+        seen
+    };
+    println!("la selección se desliza: {}", glides("B3"));
+    let name = "gtk-interface-reduced-motion";
+    let settings = page.grid.settings();
+    let Some(property) = settings.find_property(name) else { return };
+    let before = settings.property_value(name);
+    let values = glib::EnumClass::with_type(property.value_type()).unwrap();
+    settings.set_property_from_value(name, &values.to_value_by_nick("reduce").unwrap());
+    assert!(!glides("A4"), "la selección se mueve aunque se pida menos movimiento");
+    settings.set_property_from_value(name, &before);
+    println!("con menos movimiento, salta");
+}
+
 /// Un fallo corta el programa: quien lo llama espera ver `PAQUETE_BIEN`.
 pub fn package(ui: &Rc<Ui>, folder: &Path) {
     let display = gtk::gdk::Display::default().expect("hay pantalla");
@@ -207,6 +232,7 @@ pub fn package(ui: &Rc<Ui>, folder: &Path) {
         settle();
         shot("ventana-A2.png");
     }
+    motion(ui);
     // Para saber qué ha llegado de cada tecla que se prueba.
     let keys = gtk::EventControllerKey::builder().propagation_phase(gtk::PropagationPhase::Capture).build();
     keys.connect_key_pressed(|_, key, code, state| {
