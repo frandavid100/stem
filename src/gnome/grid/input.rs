@@ -294,6 +294,7 @@ impl Grid {
         }
         self.imp().object.set(None);
         self.load_text();
+        self.describe();
         self.queue_draw();
         self.emit(Event::Changed);
     }

@@ -1511,3 +1511,9 @@ msgstr "Buscar actualizaciones…"
 
 msgid "Check for Updates Automatically"
 msgstr "Buscar actualizaciones automáticamente"
+
+msgid "{cell}, empty"
+msgstr "{cell}, vacía"
+
+msgid "{from} to {to} selected. {cell}"
+msgstr "De {from} a {to}, seleccionadas. {cell}"
