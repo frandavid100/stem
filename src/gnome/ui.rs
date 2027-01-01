@@ -140,7 +140,13 @@ pub fn popup(popover: &impl IsA<gtk::Popover>, parent: &impl IsA<gtk::Widget>, x
     popover.set_has_arrow(false);
     popover.set_halign(gtk::Align::Start);
     popover.set_pointing_to(Some(&gdk::Rectangle::new(x as i32, y as i32, 1, 1)));
-    popover.connect_closed(|p| {
+    let owner = parent.as_ref().clone().downgrade();
+    let had_keyboard = parent.as_ref().has_focus();
+    popover.connect_closed(move |p| {
+        // Si la acción cambia lo que se ve, GTK puede llevarse el teclado al primer botón de la ventana.
+        if let Some(owner) = owner.upgrade().filter(|_| had_keyboard) {
+            owner.grab_focus();
+        }
         // La acción elegida se ejecuta después de cerrarse: hay que dejarle el menú vivo.
         let p = p.clone();
         glib::idle_add_local_once(move || p.unparent());
