@@ -473,6 +473,15 @@ impl Document {
         let _ = self.run("selection.set", json!({"range": list, "active": active.a1()}));
     }
 
+    /// Varias órdenes que se deshacen juntas. Si una falla, no queda nada hecho.
+    pub(crate) fn as_one_step<T>(&mut self, label: &str, run: impl FnOnce(&mut Document) -> Result<T, String>) -> Result<T, String> {
+        let group = self.session.group_begin(label).map_err(|e| explain(&e))?;
+        let done = run(self);
+        let end = if done.is_ok() { self.session.group_end(group).map(|_| ()) } else { self.session.group_rollback(group) };
+        end.map_err(|e| explain(&e))?;
+        done
+    }
+
     /// Hace algo como si la celda activa fuera A1, y vuelve a lo que estaba seleccionado.
     pub(crate) fn from_first_cell<T>(&mut self, run: impl FnOnce(&mut Document) -> T) -> T {
         let before = self.session.active_mut().map(|s| std::mem::replace(&mut s.selection, Selection::at(CellRef::default())));
@@ -843,6 +852,10 @@ fn explain(error: &EngineError) -> String {
         EngineError::BadParams { msg, .. } => msg,
         e => &e.to_string(),
     };
+    // Lo mismo con muchas palabras, y a veces con el sitio de sus menús donde se quita.
+    if error.contains("protected sheet") || error.ends_with("(Review › Allow Edit Ranges).") {
+        return crate::protect::refusal();
+    }
     let table = error.strip_prefix("The sheet has a table named ").and_then(|e| e.strip_suffix(", and the open workbook uses that name."));
     match table {
         Some(name) => crate::t!("This sheet has a table named “{name}”, and there is already another one in the workbook.", name = name),

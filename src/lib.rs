@@ -12,6 +12,7 @@ pub mod look;
 pub mod memory;
 pub mod names;
 mod paste;
+pub mod protect;
 pub mod reach;
 pub mod recovery;
 pub mod search;
