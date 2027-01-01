@@ -653,8 +653,16 @@ fn table_menu(ui: &Rc<Ui>) -> ElementMenu {
     ] {
         rows.switch(&label, action);
     }
+    // Solo en una tabla con datos de otros archivos.
+    for (label, action) in [(t!("Update Data"), "data-refresh"), (t!("Change the Source of the Data…"), "data-change")] {
+        let entry = menu.home().command(&label, &format!("win.{action}"));
+        if let Some(action) = ui.window.lookup_action(action) {
+            action.bind_property("enabled", &entry, "visible").sync_create().build();
+        }
+    }
     command(menu.home(), t!("Convert to Normal Cells"), "run-table", "table.convertToRange", json!({}));
     command(menu.insert(), t!("Insert Table"), "run-no-table", "insert.table", json!({}));
+    menu.insert().command(&t!("Data from Other Files…"), "win.data-insert");
     menu
 }
 

@@ -5,6 +5,7 @@ mod check_books;
 mod dialogs;
 mod files;
 mod grid;
+mod queries;
 mod recent;
 mod review;
 mod sidebar;

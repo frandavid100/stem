@@ -11,6 +11,7 @@ pub mod local;
 pub mod look;
 pub mod memory;
 mod paste;
+pub mod queries;
 pub mod reach;
 pub mod recovery;
 pub mod search;
