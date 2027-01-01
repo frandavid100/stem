@@ -72,7 +72,7 @@ fn session(ui: &Rc<Ui>, files: &[PathBuf], out: &Path, minutes: f64) {
     let (begin, mut edits, mut saves) = (Instant::now(), 0u32, 0u32);
     let over = || begin.elapsed().as_secs_f64() > minutes * 60.0;
     memory("al empezar");
-    let mut all: Vec<(std::rc::Weak<Page>, std::sync::Weak<Workbook>)> = Vec::new();
+    let mut all: Vec<(String, gtk::glib::WeakRef<super::grid::Grid>, std::rc::Weak<std::cell::RefCell<Document>>, std::sync::Weak<Workbook>)> = Vec::new();
     for lap in 1.. {
         let mut open: Vec<Rc<Page>> = Vec::new();
         for (number, file) in files.iter().enumerate() {
@@ -93,7 +93,7 @@ fn session(ui: &Rc<Ui>, files: &[PathBuf], out: &Path, minutes: f64) {
             if let Err(e) = page.doc.borrow_mut().save(&path) {
                 println!("  FALLO no se guarda al empezar: {e}");
             }
-            all.push((Rc::downgrade(&page), std::sync::Arc::downgrade(page.doc.borrow().wb())));
+            all.push((format!("{lap}/{number}"), page.grid.downgrade(), Rc::downgrade(&page.doc), std::sync::Arc::downgrade(page.doc.borrow().wb())));
             open.push(page);
             for _ in 0..steps {
                 let page = dice.of(&open).clone();
@@ -125,7 +125,13 @@ fn session(ui: &Rc<Ui>, files: &[PathBuf], out: &Path, minutes: f64) {
                 break;
             }
         }
-        for page in open.drain(..) {
+        // Sin ninguna pestaña la ventana se cerraría: queda un libro en blanco, que deja su sitio al siguiente.
+        let last = open.len().saturating_sub(1);
+        for (i, page) in open.drain(..).enumerate() {
+            if i == last {
+                ui.new_document();
+                settle();
+            }
             keep(ui, &page, "antes de cerrar");
             close(ui, &page);
         }
@@ -134,8 +140,11 @@ fn session(ui: &Rc<Ui>, files: &[PathBuf], out: &Path, minutes: f64) {
         while wait.elapsed().as_millis() < 3000 {
             settle();
         }
-        let alive = all.iter().filter(|(p, _)| p.strong_count() > 0).count();
-        let books = all.iter().filter(|(_, b)| b.strong_count() > 0).count();
+        let alive = all.iter().filter(|a| a.1.upgrade().is_some()).count();
+        let books = all.iter().filter(|a| a.3.strong_count() > 0).count();
+        for a in all.iter().filter(|a| a.1.upgrade().is_some() || a.2.strong_count() > 0 || a.3.strong_count() > 0) {
+            println!("  QUEDA {} hoja {} documento {} libro {}", a.0, a.1.upgrade().is_some_and(|g| { println!("   refs {}", g.ref_count()); true }), a.2.strong_count(), a.3.strong_count());
+        }
         memory(&format!("vuelta {lap}, {} min, quedan {alive} pestañas y {books} libros cerrados, {edits} ediciones, {saves} guardados", begin.elapsed().as_secs() / 60));
         if over() {
             return;
@@ -174,11 +183,30 @@ fn keep(ui: &Rc<Ui>, page: &Rc<Page>, what: &str) {
     tell("sesión", &wrong, &[what.to_string()]);
 }
 
+/// Lo que está pedido de verdad: lo demás que ocupa el proceso es espacio suelto entre medias.
+#[cfg(all(target_os = "linux", target_env = "gnu"))]
+fn in_use() -> usize {
+    /// Por orden: arena, ordblks, smblks, hblks, hblkhd, usmblks, fsmblks, uordblks, fordblks y keepcost.
+    #[repr(C)]
+    struct Info([usize; 10]);
+    unsafe extern "C" {
+        fn mallinfo2() -> Info;
+    }
+    // SAFETY: mallinfo2 solo lee las cuentas de glibc, y devuelve esos diez números seguidos.
+    let Info(info) = unsafe { mallinfo2() };
+    (info[7] + info[4]) >> 20
+}
+
+#[cfg(not(all(target_os = "linux", target_env = "gnu")))]
+fn in_use() -> usize {
+    0
+}
+
 /// Lo que ocupa el proceso, en MB.
 fn memory(when: &str) {
     let status = std::fs::read_to_string("/proc/self/status").unwrap_or_default();
     let of = |key: &str| status.lines().find_map(|l| l.strip_prefix(key)).and_then(|l| l.split_whitespace().next()?.parse::<u64>().ok()).unwrap_or(0) / 1024;
-    println!("MEMORIA {} MB (máximo {}): {when}", of("VmRSS:"), of("VmHWM:"));
+    println!("MEMORIA {} MB (en uso {}, máximo {}): {when}", of("VmRSS:"), in_use(), of("VmHWM:"));
 }
 
 /// Con `STEM_CHECK_KILL` abre los libros de la lista y no para de escribir en ellos un número cada vez
