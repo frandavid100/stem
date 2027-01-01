@@ -1,6 +1,8 @@
 //! El panel lateral: la pieza común, con las hojas y la búsqueda de Stem.
 use super::{
-    review, start,
+    review,
+    spelling::{self, State},
+    start,
     ui::{Page, Place, Ui, item, main_menu, run_item},
 };
 use adw::prelude::*;
@@ -45,6 +47,7 @@ pub struct Sidebar {
     starting: Cell<bool>,
     /// El nombre de la versión con la que se compara.
     comparing: RefCell<Option<String>>,
+    spelling: Cell<State>,
 }
 
 impl Sidebar {
@@ -65,7 +68,7 @@ impl Sidebar {
         panel.set_add(&add);
         let kinds = review::outline_kinds();
         panel.outline.set_kinds(&kinds.each_ref().map(String::as_str));
-        panel.review.set_kinds(review::kinds(false));
+        panel.review.set_kinds(review::kinds(false, State::Off));
         panel.review.set_can_compare(true);
 
         let this = Rc::new(Sidebar {
@@ -84,6 +87,7 @@ impl Sidebar {
             waiting: Default::default(),
             starting: Default::default(),
             comparing: Default::default(),
+            spelling: Default::default(),
         });
         this.connect(&add);
         this
@@ -324,6 +328,16 @@ impl Sidebar {
 
     /// Estructura y Revisión recorren todo el libro: solo se llenan cuando se ven.
     pub fn fill(&self) {
+        if self.panel.view() == View::Review
+            && let Some(ui) = self.ui.upgrade()
+        {
+            spelling::check(&ui);
+        }
+        self.list();
+    }
+
+    /// Sin volver a comprobar la ortografía.
+    pub fn list(&self) {
         let Some(page) = self.ui.upgrade().and_then(|ui| ui.page()) else { return };
         let Ok(doc) = page.doc.try_borrow() else { return };
         match self.panel.view() {
@@ -336,19 +350,25 @@ impl Sidebar {
                 let Ok(mut doc) = page.doc.try_borrow_mut() else { return };
                 let differences = review::differences(&mut doc, &page.problems.borrow());
                 let mut list = review::findings(&doc);
+                let state = page.spelling.state();
+                let sheets: Vec<String> = doc.wb().sheets.iter().map(|s| s.name.clone()).collect();
                 // Antes de tocar el panel: al cambiar lo que dice un botón, GTK pregunta en el acto qué
                 // hay bajo el ratón, y si es la hoja, esta lee el libro.
                 drop(doc);
-                self.set_comparison(differences.as_ref());
+                self.set_comparison(differences.as_ref(), state);
+                let comparing = differences.is_some();
                 list.extend(differences.into_iter().flat_map(|d| d.list));
+                if state != State::Off {
+                    list.extend(page.spelling.findings(&sheets, review::DIFFERENCES + usize::from(comparing)));
+                }
                 self.panel.review.set(list);
             }
             _ => {}
         }
     }
 
-    /// Al empezar a comparar se ven solo las diferencias.
-    fn set_comparison(&self, with: Option<&review::Differences>) {
+    /// Al empezar a comparar se ven solo las diferencias, y al pedir la ortografía, solo las faltas.
+    fn set_comparison(&self, with: Option<&review::Differences>, spelling: State) {
         let panel = &self.panel.review;
         panel.set_comparison_note(with.map(|d| d.note.as_str()).filter(|n| !n.is_empty()));
         let all = with.is_some_and(|d| !d.list.is_empty());
@@ -357,10 +377,15 @@ impl Sidebar {
             panel.set_all(&names.each_ref().map(|(key, name)| (*key, name.as_str()))[..if all { 2 } else { 0 }]);
         }
         let name = with.map(|d| d.name.clone());
-        if self.comparing.replace(name.clone()) != name {
-            panel.set_kinds(review::kinds(name.is_some()));
+        let compared = self.comparing.replace(name.clone()) != name;
+        if compared {
             panel.set_comparison(name.as_deref());
-            panel.set_filter(name.map(|_| review::DIFFERENCES));
+        }
+        let checked = self.spelling.replace(spelling) != spelling;
+        if compared || checked {
+            panel.set_kinds(review::kinds(name.is_some(), spelling));
+            let words = (checked && spelling != State::Off).then_some(review::DIFFERENCES + usize::from(name.is_some()));
+            panel.set_filter(words.or(name.map(|_| review::DIFFERENCES)));
         }
     }
 

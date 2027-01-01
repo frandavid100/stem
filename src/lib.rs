@@ -17,6 +17,7 @@ pub mod reach;
 pub mod recovery;
 pub mod rules;
 pub mod search;
+pub mod spelling;
 pub mod system;
 
 pub use gridcraft_core as core;

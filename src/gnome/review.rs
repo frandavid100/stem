@@ -1,5 +1,5 @@
 //! Lo que el panel enseña de un libro en Estructura y en Revisión.
-use super::ui::Ui;
+use super::{spelling::State, ui::Ui};
 use gtk::glib;
 use posy_ui::{
     icons,
@@ -91,13 +91,16 @@ pub fn go(ui: &Rc<Ui>, sheet: usize, cell: Option<CellRef>) {
     }
 }
 
-pub fn kinds(comparing: bool) -> Vec<Kind> {
+pub fn kinds(comparing: bool, spelling: State) -> Vec<Kind> {
     let mut kinds = vec![
         Kind { name: t!("Comments"), icon: icons::COMMENT, none: (t!("No Comments"), t!("Notes are added from the ⋮ menu of the bottom bar")) },
         Kind { name: t!("Errors"), icon: "dialog-warning-symbolic", none: (t!("No Cells with Errors"), String::new()) },
     ];
     if comparing {
         kinds.push(Kind { name: t!("Differences"), icon: "view-dual-symbolic", none: (t!("No Differences"), String::new()) });
+    }
+    if spelling != State::Off {
+        kinds.push(super::spelling::kind(spelling));
     }
     kinds
 }
@@ -352,6 +355,8 @@ pub fn act(ui: &Rc<Ui>, act: Act) {
     match act {
         Act::Go(id) if id.starts_with("difference:") => act_on_difference(ui, &id, ""),
         Act::Do(id, what) if id.starts_with("difference:") => act_on_difference(ui, &id, what),
+        Act::Go(id) if id.starts_with("spelling:") => super::spelling::act(ui, &id["spelling:".len()..], ""),
+        Act::Do(id, what) if id.starts_with("spelling:") => super::spelling::act(ui, &id["spelling:".len()..], what),
         Act::Go(id) => {
             if let Some((cell, sheet)) = place(&id) {
                 go(ui, sheet, Some(cell));

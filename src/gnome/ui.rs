@@ -1,5 +1,5 @@
 //! Una ventana: pestañas con sus libros y las herramientas, que siguen a la pestaña visible.
-use super::{bar::Bar, dialogs, files, grid::{Event, Grid}, limits, printing, recent, rules, sidebar::Sidebar, start::{self, Backup}};
+use super::{bar::Bar, dialogs, files, grid::{Event, Grid}, limits, printing, recent, rules, sidebar::Sidebar, spelling::Spelling, start::{self, Backup}};
 use adw::prelude::*;
 use gtk::{gdk, gio, glib};
 use posy_ui::{FileWatch, History, LossesButton, Room, Zoom, icons};
@@ -26,6 +26,7 @@ pub struct Page {
     touched: Cell<bool>,
     /// Por qué no se han podido recuperar algunas diferencias con otra versión.
     pub problems: RefCell<HashMap<String, String>>,
+    pub spelling: Spelling,
     /// La hoja que es solo un gráfico que se está viendo en lugar de la activa.
     chart: Cell<Option<usize>>,
     stack: gtk::Stack,
@@ -494,7 +495,8 @@ impl Ui {
     }
 
     fn add_actions(self: &Rc<Self>) {
-        let plain: [(&str, fn(&Rc<Ui>)); 35] = [
+        let plain: [(&str, fn(&Rc<Ui>)); 36] = [
+            ("spelling", super::spelling::start),
             ("new", |ui| ui.new_document()),
             ("recoverable", |ui| {
                 ui.new_document();
@@ -748,7 +750,7 @@ impl Ui {
         }
     }
 
-    fn refresh(&self, page: &Page) {
+    pub fn refresh(&self, page: &Page) {
         page.grid.refresh();
         self.update();
         self.back_to_sheet();
@@ -803,6 +805,21 @@ impl Ui {
     pub fn untitled(&self) -> String {
         let used: Vec<String> = self.pages.borrow().iter().filter(|p| !p.is_untouched()).map(|p| p.doc.borrow().title().to_string()).collect();
         (1..).map(|n| if n == 1 { t!("Untitled Workbook") } else { t!("Untitled Workbook {n}", n = n) }).find(|t| !used.contains(t)).unwrap_or_default()
+    }
+
+    pub fn show_review(&self) {
+        self.show_sidebar();
+        if let Some(sidebar) = self.sidebar.get() {
+            sidebar.panel.show(posy_ui::sidebar::View::Review);
+            sidebar.list();
+        }
+    }
+
+    /// La lista de Revisión, sin volver a comprobar la ortografía.
+    pub fn list_review(&self) {
+        if let Some(sidebar) = self.sidebar.get() {
+            sidebar.list();
+        }
     }
 
     pub fn fill_sidebar(&self) {
@@ -893,7 +910,7 @@ impl Ui {
             let (dirty, reload, save_copy) = watch(page);
             let watch = FileWatch::new(dirty, reload, save_copy);
             content.prepend(&watch.root);
-            Page { grid: grid.clone(), doc: doc.clone(), tab: tab.clone(), backup: Backup::new(copy), watch, touched: Cell::new(touched), problems: RefCell::default(), chart: Cell::default(), stack, picture }
+            Page { grid: grid.clone(), doc: doc.clone(), tab: tab.clone(), backup: Backup::new(copy), watch, touched: Cell::new(touched), problems: RefCell::default(), spelling: Spelling::default(), chart: Cell::default(), stack, picture }
         });
         self.pages.borrow_mut().push(page.clone());
         grid.set_document(doc);
@@ -1259,6 +1276,7 @@ fn document_menu(history: &gio::Menu) -> (gtk::MenuButton, Zoom) {
     section(&menu, [item(t!("Save"), "win.save"), item(t!("Save As…"), "win.save-as"), item(t!("Protect with a Password…"), "win.protect")]);
     section(&menu, [item(t!("Page Setup…"), "win.page-setup"), item(t!("Export as PDF…"), "win.export-pdf"), item(t!("Print…"), "win.print")]);
     section(&menu, [item(t!("Freeze Rows and Columns Before the Cell"), "win.freeze"), item(t!("Grid Lines"), "win.gridlines"), item(t!("Show #### When a Number Doesn't Fit"), "app.hashes")]);
+    section(&menu, [item(t!("Check Spelling"), "win.spelling")]);
     let popover = gtk::PopoverMenu::from_model(Some(&menu));
     let zoom = Zoom::new("win.zoom-out", "win.zoom-in", &[], |percent| format!("win.zoom({percent}.0)"));
     zoom.attach(&popover);

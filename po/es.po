@@ -15,6 +15,21 @@ msgstr "Recuperar de otra versión"
 msgid "Accounting"
 msgstr "Contabilidad"
 
+msgid "Add to Dictionary"
+msgstr "Añadir al diccionario"
+
+msgid "Change to “{word}”"
+msgstr "Cambiar por «{word}»"
+
+msgid "Check Spelling"
+msgstr "Revisar la ortografía"
+
+msgid "Checking Spelling…"
+msgstr "Revisando la ortografía…"
+
+msgid "Ignore"
+msgstr "Ignorar"
+
 msgid "Insert Chart"
 msgstr "Insertar gráfico"
 
@@ -306,11 +321,32 @@ msgstr "Verde"
 msgid "Grid Lines"
 msgstr "Líneas de cuadrícula"
 
+msgid "No Dictionary for This Language"
+msgstr "No hay diccionario para este idioma"
+
+msgid "No Spelling Mistakes"
+msgstr "No hay faltas de ortografía"
+
+msgid "No suggestions"
+msgstr "No hay sugerencias"
+
 msgid "Show #### When a Number Doesn't Fit"
 msgstr "Mostrar #### si un número no cabe"
 
 msgid "Header Row"
 msgstr "Fila de encabezado"
+
+msgid "Spelling"
+msgstr "Ortografía"
+
+msgid "Stem checks Spanish and English, and the languages whose Hunspell dictionary is installed in the system"
+msgstr "Stem revisa el español, el inglés y los idiomas cuyo diccionario de Hunspell esté instalado en el sistema"
+
+msgid "Suggestion: {text}"
+msgstr "Sugerencia: {text}"
+
+msgid "They will appear here as you review the others."
+msgstr "Aparecerán aquí a medida que revises las otras."
 
 msgid "This sheet is only a chart"
 msgstr "Esta hoja es solo un gráfico"
@@ -674,6 +710,12 @@ msgstr "Disminuir zoom"
 
 msgid "{name} (copy)"
 msgstr "{name} (copia)"
+
+msgid "{n} cells were not changed: {reason}"
+msgstr "No se han cambiado {n} celdas: {reason}"
+
+msgid "{n} more words"
+msgstr "{n} palabras más"
 
 msgid "{n} replacements"
 msgstr "{n} reemplazos"
@@ -1238,6 +1280,9 @@ msgstr "El libro no admite más objetos."
 
 msgid "OK"
 msgstr "Aceptar"
+
+msgid "{place} and {n} more"
+msgstr "{place} y {n} más"
 
 msgid "“{text}”"
 msgstr "«{text}»"

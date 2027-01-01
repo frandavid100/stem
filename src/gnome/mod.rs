@@ -11,6 +11,7 @@ mod recent;
 mod review;
 mod rules;
 mod sidebar;
+mod spelling;
 mod start;
 mod ui;
 mod updates;
@@ -124,6 +125,7 @@ pub fn run() -> glib::ExitCode {
             ("win.close-tab", &["<Control>w"]),
             ("win.find", &["<Control>f"]),
             ("win.replace", &["<Control>h"]),
+            ("win.spelling", &["F7"]),
             ("win.sidebar", &["F9"]),
             ("win.zoom-in", &["<Control>plus", "<Control>equal", "<Control>KP_Add"]),
             ("win.zoom-out", &["<Control>minus", "<Control>KP_Subtract"]),

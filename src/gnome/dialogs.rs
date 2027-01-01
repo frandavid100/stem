@@ -550,6 +550,7 @@ pub fn shortcuts(ui: &Rc<Ui>) {
                 (t!("Paste Values Only"), "<Control><Shift>v"),
                 (t!("Find in Workbook"), "<Control>f"),
                 (t!("Replace"), "<Control>h"),
+                (t!("Check Spelling"), "F7"),
                 (t!("Previous or Next Sheet"), "<Control>Page_Up <Control>Page_Down"),
             ],
         ),

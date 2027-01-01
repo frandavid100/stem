@@ -27,6 +27,8 @@ pango = { version = "0.21", features = ["v1_50"] }
 # Piezas de interfaz comunes con Leaf y Petal, en una versión fija.
 posy-ui = { git = "https://github.com/frandavid100/posy-ui", rev = "433d032c6cadad2d9109e0008d9ee0625c95102e" }
 adw = { package = "libadwaita", version = "0.8", features = ["v1_5"] }
+spellbook = "0.4.2"
+encoding_rs = "0.8.44"
 
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Globalization", "Win32_Storage_FileSystem", "Win32_System_SystemInformation"] }
