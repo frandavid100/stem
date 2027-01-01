@@ -344,6 +344,16 @@ impl Ui {
         view.add_bottom_bar(&bar.toolbar.root);
         let _ = ui.bar.set(bar);
         ui.connect();
+        // En la hoja, Tab pasa de celda: para salir de ella con el teclado está F6.
+        let weak = Rc::downgrade(&ui);
+        let tops = [formula_bar.upcast::<gtk::Widget>(), header.upcast()];
+        posy_ui::access::cycle_zones(&ui.window, move || {
+            let Some(ui) = weak.upgrade() else { return vec![] };
+            let sheet = ui.page().map(|page| page.grid.keyboard_place());
+            let panel = ui.sidebar.get().map(|sidebar| sidebar.panel.root.clone().upcast());
+            let bar = ui.bar.get().map(|bar| bar.toolbar.root.clone());
+            sheet.into_iter().chain(panel).chain(bar).chain(tops.iter().cloned()).collect()
+        });
         WINDOWS.with_borrow_mut(|w| w.push(ui.clone()));
         ui.window.present();
         ui
