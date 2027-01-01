@@ -22,10 +22,10 @@
       <li>Protect a workbook with a password, recover unsaved work, print and export to PDF.</li>
       <li xml:lang="es">Protege un libro con contraseña, recupera el trabajo sin guardar, imprime y exporta a PDF.</li>
     </ul>
-    <p>Stem is in alpha. Work on copies of important files: compatibility is still being improved. Stem can't save ODS files, pivot tables are kept but can't be edited, and macros are kept but don't run. It tells you when parts of a workbook could not be read, and warns before saving if it knows something would be lost.</p>
-    <p xml:lang="es">Stem está en fase alfa. Trabaja con copias de los archivos importantes: la compatibilidad sigue mejorando. Stem no guarda archivos ODS, las tablas dinámicas se conservan pero no se pueden editar, y las macros se conservan pero no se ejecutan. Avisa cuando no ha podido leer partes de un libro, y antes de guardar si sabe que se perdería algo.</p>
-    <p>Stem uses the existing GridCraft spreadsheet engine, with fixes of its own. Most of Stem's code, tests and documentation are written by AI agents (Claude), directed and tested by its developer.</p>
-    <p xml:lang="es">Stem utiliza el motor de hojas de cálculo GridCraft, con correcciones propias. La mayor parte del código, las pruebas y la documentación de Stem las escriben agentes de IA (Claude), dirigidos y probados por su desarrollador.</p>
+    <p>Stem is in beta. Work on copies of important files: compatibility is still being improved. Stem can't save ODS files, pivot tables are kept but can't be edited, and macros are kept but don't run. It tells you when parts of a workbook could not be read, and warns before saving if it knows something would be lost.</p>
+    <p xml:lang="es">Stem está en fase beta. Trabaja con copias de los archivos importantes: la compatibilidad sigue mejorando. Stem no guarda archivos ODS, las tablas dinámicas se conservan pero no se pueden editar, y las macros se conservan pero no se ejecutan. Avisa cuando no ha podido leer partes de un libro, y antes de guardar si sabe que se perdería algo.</p>
+    <p>Stem uses the existing GridCraft spreadsheet engine, with fixes of its own. Most of Stem's code, tests and documentation are written by AI agents (Claude). Its developer has devised or chosen every detail of the interface, and tests the app.</p>
+    <p xml:lang="es">Stem utiliza el motor de hojas de cálculo GridCraft, con correcciones propias. La mayor parte del código, las pruebas y la documentación de Stem las escriben agentes de IA (Claude). Su desarrollador ha ideado o elegido cada detalle de la interfaz, y prueba la app.</p>
   </description>
   <branding>
     <color type="primary" scheme_preference="light">#D5F5E3</color>
@@ -57,6 +57,25 @@
   <url type="homepage">https://github.com/frandavid100/stem</url>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.1.0-beta.1" date="2027-01-01" type="development">
+      <url type="details">https://github.com/frandavid100/stem/releases/tag/v0.1.0-beta.1</url>
+      <description>
+        <p>First beta. Editing charts no longer loses what they had.</p>
+        <p xml:lang="es">Primera beta. Editar gráficos ya no pierde lo que tenían.</p>
+        <ul>
+          <li>Editing a chart that came in a file changes only what you edit. Before, it could lose its axis limits, labels, fonts or error bars.</li>
+          <li xml:lang="es">Editar un gráfico que venía en un archivo cambia solo lo que editas. Antes podía perder los límites de los ejes, las etiquetas, la letra o las barras de error.</li>
+          <li>Charts can have error bars, and trendline equations are next to their line.</li>
+          <li xml:lang="es">Los gráficos pueden tener barras de error, y las ecuaciones de las líneas de tendencia están junto a su línea.</li>
+          <li>CSV files with codes such as 00A keep them as text instead of turning them into times.</li>
+          <li xml:lang="es">Los archivos CSV con códigos como 00A los conservan como texto en vez de convertirlos en horas.</li>
+          <li>Changing a cell in a very large sheet takes much less memory.</li>
+          <li xml:lang="es">Cambiar una celda en una hoja muy grande ocupa mucha menos memoria.</li>
+          <li>Workbooks with many formulas that read a large pivot table open in a few seconds.</li>
+          <li xml:lang="es">Los libros con muchas fórmulas que leen una tabla dinámica grande se abren en unos segundos.</li>
+        </ul>
+      </description>
+    </release>
     <release version="0.1.0-alpha.9" date="2026-12-31" type="development">
       <url type="details">https://github.com/frandavid100/stem/releases/tag/v0.1.0-alpha.9</url>
       <description>
