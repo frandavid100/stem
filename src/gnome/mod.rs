@@ -21,6 +21,7 @@ mod shapes;
 mod sidebar;
 mod spelling;
 mod start;
+mod steady;
 mod subtotals;
 mod tidy;
 mod ui;
