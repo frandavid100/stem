@@ -13,6 +13,7 @@ pub mod look;
 pub mod memory;
 mod paste;
 pub mod printing;
+pub mod queries;
 pub mod reach;
 pub mod recovery;
 pub mod rules;

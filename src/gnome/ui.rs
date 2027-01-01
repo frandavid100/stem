@@ -1,5 +1,5 @@
 //! Una ventana: pestañas con sus libros y las herramientas, que siguen a la pestaña visible.
-use super::{bar::Bar, dialogs, files, grid::{Event, Grid}, limits, printing, recent, rules, sidebar::Sidebar, start::{self, Backup}};
+use super::{bar::Bar, dialogs, files, grid::{Event, Grid}, limits, printing, queries, recent, rules, sidebar::Sidebar, start::{self, Backup}};
 use adw::prelude::*;
 use gtk::{gdk, gio, glib};
 use posy_ui::{FileWatch, History, LossesButton, Room, Zoom, icons};
@@ -494,7 +494,7 @@ impl Ui {
     }
 
     fn add_actions(self: &Rc<Self>) {
-        let plain: [(&str, fn(&Rc<Ui>)); 35] = [
+        let plain: [(&str, fn(&Rc<Ui>)); 39] = [
             ("new", |ui| ui.new_document()),
             ("recoverable", |ui| {
                 ui.new_document();
@@ -552,6 +552,10 @@ impl Ui {
             ("link-edit", |ui| dialogs::link(ui)),
             ("limits", |ui| limits::edit(ui)),
             ("picture", |ui| files::insert_picture(ui)),
+            ("data-insert", |ui| queries::insert(ui)),
+            ("data-change", |ui| queries::change(ui)),
+            ("data-refresh", |ui| queries::refresh(ui, false)),
+            ("data-refresh-all", |ui| queries::refresh(ui, true)),
             ("shortcuts", |ui| dialogs::shortcuts(ui)),
             ("about", |ui| dialogs::about(ui)),
         ];
@@ -1060,6 +1064,10 @@ impl Ui {
         let table = sheet.table_at(selection.active).filter(|_| object.is_none());
         self.enable("run-table", table.is_some());
         self.enable("run-no-table", table.is_none() && object.is_none());
+        let loaded = table.is_some() && stem::engine::cmd::query::query_at_selection(state).is_some();
+        self.enable("data-change", loaded);
+        self.enable("data-refresh", loaded);
+        self.enable("data-refresh-all", doc.wb().queries.iter().any(|q| q.load.table.is_some()));
         self.enable("run-object", object.is_some());
         let image = object.is_some_and(|o| o.kind == ObjKind::Image);
         self.enable("run-image", image);
@@ -1232,6 +1240,9 @@ impl Ui {
             extra.push(run_item(t!("Remove Link"), "run-link", "edit.clearHyperlinks", json!({})));
         }
         section(&menu, extra);
+        if stem::engine::cmd::query::query_at_selection(page.doc.borrow().state()).is_some() {
+            section(&menu, [item(t!("Update Data"), "win.data-refresh")]);
+        }
         popup(&gtk::PopoverMenu::from_model(Some(&menu)), &page.grid, x, y);
     }
 }
@@ -1258,6 +1269,10 @@ fn document_menu(history: &gio::Menu) -> (gtk::MenuButton, Zoom) {
     menu.append_section(None, history);
     section(&menu, [item(t!("Save"), "win.save"), item(t!("Save As…"), "win.save-as"), item(t!("Protect with a Password…"), "win.protect")]);
     section(&menu, [item(t!("Page Setup…"), "win.page-setup"), item(t!("Export as PDF…"), "win.export-pdf"), item(t!("Print…"), "win.print")]);
+    // Solo está en los libros que tienen datos de fuera.
+    let update = item(t!("Update All Data"), "win.data-refresh-all");
+    update.set_attribute_value("hidden-when", Some(&"action-disabled".to_variant()));
+    section(&menu, [update]);
     section(&menu, [item(t!("Freeze Rows and Columns Before the Cell"), "win.freeze"), item(t!("Grid Lines"), "win.gridlines"), item(t!("Show #### When a Number Doesn't Fit"), "app.hashes")]);
     let popover = gtk::PopoverMenu::from_model(Some(&menu));
     let zoom = Zoom::new("win.zoom-out", "win.zoom-in", &[], |percent| format!("win.zoom({percent}.0)"));
