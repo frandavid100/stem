@@ -1859,3 +1859,195 @@ msgstr "Total"
 
 msgid "Middle"
 msgstr "Centro"
+
+msgid "Above Average"
+msgstr "Por encima de la media"
+
+msgid "Add"
+msgstr "Añadir"
+
+msgid "As It Is"
+msgstr "Como está"
+
+msgid "Bars"
+msgstr "Barras"
+
+msgid "Below Average"
+msgstr "Por debajo de la media"
+
+msgid "Between {a} and {b}"
+msgstr "Entre {a} y {b}"
+
+msgid "By a Formula"
+msgstr "Según una fórmula"
+
+msgid "Color Rule"
+msgstr "Regla de color"
+
+msgid "Color Rules"
+msgstr "Reglas de color"
+
+msgid "Color Rules…"
+msgstr "Reglas de color…"
+
+msgid "Color Scale"
+msgstr "Escala de color"
+
+msgid "Colors"
+msgstr "Colores"
+
+msgid "Delete Rule"
+msgstr "Eliminar la regla"
+
+msgid "Dots"
+msgstr "Puntos"
+
+msgid "Empty"
+msgstr "Vacías"
+
+msgid "Ending With"
+msgstr "Que acaban en"
+
+msgid "Formula for {cell}, Such as {example}"
+msgstr "Fórmula para {cell}, como {example}"
+
+msgid "From"
+msgstr "Desde"
+
+msgid "From Blue to Red"
+msgstr "De azul a rojo"
+
+msgid "From Green to Red"
+msgstr "De verde a rojo"
+
+msgid "From Red to Green"
+msgstr "De rojo a verde"
+
+msgid "From White to Green"
+msgstr "De blanco a verde"
+
+msgid "From White to Red"
+msgstr "De blanco a rojo"
+
+msgid "Gray"
+msgstr "Gris"
+
+msgid "Greater Than or Equal To"
+msgstr "Mayor o igual que"
+
+msgid "Highest"
+msgstr "Las más altas"
+
+msgid "Highest Values"
+msgstr "Valores más altos"
+
+msgid "How Many"
+msgstr "Cuántas"
+
+msgid "In the Rest of the Sheet"
+msgstr "En el resto de la hoja"
+
+msgid "In the Selected Cells"
+msgstr "En las celdas seleccionadas"
+
+msgid "Last 7 Days"
+msgstr "Últimos 7 días"
+
+msgid "Last Month"
+msgstr "El mes pasado"
+
+msgid "Last Week"
+msgstr "La semana pasada"
+
+msgid "Less Than or Equal To"
+msgstr "Menor o igual que"
+
+msgid "Lowest"
+msgstr "Las más bajas"
+
+msgid "New Color Rule"
+msgstr "Nueva regla de color"
+
+msgid "New Rule"
+msgstr "Nueva regla"
+
+msgid "Next Month"
+msgstr "El mes que viene"
+
+msgid "Next Week"
+msgstr "La semana que viene"
+
+msgid "Not Empty"
+msgstr "No vacías"
+
+msgid "Not Equal To"
+msgstr "Distinta de"
+
+msgid "Not Repeated"
+msgstr "No repetidas"
+
+msgid "Not between {a} and {b}"
+msgstr "Fuera de {a} a {b}"
+
+msgid "Repeated"
+msgstr "Repetidas"
+
+msgid "Starting With"
+msgstr "Que empiezan por"
+
+msgid "The first {n} of {all}"
+msgstr "Las {n} primeras de {all}"
+
+msgid "The {n} highest"
+msgstr "Las {n} más altas"
+
+msgid "The {n} lowest"
+msgstr "Las {n} más bajas"
+
+msgid "There are no color rules in this sheet"
+msgstr "En esta hoja no hay reglas de color"
+
+msgid "This Month"
+msgstr "Este mes"
+
+msgid "This Week"
+msgstr "Esta semana"
+
+msgid "To"
+msgstr "Hasta"
+
+msgid "Today"
+msgstr "Hoy"
+
+msgid "Tomorrow"
+msgstr "Mañana"
+
+msgid "Which Cells"
+msgstr "Qué celdas"
+
+msgid "With Errors"
+msgstr "Con errores"
+
+msgid "With the Date"
+msgstr "Con la fecha"
+
+msgid "With the Text"
+msgstr "Con el texto"
+
+msgid "Without Errors"
+msgstr "Sin errores"
+
+msgid "Without the Text"
+msgstr "Sin el texto"
+
+msgid "Write a value to compare with"
+msgstr "Escribe un valor con el que comparar"
+
+msgid "Write the cells like this: B2:B9"
+msgstr "Escribe las celdas así: B2:B9"
+
+msgid "Write the text to look for"
+msgstr "Escribe el texto que buscar"
+
+msgid "Yesterday"
+msgstr "Ayer"
