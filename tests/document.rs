@@ -574,6 +574,15 @@ fn splitting_texts_writes_over_nothing_and_keeps_codes() {
     doc.enter(0, cell("B1"), "a|b", false, false).unwrap();
     doc.split_texts("|").unwrap();
     assert_eq!(shown(&doc, "B1:C1"), ["a", "b"]);
+    // Nada acaba escondido dentro de unas celdas combinadas.
+    let mut doc = filled(&[&["a b", "", "x"], &["c d", "", ""]]);
+    doc.run("home.mergeCells", serde_json::json!({"range": "B2:C2"})).unwrap();
+    select(&mut doc, "A1:A2");
+    doc.split_texts(" ").unwrap();
+    assert_eq!((shown(&doc, "A1:B2"), doc.sheet().merges.clone()), (["a", "b", "c", "d"].map(String::from).to_vec(), vec![RangeRef::parse("C2:D2").unwrap()]));
+    doc.run("home.mergeCells", serde_json::json!({"range": "A1:B1"})).unwrap();
+    select(&mut doc, "A1");
+    assert!(doc.enter(0, cell("A1"), "a b", false, false).is_ok() && doc.split_texts(" ").is_err());
 }
 
 #[test]

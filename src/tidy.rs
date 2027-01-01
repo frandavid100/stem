@@ -120,7 +120,13 @@ impl Document {
             return Err(crate::t!("The selected texts don't have that separator"));
         };
         let more = rows.iter().map(|(_, parts)| parts.len() as u32 - 1).max().unwrap_or(0);
-        let occupied = |c: u32| self.sheet().cells.iter_range(RangeRef::new(CellRef::new(first, c), CellRef::new(last, c))).any(|(_, x)| x.has_content());
+        // Una parte que cayera dentro de unas celdas combinadas no se vería.
+        let merges: Vec<RangeRef> = self.sheet().merges.iter().filter(|m| m.start.row <= last && m.end.row >= first).copied().collect();
+        if merges.iter().any(|m| m.width() > 1 && rows.iter().any(|(row, _)| m.contains(CellRef::new(*row, col)))) {
+            return Err(crate::t!("Cannot change part of a merged cell."));
+        }
+        let covered = |c: u32| merges.iter().any(|m| m.start.col > col && m.start.col <= c && c <= m.end.col);
+        let occupied = |c: u32| covered(c) || self.sheet().cells.iter_range(RangeRef::new(CellRef::new(first, c), CellRef::new(last, c))).any(|(_, x)| x.has_content());
         let free = (1..=more).take_while(|i| col + i < gridcraft_core::MAX_COLS && !occupied(col + i)).count() as u32;
         let (before, seen) = (self.selection().clone(), self.session.format_painter.take());
         let group = self.session.group_begin("Split Text into Columns").map_err(|e| explain(&e))?;
@@ -187,7 +193,8 @@ pub fn split(text: &str, separator: &str) -> Vec<String> {
         return vec![text.to_string()];
     }
     if separator.trim_matches(' ').is_empty() {
-        return text.trim().split(separator).filter(|p| !p.is_empty()).map(str::to_string).collect();
+        let parts: Vec<String> = text.split(separator).filter(|p| !p.trim().is_empty()).map(str::to_string).collect();
+        return if parts.is_empty() { vec![text.to_string()] } else { parts };
     }
     let (mut parts, mut rest) = (Vec::new(), text);
     loop {
@@ -243,6 +250,7 @@ mod tests {
         assert_eq!(split("\"Pérez, Ana\", \"5\"\" ancho\",3", ","), ["Pérez, Ana", "5\" ancho", "3"]);
         assert_eq!(split("tubo 5\", rojo", ","), ["tubo 5\"", "rojo"]);
         assert_eq!(split("  Ana   María ", " "), ["Ana", "María"]);
+        assert_eq!(split("  ", " "), ["  "]);
         assert_eq!(split("a - b - c", " - "), ["a", "b", "c"]);
         assert_eq!(split("a,", ","), ["a", ""]);
     }

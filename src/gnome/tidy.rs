@@ -300,7 +300,7 @@ pub fn split(ui: &Rc<Ui>) {
     }
     let texts = {
         let doc = page.doc.borrow();
-        if doc.selection().ranges.len() > 1 || doc.selection().current().width() > 1 && !doc.selection().is_one_merged_cell(doc.sheet()) {
+        if doc.selection().ranges.len() > 1 || doc.selection().current().width() > 1 {
             return ui.toast(&t!("Select texts from a single column"));
         }
         doc.texts()

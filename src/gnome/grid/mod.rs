@@ -212,6 +212,8 @@ mod imp {
         pub copied: RefCell<Option<(u64, Vec<RangeRef>)>>,
         /// Las próximas celdas que se elijan toman el formato copiado.
         pub painting: Cell<bool>,
+        /// El aviso de que se está copiando un formato.
+        pub hint: RefCell<Option<adw::Toast>>,
         pub editor: gtk::TextView,
         pub buffer: gtk::TextBuffer,
         pub edit: RefCell<Option<edit::Edit>>,
@@ -252,6 +254,7 @@ mod imp {
                 object: Default::default(),
                 copied: Default::default(),
                 painting: Default::default(),
+                hint: Default::default(),
                 editor,
                 buffer,
                 edit: Default::default(),
@@ -468,9 +471,17 @@ impl Grid {
         true
     }
 
+    /// El aviso se quita al aplicar el formato o al cancelar.
+    pub fn set_hint(&self, toast: Option<adw::Toast>) {
+        if let Some(old) = self.imp().hint.replace(toast) {
+            old.dismiss();
+        }
+    }
+
     /// Lo seleccionado toma el formato copiado.
     pub(super) fn paint_format(&self) {
         if self.imp().painting.replace(false) {
+            self.set_hint(None);
             self.set_copied(false);
             self.run("edit.formatPainter", serde_json::json!({"apply": true}));
         }
@@ -478,6 +489,7 @@ impl Grid {
 
     pub(super) fn cancel_format(&self) {
         if self.imp().painting.replace(false) {
+            self.set_hint(None);
             self.set_copied(false);
             self.set_cursor_from_name(None);
             if let Some(doc) = self.doc() {

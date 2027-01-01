@@ -541,8 +541,11 @@ impl Ui {
                 }
             }),
             ("copy-format", |ui| {
-                if ui.page().is_some_and(|p| p.grid.take_format()) {
-                    ui.toast(&t!("Select the cells to apply the formatting to. Escape cancels."));
+                if let Some(page) = ui.page().filter(|p| p.grid.take_format()) {
+                    let hint = t!("Select the cells to apply the formatting to. Escape cancels.");
+                    let toast = adw::Toast::builder().title(hint).use_markup(false).build();
+                    ui.toasts.add_toast(toast.clone());
+                    page.grid.set_hint(Some(toast));
                 }
             }),
             ("sort", |ui| tidy::sort(ui)),
@@ -796,8 +799,7 @@ impl Ui {
     }
 
     pub fn toast(&self, text: &str) {
-        let toast = adw::Toast::builder().title(text).use_markup(false).build();
-        self.toasts.add_toast(toast);
+        self.toasts.add_toast(adw::Toast::builder().title(text).use_markup(false).build());
     }
 
     pub fn new_document(self: &Rc<Self>) {
