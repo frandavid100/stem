@@ -1553,3 +1553,9 @@ msgstr "Gráficos e imágenes, uno tras otro"
 
 msgid "{object} in {cell}"
 msgstr "{object}, en {cell}"
+
+msgid "{name}: on"
+msgstr "{name}: sí"
+
+msgid "{name}: off"
+msgstr "{name}: no"
