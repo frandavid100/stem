@@ -1685,3 +1685,147 @@ msgstr "Valores permitidos"
 
 msgid "Keep Editing"
 msgstr "Seguir editando"
+
+msgid "Selected Cells"
+msgstr "Celdas seleccionadas"
+
+msgid "Selected Cells ({cells})"
+msgstr "Celdas seleccionadas ({cells})"
+
+msgid "Whole Workbook"
+msgstr "Todo el libro"
+
+msgid "Continue"
+msgstr "Continuar"
+
+msgid "The pages could not be prepared"
+msgstr "No se han podido preparar las páginas"
+
+msgid "Only the first {n} pages are included"
+msgstr "Solo se incluyen las primeras {n} páginas"
+
+msgid "There is nothing to print"
+msgstr "No hay nada que imprimir"
+
+msgid "Insert Data"
+msgstr "Insertar un dato"
+
+msgid "Letter"
+msgstr "Carta"
+
+msgid "Legal"
+msgstr "Oficio (Legal)"
+
+msgid "Paper Size"
+msgstr "Tamaño del papel"
+
+msgid "Orientation"
+msgstr "Orientación"
+
+msgid "Portrait"
+msgstr "Vertical"
+
+msgid "Landscape"
+msgstr "Horizontal"
+
+msgid "Margins"
+msgstr "Márgenes"
+
+msgid "Normal"
+msgstr "Normales"
+
+msgid "Narrow"
+msgstr "Estrechos"
+
+msgid "Wide"
+msgstr "Anchos"
+
+msgid "in"
+msgstr "pulg."
+
+msgid "cm"
+msgstr "cm"
+
+msgid "Actual Size"
+msgstr "Tamaño real"
+
+msgid "Fit to Width"
+msgstr "Ajustar al ancho"
+
+msgid "All on One Page"
+msgstr "Todo en una página"
+
+msgid "{wide} × {tall} Pages"
+msgstr "{wide} × {tall} páginas"
+
+msgid "As in the File"
+msgstr "Como en el archivo"
+
+msgid "Scale"
+msgstr "Escala"
+
+msgid "Cells, Such as A1:F40"
+msgstr "Celdas, por ejemplo A1:F40"
+
+msgid "Print Only Some Cells"
+msgstr "Imprimir solo unas celdas"
+
+msgid "Rows, Such as 1:2"
+msgstr "Filas, por ejemplo 1:2"
+
+msgid "Columns, Such as A:B"
+msgstr "Columnas, por ejemplo A:B"
+
+msgid "Repeat Rows on Every Page"
+msgstr "Repetir filas en todas las páginas"
+
+msgid "Header"
+msgstr "Encabezado"
+
+msgid "Footer"
+msgstr "Pie de página"
+
+msgid "This file has other headers or footers for the first page or the even pages. They stay as they are."
+msgstr "Este archivo tiene otros encabezados o pies para la primera página o las pares. Se quedan como están."
+
+msgid "Page Setup"
+msgstr "Preparar página"
+
+msgid "Page Setup…"
+msgstr "Preparar página…"
+
+msgid "1 page"
+msgstr "1 página"
+
+msgid "{n} pages"
+msgstr "{n} páginas"
+
+msgid "Page Number"
+msgstr "Número de página"
+
+msgid "Number of Pages"
+msgstr "Total de páginas"
+
+msgid "Sheet Name"
+msgstr "Nombre de la hoja"
+
+msgid "File Name"
+msgstr "Nombre del archivo"
+
+msgid "Date"
+msgstr "Fecha"
+
+msgid "Sheet"
+msgstr "Hoja"
+
+msgid "Folder"
+msgstr "Carpeta"
+
+msgid "Custom Margins"
+msgstr "Personalizados"
+
+msgid "Total"
+msgstr "Total"
+
+msgid "Middle"
+msgstr "Centro"

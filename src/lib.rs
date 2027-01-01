@@ -12,6 +12,7 @@ pub mod local;
 pub mod look;
 pub mod memory;
 mod paste;
+pub mod printing;
 pub mod reach;
 pub mod recovery;
 pub mod search;

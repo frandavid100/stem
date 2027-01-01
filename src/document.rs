@@ -1,5 +1,5 @@
 //! Un libro abierto: una sesión del motor, su archivo y lo que se perdería al guardarlo.
-use crate::{disk, formula_text, i18n, inherit, limits::{self, Choice, Refusal}, local, memory, paste, reach};
+use crate::{disk, formula_text, i18n, inherit, limits::{self, Choice, Refusal}, local, memory, paste, printing::{self, What}, reach};
 use gridcraft_core::{CellRef, RangeRef, Region, Value, parse, region};
 use gridcraft_engine::{DocState, EngineError, Selection, Session, Trust, compare::Compare, display, formula::FormulaLocale, io};
 use gridcraft_engine::cmd::data::{FilterChoice, filter_choices};
@@ -103,6 +103,15 @@ fn chart_words(wb: &mut Workbook) {
         [t!("Linear"), t!("Exponential"), t!("Logarithmic"), t!("Polynomial"), t!("Power"), t!("Moving Average of {}")].map(Into::into);
 }
 
+/// Sin decirle nada, el motor pone todas las hojas en papel Carta.
+fn usual_paper(wb: &mut Workbook) {
+    for i in 0..wb.sheets.len() {
+        if let Some(sheet) = wb.sheet_mut(i) {
+            sheet.print.paper = printing::usual_paper().into();
+        }
+    }
+}
+
 impl Document {
     pub fn blank(title: String) -> Document {
         let mut session = new_session();
@@ -110,7 +119,9 @@ impl Document {
         // El motor nombra la primera hoja en inglés; en un libro nuevo no hay nada que deshacer.
         let _ = session.execute("sheet.rename", json!({"sheet": 0, "name": crate::t!("Sheet1")}));
         if let Some(d) = session.active_mut() {
-            chart_words(Arc::make_mut(&mut d.wb));
+            let wb = Arc::make_mut(&mut d.wb);
+            chart_words(wb);
+            usual_paper(wb);
             d.undo.clear();
             d.saved = d.wb.clone();
         }
@@ -162,6 +173,10 @@ impl Document {
         let name = path.to_string_lossy().into_owned();
         let (mut wb, warnings) = read(&name, bytes, password)?;
         chart_words(&mut wb);
+        // Estos no dicen en qué papel van.
+        if matches!(io::FileKind::from_path(&name), Some(io::FileKind::Csv | io::FileKind::Tsv)) {
+            usual_paper(&mut wb);
+        }
         let mut session = new_session();
         let mut calc = gridcraft_calc::Calc::new();
         wb.source_path = source.and_then(|p| io::source_path(p.to_str()?));
@@ -268,6 +283,16 @@ impl Document {
         let done = match id {
             "formulas.autoSum" => self.auto_sum(params)?,
             "chart.trendline" => self.trendline(&params)?,
+            "home.insertSheet" => {
+                // En el mismo papel que la hoja en la que se estaba.
+                let paper = self.sheet().print.paper.clone();
+                let insert = |s: &mut Session| {
+                    let done = s.execute(id, params)?;
+                    s.execute("pageLayout.size", json!({"paper": paper}))?;
+                    Ok(done)
+                };
+                self.session.grouped("Insert Sheet", insert).map_err(|e| explain(&e))?
+            }
             "edit.paste" if self.is_foreign(&params) => self.paste_text(params)?,
             _ => self.session.execute(id, params).map_err(|e| explain(&e))?,
         };
@@ -732,13 +757,10 @@ impl Document {
         self.run("data.filterBy", params)
     }
 
-    /// Escribe el libro. `path` pasa a ser su archivo solo si se ha escrito entero.
-    /// Escribe todas las hojas en un PDF.
-    pub fn export_pdf(&mut self, path: &Path) -> Result<(), String> {
-        use base64::Engine;
-        let made = self.session.execute("file.print", json!({"sheets": "all"})).map_err(|e| explain(&e))?;
-        let pdf = base64::engine::general_purpose::STANDARD.decode(made["base64"].as_str().unwrap_or_default()).map_err(|e| e.to_string())?;
-        disk::write(path, &pdf).map_err(|e| disk_error(&e))
+    /// El libro como está ahora, para imprimirlo o hacer un PDF aparte.
+    pub fn to_print(&self, what: What) -> printing::Job {
+        let path = self.path.as_deref().map(|p| p.to_string_lossy().into_owned()).unwrap_or_default();
+        printing::Job { wb: self.wb().clone(), title: self.title.clone(), path, what }
     }
 
     /// El libro como se escribe en un archivo, que conserva su cálculo manual aunque aquí se
@@ -751,6 +773,7 @@ impl Document {
         wb
     }
 
+    /// Escribe el libro. `path` pasa a ser su archivo solo si se ha escrito entero.
     pub fn save(&mut self, path: &Path) -> Result<(), String> {
         let name = path.to_str().ok_or_else(|| crate::t!("The file name is not valid"))?;
         let wb = self.to_write();
@@ -910,6 +933,11 @@ fn explain(error: &EngineError) -> String {
         Some(name) => crate::t!("This sheet has a table named “{name}”, and there is already another one in the workbook.", name = name),
         None => i18n::tr(error),
     }
+}
+
+/// Escribe un PDF, entero o nada.
+pub fn write_pdf(path: &Path, bytes: &[u8]) -> Result<(), String> {
+    disk::write(path, bytes).map_err(|e| disk_error(&e))
 }
 
 /// Un fallo del disco, para quien no sabe qué es un «os error 13».

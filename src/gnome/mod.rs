@@ -6,6 +6,7 @@ mod dialogs;
 mod files;
 mod grid;
 mod limits;
+mod printing;
 mod recent;
 mod review;
 mod sidebar;
