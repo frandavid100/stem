@@ -5,7 +5,10 @@ use super::{
 };
 use adw::prelude::*;
 use gtk::{gio, glib};
-use posy_ui::{Color, ElementMenu, Group, Page, Palette, Placement, Tool, Toolbar, icons};
+use posy_ui::{
+    Color, ElementMenu, Group, LazyMenu, Page, Palette, Placement, Tool, Toolbar, icons,
+    menu::{fill_when_opened, set_lazy_menu_model},
+};
 use serde_json::{Value as Json, json};
 use std::{
     cell::Cell,
@@ -158,12 +161,16 @@ fn menu_button(icon: &str, tooltip: String) -> gtk::MenuButton {
 }
 
 fn popover(rows: &[&gtk::Widget]) -> gtk::Popover {
+    gtk::Popover::builder().child(&padded(rows)).build()
+}
+
+fn padded(rows: &[&gtk::Widget]) -> gtk::Box {
     let content = gtk::Box::new(gtk::Orientation::Vertical, 9);
     for m in [gtk::Box::set_margin_top, gtk::Box::set_margin_bottom, gtk::Box::set_margin_start, gtk::Box::set_margin_end] {
         m(&content, 6);
     }
     rows.iter().for_each(|w| content.append(*w));
-    gtk::Popover::builder().child(&content).build()
+    content
 }
 
 fn row(widgets: &[&gtk::Widget]) -> gtk::Box {
@@ -272,7 +279,7 @@ impl Bar {
         section(&border_menu, [border(t!("Top"), "top"), border(t!("Bottom"), "bottom"), border(t!("Left"), "left"), border(t!("Right"), "right")]);
         section(&border_menu, [border(t!("Double at Bottom"), "doubleBottom")]);
         section(&border_menu, [border(t!("No Borders"), "none")]);
-        borders.set_menu_model(Some(&border_menu));
+        set_lazy_menu_model(&borders, &border_menu);
 
         let align_h = [
             toggle("format-justify-left-symbolic", t!("Align Left")),
@@ -323,7 +330,7 @@ impl Bar {
                 .map(|(label, f)| run_item(label, "run", "formulas.autoSum", json!({"function": f}))),
         );
         section(&sum_menu, [gio::MenuItem::new(Some(&t!("All Functions…")), Some("win.functions"))]);
-        sum.set_menu_model(Some(&sum_menu));
+        set_lazy_menu_model(&sum, &sum_menu);
 
         // Resumen de la selección.
         let stat = gtk::Label::builder().css_classes(["stats"]).build();
@@ -672,7 +679,7 @@ fn elements(ui: &Rc<Ui>) -> Vec<Tool> {
     let menu = |id, icon, label: String, items: Vec<gio::MenuItem>| {
         let (button, model) = (menu_button(icon, label.clone()), gio::Menu::new());
         section(&model, items);
-        button.set_menu_model(Some(&model));
+        set_lazy_menu_model(&button, &model);
         Tool::new(id, icon, &label, &button)
     };
     let engine = |id, icon, label: String, action: &str, command: &str| {
@@ -682,46 +689,60 @@ fn elements(ui: &Rc<Ui>) -> Vec<Tool> {
         Tool::new(id, icon, &label, &button)
     };
     let style = menu_button("stem-table-style-symbolic", t!("Table Style"));
-    style.set_popover(Some(&popover(&[table_styles(ui).upcast_ref()])));
+    let (styles, weak) = (gtk::Popover::new(), Rc::downgrade(ui));
+    fill_when_opened(&styles, move |styles| {
+        if let Some(ui) = weak.upgrade() {
+            styles.set_child(Some(&padded(&[table_styles(&ui).upcast_ref()])));
+        }
+    });
+    style.set_popover(Some(&styles));
     let types = chart_types().map(|(label, kind)| run_item(label, "run-chart", "chart.changeType", json!({"type": kind}))).collect();
     let parts = std::iter::once(item(t!("Title…"), "win.chart-title")).chain(chart_elements().map(|(label, action)| item(label, action))).chain([item(t!("Trendline…"), "win.chart-trendline"), item(t!("Error Bars…"), "win.chart-errors")]).collect();
     let positions = image_positions().map(|(label, mode)| run_item(label, "run-image", "object.setAnchorMode", json!({"mode": mode}))).into();
 
     let options = gtk::Button::builder().icon_name("document-properties-symbolic").css_classes(["flat"]).action_name("win.shape-options").build();
 
-    let note = ElementMenu::new(&t!("Note"));
-    note.home().command(&t!("Edit Note…"), "win.note-edit");
-    command(note.home(), t!("Delete Note"), "run-note", "review.deleteComment", json!({}));
-    note.insert().command(&t!("Insert Note…"), "win.note-add");
-    let link = ElementMenu::new(&t!("Link"));
-    link.home().command(&t!("Edit Link…"), "win.link-edit");
-    command(link.home(), t!("Remove Link"), "run-link", "edit.clearHyperlinks", json!({}));
-    link.insert().command(&t!("Insert Link…"), "win.link-add");
+    // Se crean al abrirlos: son más de la mitad de lo que cuesta la barra al arrancar.
+    let weak = Rc::downgrade(ui);
+    let table = LazyMenu::new(&t!("Table"), move |menu| {
+        if let Some(ui) = weak.upgrade() {
+            fill_table_menu(menu, &ui);
+        }
+    });
+    let note = LazyMenu::new(&t!("Note"), |note| {
+        note.home().command(&t!("Edit Note…"), "win.note-edit");
+        command(note.home(), t!("Delete Note"), "run-note", "review.deleteComment", json!({}));
+        note.insert().command(&t!("Insert Note…"), "win.note-add");
+    });
+    let link = LazyMenu::new(&t!("Link"), |link| {
+        link.home().command(&t!("Edit Link…"), "win.link-edit");
+        command(link.home(), t!("Remove Link"), "run-link", "edit.clearHyperlinks", json!({}));
+        link.insert().command(&t!("Insert Link…"), "win.link-add");
+    });
 
     let symbol = gtk::Button::builder().icon_name("face-smile-symbolic").action_name("win.symbols").css_classes(["flat"]).build();
 
     vec![
-        Tool::menu("table", icons::TABLE, &table_menu(ui)).of("table"),
+        Tool::lazy_menu("table", icons::TABLE, &table).of("table"),
         Tool::new("table-style", "stem-table-style-symbolic", &t!("Table Style"), &style).only_of("table"),
         Tool::toggle("table-total", "stem-table-total-symbolic", &t!("Total Row"), "win.table-total").only_of("table"),
-        Tool::menu("chart", icons::CHART, &chart_menu()).of("chart"),
+        Tool::lazy_menu("chart", icons::CHART, &LazyMenu::new(&t!("Chart"), fill_chart_menu)).of("chart"),
         menu("chart-type", "stem-chart-type-symbolic", t!("Chart Type"), types).only_of("chart"),
         menu("chart-elements", "stem-chart-elements-symbolic", t!("Chart Elements"), parts).only_of("chart"),
         engine("chart-swap", "stem-swap-symbolic", t!("Swap Rows and Columns"), "win.run-chart", "chart.switchRowColumn").only_of("chart"),
-        Tool::menu("image", icons::IMAGE, &image_menu()).of("image"),
+        Tool::lazy_menu("image", icons::IMAGE, &LazyMenu::new(&t!("Image"), fill_image_menu)).of("image"),
         menu("image-position", icons::IMAGE_POSITION, t!("Image Position"), positions).only_of("image"),
         engine("image-delete", "user-trash-symbolic", t!("Delete Image"), "win.run-image", "object.delete").only_of("image"),
-        Tool::menu("shape", icons::SHAPE, &shape_menu()).of("shape"),
+        Tool::lazy_menu("shape", icons::SHAPE, &LazyMenu::new(&t!("Text Box or Shape"), fill_shape_menu)).of("shape"),
         Tool::new("shape-options", "document-properties-symbolic", &t!("Shape Options…"), &options).only_of("shape"),
         engine("shape-delete", "user-trash-symbolic", t!("Delete Shape"), "win.run-object", "object.delete").only_of("shape"),
-        Tool::menu("note", icons::COMMENT, &note).placed(Placement::More),
-        Tool::menu("link", icons::LINK, &link).placed(Placement::More),
+        Tool::lazy_menu("note", icons::COMMENT, &note).placed(Placement::More),
+        Tool::lazy_menu("link", icons::LINK, &link).placed(Placement::More),
         Tool::new("symbol", "face-smile-symbolic", &t!("Symbols and Emoji…"), &symbol).placed(Placement::More),
     ]
 }
 
-fn table_menu(ui: &Rc<Ui>) -> ElementMenu {
-    let menu = ElementMenu::new(&t!("Table"));
+fn fill_table_menu(menu: &ElementMenu, ui: &Rc<Ui>) {
     menu.submenu(&t!("Style")).widget(&table_styles(ui));
     let rows = menu.submenu(&t!("Rows and Columns"));
     for (label, action) in [
@@ -744,7 +765,6 @@ fn table_menu(ui: &Rc<Ui>) -> ElementMenu {
     command(menu.home(), t!("Convert to Normal Cells"), "run-table", "table.convertToRange", json!({}));
     command(menu.insert(), t!("Insert Table"), "run-no-table", "insert.table", json!({}));
     menu.insert().command(&t!("Data from Other Files…"), "win.data-insert");
-    menu
 }
 
 /// Muestras de los estilos de tabla de Excel: claros, medios y oscuros, uno por color del tema.
@@ -818,8 +838,7 @@ fn chart_elements() -> [(String, &'static str); 3] {
     [(t!("Legend"), "win.chart-legend"), (t!("Data Labels"), "win.chart-labels"), (t!("Grid Lines"), "win.chart-grid")]
 }
 
-fn chart_menu() -> ElementMenu {
-    let menu = ElementMenu::new(&t!("Chart"));
+fn fill_chart_menu(menu: &ElementMenu) {
     let types = menu.submenu(&t!("Type"));
     chart_types().for_each(|(label, kind)| command(&types, label, "run-chart", "chart.changeType", json!({"type": kind})));
     let elements = menu.submenu(&t!("Elements"));
@@ -832,30 +851,26 @@ fn chart_menu() -> ElementMenu {
     command(menu.home(), t!("Swap Rows and Columns"), "run-chart", "chart.switchRowColumn", json!({}));
     command(menu.home(), t!("Delete Chart"), "run-chart", "object.delete", json!({}));
     command(menu.insert(), t!("Insert Chart"), "run-cells", "insert.recommendedCharts", json!({}));
-    menu
 }
 
 fn image_positions() -> [(String, &'static str); 3] {
     [(t!("Move and Resize with Cells"), "moveAndSize"), (t!("Move with Cells"), "moveOnly"), (t!("Fixed"), "absolute")]
 }
 
-fn image_menu() -> ElementMenu {
-    let menu = ElementMenu::new(&t!("Image"));
+fn fill_image_menu(menu: &ElementMenu) {
     let position = menu.submenu(&t!("Position"));
     for (label, mode) in image_positions() {
         command(&position, label, "run-image", "object.setAnchorMode", json!({"mode": mode}));
     }
     command(menu.home(), t!("Delete Image"), "run-image", "object.delete", json!({}));
     menu.insert().command(&t!("Insert Image…"), "win.picture");
-    menu
 }
 
 pub fn shape_flips() -> [(String, &'static str); 2] {
     [(t!("Flip Horizontally"), "horizontal"), (t!("Flip Vertically"), "vertical")]
 }
 
-fn shape_menu() -> ElementMenu {
-    let menu = ElementMenu::new(&t!("Text Box or Shape"));
+fn fill_shape_menu(menu: &ElementMenu) {
     menu.home().command(&t!("Edit Text"), "win.shape-text");
     menu.home().command(&t!("Shape Options…"), "win.shape-options");
     for (label, way) in shape_flips() {
@@ -866,7 +881,6 @@ fn shape_menu() -> ElementMenu {
     for (label, kind) in std::iter::once((t!("Text Box"), "textBox")).chain(names.into_iter().zip(shapes::KINDS)) {
         menu.insert().command_with(&label, "win.insert-shape", Some(&kind.to_variant()));
     }
-    menu
 }
 
 #[cfg(test)]

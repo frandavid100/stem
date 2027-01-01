@@ -250,7 +250,6 @@ impl Form {
         let titles = [t!("Left"), t!("Right"), t!("Top"), t!("Bottom")];
         let sides: [adw::SpinRow; 4] = std::array::from_fn(|i| {
             let row = adw::SpinRow::with_range(0.0, 20.0 * unit, 0.1);
-            hear::name_number(&row);
             row.set_digits(2);
             row.set_title(&format!("{} ({name})", titles[i]));
             row.set_value(f64::from(before.margins[i]) * unit);
@@ -269,7 +268,6 @@ impl Form {
         let (fits, names): (Vec<Fit>, Vec<String>) = fits.into_iter().unzip();
         let fit = combo(t!("Scale"), &names, fits.iter().position(|f| *f == now).unwrap_or_default());
         let percent = adw::SpinRow::with_range(10.0, 400.0, 5.0);
-        hear::name_number(&percent);
         percent.set_title(&t!("Percentage"));
         percent.set_value(before.scale.into());
 

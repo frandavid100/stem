@@ -3,7 +3,6 @@ use adw::prelude::*;
 use gtk::{
     AccessibleRole,
     accessible::{Property, State},
-    glib,
 };
 
 /// Cada diálogo se presenta con su título.
@@ -36,20 +35,6 @@ pub fn row(child: &impl IsA<gtk::Widget>, name: &str, more: &str) -> gtk::ListBo
     let row = gtk::ListBoxRow::builder().child(child).build();
     row.update_property(&[Property::Label(name), Property::Description(more)]);
     row
-}
-
-/// El número de una fila se llama como ella; si no, solo se oye la cifra.
-pub fn name_number(row: &adw::SpinRow) {
-    let Some(number) = find(row.upcast_ref(), &|w| w.is::<gtk::SpinButton>()) else { return };
-    // libadwaita manda leerlo con otro nombre, que gana a este.
-    number.reset_relation(gtk::AccessibleRelation::LabelledBy);
-    let name = glib::clone!(
-        #[weak]
-        number,
-        move |row: &adw::SpinRow| number.update_property(&[Property::Label(&row.title())])
-    );
-    name(row);
-    row.connect_title_notify(name);
 }
 
 /// Señala un campo que no se entiende, también para quien no ve el color.
