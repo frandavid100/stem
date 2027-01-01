@@ -604,3 +604,72 @@ fn subtotals_speed() {
         println!("{rows} filas, {groups} grupos: {} ms", t.elapsed().as_millis());
     }
 }
+
+#[test]
+fn a_color_rule_changes_without_touching_the_others() {
+    use stem::{
+        core::RangeRef,
+        engine::cf::CfCache,
+        model::{CfOperator, CfRule, CfValueKind},
+        rules::{self, Choice, When},
+    };
+    let path = std::env::temp_dir().join(format!("stem-reglas-{}.xlsx", std::process::id()));
+    let mut doc = Document::blank("Prueba".into());
+    for (i, n) in [3, 5, 8, 10].iter().enumerate() {
+        doc.enter(0, CellRef::new(i as u32, 0), &n.to_string(), false, false).unwrap();
+    }
+    let ranges = |text: &str| rules::read_ranges(text).unwrap();
+    let choice = |when, a: &str| Choice { when, values: [a.into(), String::new()], count: 2, period: "today".into(), style: rules::styles()[2].1.clone() };
+    let lit = |doc: &Document| {
+        let mut cache = CfCache::new();
+        (0..4).map(|r| cache.look(doc.wb(), 0, CellRef::new(r, 0)).is_some_and(|l| l.style.is_some())).collect::<Vec<_>>()
+    };
+    let area = ranges("A1:A4");
+    let less = doc.rule_of(&choice(When::Is(CfOperator::Less), "5"), cell("A1"), &area, None).unwrap();
+    doc.add_rule(area.clone(), less).unwrap();
+    assert_eq!(lit(&doc), [true, false, false, false]);
+    doc.add_rule(ranges("A1:A4"), rules::bars()[0].1.clone()).unwrap();
+    doc.add_rule(ranges("A1:A4"), rules::scales()[0].1.clone()).unwrap();
+    doc.add_rule(ranges("A1:A4"), rules::dots(true)).unwrap();
+    assert!(doc.rule_of(&choice(When::Contains, ""), cell("A1"), &area, None).is_err());
+    assert!(doc.rule_of(&choice(When::Formula, "=A1>("), cell("A1"), &area, None).is_err());
+    assert!(rules::read_ranges("hola!").is_err());
+    doc.save(&path).unwrap();
+    let mut doc = Document::open(&path, None).unwrap();
+    let before = doc.sheet().cond_formats.clone();
+    let order: Vec<_> = doc.rules().iter().map(|(_, r)| doc.describe_rule(r)).collect();
+    assert_eq!(order.len(), 4);
+
+    // Una regla leída de un archivo ofrece el mismo color con el que se creó.
+    let (index, rule) = doc.rules().into_iter().next_back().map(|(i, r)| (i, r.clone())).unwrap();
+    let was = doc.rule_choice(&rule).unwrap();
+    assert_eq!((was.when, was.values[0].as_str(), &was.style), (When::Is(CfOperator::Less), "5", &rules::styles()[2].1));
+
+    // Cambiar los límites de una no toca las demás, y se deshace de una vez.
+    let new = doc.rule_of(&Choice { values: ["9".into(), String::new()], ..was }, cell("A1"), &area, Some(&rule)).unwrap();
+    doc.change_rule(index, area.clone(), new).unwrap();
+    assert_eq!(lit(&doc), [true, true, true, false]);
+    let others = |list: &[stem::model::CondFormat]| list.iter().enumerate().filter(|(i, _)| *i != index).map(|(_, r)| r.clone()).collect::<Vec<_>>();
+    assert_eq!(others(&doc.sheet().cond_formats), others(&before));
+    doc.run("edit.undo", serde_json::json!({})).unwrap();
+    assert_eq!(doc.sheet().cond_formats, before);
+
+    // Otro color conserva el eje y los límites de las barras.
+    let bars = doc.rules().into_iter().find(|(_, r)| matches!(r.rule, CfRule::DataBar { .. })).map(|(i, r)| (i, r.clone())).unwrap();
+    let CfRule::DataBar { look, max, .. } = &bars.1.rule else { unreachable!() };
+    assert!(look.as_ref().is_some_and(|l| l.auto_min && l.negative.is_some()));
+    let CfRule::DataBar { look: kept, max: kept_max, .. } = rules::recolored(&bars.1.rule, &rules::bars()[1].1) else { unreachable!() };
+    assert_eq!((&kept, &kept_max), (look, max));
+    assert_eq!(*max, CfValueKind::Max);
+
+    // Una fórmula sigue mirando lo mismo al cambiar las celdas.
+    let formula = doc.rule_of(&choice(When::Formula, "=A1>$A$2"), cell("A1"), &ranges("A2:A4"), None).unwrap();
+    assert!(matches!(&formula, CfRule::Expression { formula, .. } if formula == "A2>$A$2"), "{formula:?}");
+    let count = doc.rules().len();
+    doc.add_rule(vec![RangeRef::parse("A2:A4").unwrap()], formula).unwrap();
+    assert_eq!(doc.rules()[0].1.priority, 1);
+    let first = doc.rules()[0].0;
+    doc.remove_rule(first).unwrap();
+    assert_eq!(doc.rules().len(), count);
+    std::fs::remove_file(&path).unwrap();
+}
