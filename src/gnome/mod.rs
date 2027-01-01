@@ -4,11 +4,13 @@ mod check;
 mod check_books;
 mod dialogs;
 mod files;
+mod functions;
 mod grid;
 mod limits;
 mod printing;
 mod recent;
 mod review;
+mod rules;
 mod sidebar;
 mod start;
 mod ui;
@@ -75,7 +77,13 @@ textview.cell-editor { padding: 1px 3px; }
 .tool-bar { padding: 6px; }
 .tool-bar separator { margin: 6px 3px; }
 .swatch { padding: 2px; min-width: 24px; min-height: 24px; border-radius: 6px; }
+.menu-row { padding: 6px 10px; min-height: 24px; font-weight: normal; border-radius: 6px; }
+.rule-sample { border-radius: 4px; }
+.rule-choice { padding: 3px; min-height: 24px; min-width: 24px; }
+.rule-choice:checked { background: none; box-shadow: inset 0 0 0 2px @accent_color; }
 .completion row { padding: 5px 6px; }
+.completion label.signature { padding: 5px 10px 0 10px; }
+.completion label.dim-label { padding: 5px 10px; }
 .cell-hint { padding: 6px 9px; border-radius: 9px; background: @popover_bg_color; color: @popover_fg_color; box-shadow: 0 1px 5px 1px alpha(black, 0.12), 0 0 0 1px alpha(black, 0.08); }
 .sheet-list row { padding: 9px 6px 8px 6px; margin-bottom: 4px; }
 .stats { font-feature-settings: \"tnum\"; font-weight: normal; }
@@ -97,7 +105,7 @@ pub fn run() -> glib::ExitCode {
         // Al imprimir y en los PDF, la letra del libro o una de sus mismos anchos.
         stem::engine::cmd::print::use_installed_fonts(true);
         // La prueba con muchos archivos no deja copias por recuperar.
-        if ["STEM_CHECK", "STEM_CHECK_BOOKS"].iter().all(|v| std::env::var_os(v).is_none()) || std::env::var_os("STEM_CHECK_KILL").is_some() {
+        if ["STEM_CHECK", "STEM_CHECK_BOOKS"].iter().all(|v| std::env::var_os(v).is_none()) || ["STEM_CHECK_KILL", "STEM_CHECK_SESSION"].iter().any(|v| std::env::var_os(v).is_some()) {
             start::watch();
         }
         gtk::Window::set_default_icon_name(app_id());
