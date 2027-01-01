@@ -254,7 +254,7 @@ pub fn chart_title(ui: &Rc<Ui>) {
 
 /// Las barras de error verticales de una serie, o de todas a la vez.
 pub fn chart_errors(ui: &Rc<Ui>) {
-    use stem::model::chart_look::ErrorAmount as Amount;
+    use stem::model::ErrorAmount as Amount;
     const KINDS: [&str; 5] = ["standardError", "standardDeviation", "percentage", "fixedValue", "cells"];
     let Some(page) = ui.page() else { return };
     let Some(object) = page.grid.selected_object() else { return };
@@ -266,20 +266,14 @@ pub fn chart_errors(ui: &Rc<Ui>) {
         let series = stem::document::error_series(chart);
         let data = gridcraft_chart::resolve(doc.wb(), doc.sheet_index(), chart);
         let names: Vec<String> = series.iter().map(|i| data.series.get(*i).map(|s| s.name.clone()).unwrap_or_default()).collect();
-        let look = gridcraft_xlsx::chart_look(doc.wb(), doc.sheet(), chart);
         let read = |i: &usize| -> Option<Bars> {
-            let bars = look.as_ref()?.series.get(*i)?.errors.iter().find(|e| !e.across)?;
-            let cells = |a: &Option<Amount>| if let Some(Amount::Each(cells)) = a { cells.clone() } else { String::new() };
-            Some(match bars.plus.as_ref().or(bars.minus.as_ref())? {
-                Amount::StandardError => (1, None, String::new(), String::new()),
-                Amount::Deviation(n) => (2, Some(*n), String::new(), String::new()),
-                Amount::Share(n) => (3, Some(*n * 100.0), String::new(), String::new()),
-                Amount::Fixed(n) => (4, Some(*n), String::new(), String::new()),
-                Amount::Each(_) => {
-                    let (plus, minus) = (cells(&bars.plus), cells(&bars.minus));
-                    let minus = if minus == plus { String::new() } else { minus };
-                    (5, None, plus, minus)
-                }
+            let none = String::new;
+            Some(match &chart.series.get(*i)?.error_bars.iter().find(|e| !e.across)?.amount {
+                Amount::StandardError => (1, None, none(), none()),
+                Amount::StandardDeviation(n) => (2, Some(*n), none(), none()),
+                Amount::Percentage(n) => (3, Some(*n), none(), none()),
+                Amount::Fixed(n) => (4, Some(*n), none(), none()),
+                Amount::Cells { plus, minus } => (5, None, plus.clone().unwrap_or_default(), minus.clone().filter(|m| Some(m) != plus.as_ref()).unwrap_or_default()),
             })
         };
         let bars: Vec<Option<Bars>> = series.iter().map(read).collect();
@@ -380,7 +374,9 @@ pub fn chart_errors(ui: &Rc<Ui>) {
                 params["value"] = value.into();
             }
             if kind == 5 {
-                params["plus"] = plus.into();
+                if !plus.is_empty() {
+                    params["plus"] = plus.into();
+                }
                 if !minus.is_empty() {
                     params["minus"] = minus.into();
                 }
