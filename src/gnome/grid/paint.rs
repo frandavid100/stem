@@ -1198,9 +1198,18 @@ pub(super) fn family(name: &str) -> Rc<str> {
     } else {
         &["Adwaita Sans", "Inter", "Cantarell", "Liberation Sans"]
     };
-    // Estas no tienen equivalente en el sistema, y Carlito es la que cuadra con sus anchos.
-    let like_calibri = ["Aptos", "Aptos Narrow", "Aptos Display", "Calibri Light"].iter().any(|f| f.eq_ignore_ascii_case(name));
-    let shown = if like_calibri && !installed(name) && installed("Carlito") { "Carlito" } else if name.starts_with(LAST) || found(name) { name } else { others.iter().copied().find(|f| found(f)).unwrap_or(name) };
+    // Estas no tienen equivalente en el sistema, o pone una más ancha. Estas otras cuadran con sus anchos.
+    const ALIKE: [(&str, &[&str]); 3] = [
+        ("Carlito", &["Aptos", "Aptos Narrow", "Aptos Display", "Calibri Light", "Arial Narrow", "Gill Sans MT"]),
+        (
+            "Liberation Sans",
+            &["Tahoma", "MS Sans Serif", "Microsoft Sans Serif", "Helv", "Geneva", "Univers", "Segoe UI", "System", "Trebuchet MS", "Arial Bold", "Arial MT", "Arial (W1)", "Arial Cyr", "Arial Unicode MS"],
+        ),
+        (LAST, &["Verdana", "MS Reference Sans Serif"]),
+    ];
+    let alike = ALIKE.iter().find(|(_, all)| all.iter().any(|f| f.eq_ignore_ascii_case(name))).map(|(like, _)| *like);
+    let alike = alike.filter(|like| !installed(name) && installed(like));
+    let shown = if let Some(like) = alike { like } else if name.starts_with(LAST) || found(name) { name } else { others.iter().copied().find(|f| found(f)).unwrap_or(name) };
     let shown: Rc<str> = shown.into();
     KNOWN.with_borrow_mut(|k| k.insert(name.to_string(), shown.clone()));
     shown

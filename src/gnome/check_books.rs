@@ -517,8 +517,8 @@ fn charts(mut doc: Document, file: &Path, out: &Path) {
 }
 
 /// Con `STEM_CHECK_LOOK` solo deja una imagen del principio de la hoja que se ve al abrir cada libro,
-/// para compararla con la de otro programa. Un número elige la hoja; `chart` y `shape`, el primer gráfico
-/// o la primera forma del libro.
+/// para compararla con la de otro programa. Un número elige la hoja; `chart`, `shape`, `slicer` y `note`,
+/// el primer gráfico del libro, la primera forma, el primer segmentador o la primera nota a la vista.
 fn look(ui: &Rc<Ui>, doc: Document, file: &Path, out: &Path) {
     ui.window.set_default_size(1360, 860);
     ui.add_page(doc);
@@ -530,6 +530,8 @@ fn look(ui: &Rc<Ui>, doc: Document, file: &Path, out: &Path) {
         let at = match which.as_str() {
             "chart" => s.charts.first()?.anchor.cell,
             "shape" => s.shapes.first()?.anchor.cell,
+            "slicer" => s.kept_objects.iter().find(|o| o.slicer.is_some())?.anchor.cell,
+            "note" => *s.comments.iter().find(|(_, c)| c.visible && !c.threaded)?.0,
             _ => return None,
         };
         (s.visibility == stem::model::Visibility::Visible).then_some((i, at))

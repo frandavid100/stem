@@ -23,7 +23,7 @@ Stem keeps what it can't edit instead of throwing it away, and warns you when it
 | Charts | Yes | In part | Yes, also when you edit the chart: [see below](#editing-a-chart) |
 | Sheets that are only a chart | Yes | No | Yes |
 | Pivot tables | Yes, as last updated | No | Yes |
-| Slicers and timelines | Yes | No | Yes. Stem asks before saving if one would be lost because its table changed |
+| Slicers and timelines | Yes | No | Yes. Stem asks before saving if one would be lost because its table has new values or another source |
 | Shapes and text boxes | Yes | Inserting them, and changing their place, text, font, fill and outline. The font changes for the whole text at once | Yes |
 | Grouped shapes, diagrams, form controls, embedded objects | Yes | No | Yes |
 | Macros (`.xlsm`) | No | No | Yes, but they never run. A copy saved as `.xlsx` doesn't have them |
