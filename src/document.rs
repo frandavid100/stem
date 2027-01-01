@@ -95,6 +95,14 @@ fn new_session() -> Session {
     session
 }
 
+/// Lo que los gráficos llaman a las series y a las líneas de tendencia sin nombre, en el idioma de la aplicación.
+fn chart_words(wb: &mut Workbook) {
+    use crate::t;
+    wb.unnamed_series = t!("Series").into();
+    wb.trendline_names =
+        [t!("Linear"), t!("Exponential"), t!("Logarithmic"), t!("Polynomial"), t!("Power"), t!("Moving Average of {}")].map(Into::into);
+}
+
 impl Document {
     pub fn blank(title: String) -> Document {
         let mut session = new_session();
@@ -102,7 +110,7 @@ impl Document {
         // El motor nombra la primera hoja en inglés; en un libro nuevo no hay nada que deshacer.
         let _ = session.execute("sheet.rename", json!({"sheet": 0, "name": crate::t!("Sheet1")}));
         if let Some(d) = session.active_mut() {
-            Arc::make_mut(&mut d.wb).unnamed_series = crate::t!("Series").into();
+            chart_words(Arc::make_mut(&mut d.wb));
             d.undo.clear();
             d.saved = d.wb.clone();
         }
@@ -153,7 +161,7 @@ impl Document {
     fn load(path: &Path, source: Option<&Path>, bytes: &[u8], password: Option<&str>) -> Result<Document, OpenError> {
         let name = path.to_string_lossy().into_owned();
         let (mut wb, warnings) = read(&name, bytes, password)?;
-        wb.unnamed_series = crate::t!("Series").into();
+        chart_words(&mut wb);
         let mut session = new_session();
         let mut calc = gridcraft_calc::Calc::new();
         wb.source_path = source.and_then(|p| io::source_path(p.to_str()?));
