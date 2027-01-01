@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8" standalone="yes"?><!-- sparkle-sign-warning:
+IMPORTANT: This file was signed by Sparkle. Any modifications to this file requires re-signing this file with generate_appcast or sign_update! The signed signature will be embedded at the end of this file.
+--><rss xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle" version="2.0">
+<channel>
+<title>Stem</title>
+<item>
+<title>0.1.0-beta.1</title>
+<pubDate>Fri, 01 Jan 2027 09:35:24 -0000</pubDate>
+<sparkle:version>100.1001.1</sparkle:version>
+<sparkle:shortVersionString>0.1.0-beta.1</sparkle:shortVersionString>
+<sparkle:minimumSystemVersion>15.0</sparkle:minimumSystemVersion>
+<sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
+<description xml:lang="en"><![CDATA[<ul><li>Editing a chart that came in a file changes only what you edit. Before, it could lose its axis limits, labels, fonts or error bars.</li><li>Charts can have error bars, and trendline equations are next to their line.</li><li>CSV files with codes such as 00A keep them as text instead of turning them into times.</li><li>Changing a cell in a very large sheet takes much less memory.</li><li>Workbooks with many formulas that read a large pivot table open in a few seconds.</li></ul>]]></description>
+<description xml:lang="es"><![CDATA[<ul><li>Editar un gráfico que venía en un archivo cambia solo lo que editas. Antes podía perder los límites de los ejes, las etiquetas, la letra o las barras de error.</li><li>Los gráficos pueden tener barras de error, y las ecuaciones de las líneas de tendencia están junto a su línea.</li><li>Los archivos CSV con códigos como 00A los conservan como texto en vez de convertirlos en horas.</li><li>Cambiar una celda en una hoja muy grande ocupa mucha menos memoria.</li><li>Los libros con muchas fórmulas que leen una tabla dinámica grande se abren en unos segundos.</li></ul>]]></description>
+<enclosure url="https://github.com/frandavid100/stem/releases/download/v0.1.0-beta.1-macos.1/Stem-0.1.0-beta.1-macos.1-arm64.zip" length="32834372" type="application/octet-stream" sparkle:edSignature="O5iQQgxSwGuKPJ6t0XQGAhbqpKR+CdSMaU0ZV5zC9TROK/q0sRlC1XclBKk4MLvHZlLy1+cghUZDEpPsmdjFAw=="></enclosure>
+</item>
+</channel>
+</rss><!-- sparkle-signatures:
+edSignature: EpMS6Hq19nx0A81OUNCiPdyJMtd+Aw8K9fWGzPZnkg6YBCwXAl3ZzrGic5WZkv+daVqB6TfplhyJMiXx3nbiAg==
+length: 2257
+-->
