@@ -200,7 +200,7 @@ impl Grid {
                 }
                 // La primera tecla la escribe el propio editor, con su método de entrada.
                 grid.start_edit(Mode::Enter, true);
-                if !matches!(key, gdk::Key::KP_Decimal | gdk::Key::KP_Separator) || !grid.editor_key(key, state, true) {
+                if grid.is_editing() && (!matches!(key, gdk::Key::KP_Decimal | gdk::Key::KP_Separator) || !grid.editor_key(key, state, true)) {
                     controller.forward(&grid.imp().editor);
                 }
                 glib::Propagation::Stop
@@ -937,7 +937,9 @@ impl Grid {
             }
             Key::semicolon => {
                 self.start_edit(Mode::Enter, true);
-                self.write_today();
+                if self.is_editing() {
+                    self.write_today();
+                }
             }
             Key::d => {
                 self.run("edit.fillDown", json!({}));

@@ -292,6 +292,7 @@ impl Bar {
             [(t!("Sum"), "SUM"), (t!("Average"), "AVERAGE"), (t!("Count Numbers"), "COUNT"), (t!("Maximum"), "MAX"), (t!("Minimum"), "MIN")]
                 .map(|(label, f)| run_item(label, "run", "formulas.autoSum", json!({"function": f}))),
         );
+        section(&sum_menu, [gio::MenuItem::new(Some(&t!("All Functions…")), Some("win.functions"))]);
         sum.set_menu_model(Some(&sum_menu));
 
         // Resumen de la selección.
