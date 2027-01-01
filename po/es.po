@@ -1923,6 +1923,48 @@ msgstr "Total"
 msgid "Middle"
 msgstr "Centro"
 
+msgid "Math"
+msgstr "Matemáticas"
+
+msgid "Logic"
+msgstr "Lógica"
+
+msgid "Date and Time"
+msgstr "Fecha y hora"
+
+msgid "Lookup"
+msgstr "Búsqueda"
+
+msgid "Statistics"
+msgstr "Estadística"
+
+msgid "Finance"
+msgstr "Finanzas"
+
+msgid "Information"
+msgstr "Información"
+
+msgid "Databases"
+msgstr "Bases de datos"
+
+msgid "Engineering"
+msgstr "Ingeniería"
+
+msgid "Compatibility with Older Files"
+msgstr "Compatibilidad con archivos antiguos"
+
+msgid "All Functions"
+msgstr "Todas las funciones"
+
+msgid "All Functions…"
+msgstr "Todas las funciones…"
+
+msgid "Search Functions"
+msgstr "Buscar funciones"
+
+msgid "No Results Found"
+msgstr "Sin resultados"
+
 msgid "Above Average"
 msgstr "Por encima de la media"
 

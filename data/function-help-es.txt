@@ -1,0 +1,516 @@
+ABS|Valor absoluto de un número.
+ACCRINT|Interés acumulado de un valor que paga intereses periódicos.
+ACCRINTM|Interés acumulado de un valor que paga intereses al vencimiento.
+ACOS|Arcocoseno, en radianes.
+ACOSH|Coseno hiperbólico inverso.
+ACOT|Arcocotangente, en radianes (de 0 a pi).
+ACOTH|Cotangente hiperbólica inversa.
+ADDRESS|Dirección de una celda, como texto, a partir de su fila y su columna.
+AGGREGATE|Suma, promedio u otro cálculo que puede pasar por alto filas ocultas y errores.
+AMORDEGRC|Amortización decreciente francesa, con un coeficiente según la vida del bien.
+AMORLINC|Amortización lineal francesa, prorrateada en el primer período.
+AND|VERDADERO si se cumplen todas las condiciones.
+ARABIC|Convierte un número romano en un número normal.
+AREAS|Número de áreas de una referencia.
+ARRAYTOTEXT|Convierte una matriz en texto, separada por comas o escrita como constante.
+ASC|Convierte caracteres de ancho completo en caracteres de ancho medio.
+ASIN|Arcoseno, en radianes.
+ASINH|Seno hiperbólico inverso.
+ATAN|Arcotangente, en radianes.
+ATAN2|Ángulo del punto (x, y) con el eje x, en radianes.
+ATANH|Tangente hiperbólica inversa.
+AVEDEV|Promedio de las desviaciones absolutas respecto a la media.
+AVERAGE|Media aritmética de los números.
+AVERAGEA|Media que cuenta el texto como 0 y los valores lógicos como 1 o 0.
+AVERAGEIF|Media de las celdas que cumplen una condición.
+AVERAGEIFS|Media de las celdas que cumplen todas las condiciones.
+BAHTTEXT|Escribe un número con palabras en tailandés, en bahts.
+BASE|Escribe un número en otra base, con ceros delante si hace falta.
+BESSELI|Función de Bessel modificada de primera especie, I_n(x).
+BESSELJ|Función de Bessel de primera especie, J_n(x).
+BESSELK|Función de Bessel modificada de segunda especie, K_n(x).
+BESSELY|Función de Bessel de segunda especie, Y_n(x).
+BETA.DIST|Densidad o probabilidad de la distribución beta.
+BETA.INV|Inversa de la distribución beta acumulada.
+BETADIST|Probabilidad beta acumulada.
+BETAINV|Inversa de la distribución beta acumulada.
+BIN2DEC|Convierte un número binario en decimal.
+BIN2HEX|Convierte un número binario en hexadecimal.
+BIN2OCT|Convierte un número binario en octal.
+BINOM.DIST|Probabilidad binomial.
+BINOM.DIST.RANGE|Probabilidad de que el número de éxitos esté en un intervalo.
+BINOM.INV|Menor número de éxitos cuya probabilidad binomial acumulada llega a alfa.
+BINOMDIST|Probabilidad binomial.
+BITAND|«Y» bit a bit de dos enteros no negativos.
+BITLSHIFT|Desplaza los bits de un número hacia la izquierda.
+BITOR|«O» bit a bit de dos enteros no negativos.
+BITRSHIFT|Desplaza los bits de un número hacia la derecha.
+BITXOR|«O» exclusivo bit a bit de dos enteros no negativos.
+BYCOL|Aplica una función LAMBDA a cada columna.
+BYROW|Aplica una función LAMBDA a cada fila.
+CEILING|Redondea hacia arriba hasta un múltiplo de la cifra indicada.
+CEILING.MATH|Redondea hacia arriba hasta el entero o el múltiplo más cercano.
+CEILING.PRECISE|Redondea hacia el infinito positivo hasta un múltiplo.
+CELL|Información sobre una celda.
+CHAR|Carácter que corresponde a un código de Windows-1252.
+CHIDIST|Probabilidad de chi cuadrado de la cola derecha.
+CHIINV|Inversa de la distribución chi cuadrado de la cola derecha.
+CHISQ.DIST|Densidad o probabilidad de chi cuadrado de la cola izquierda.
+CHISQ.DIST.RT|Probabilidad de chi cuadrado de la cola derecha.
+CHISQ.INV|Inversa de la distribución chi cuadrado de la cola izquierda.
+CHISQ.INV.RT|Inversa de la distribución chi cuadrado de la cola derecha.
+CHISQ.TEST|Prueba de independencia de chi cuadrado.
+CHITEST|Prueba de independencia de chi cuadrado.
+CHOOSE|Elige un valor de la lista por su posición.
+CHOOSECOLS|Elige columnas de una matriz por su posición; las negativas cuentan desde el final.
+CHOOSEROWS|Elige filas de una matriz por su posición; las negativas cuentan desde el final.
+CLEAN|Quita de un texto los caracteres que no se pueden imprimir.
+CODE|Código de Windows-1252 del primer carácter de un texto.
+COLUMN|Número de columna de una referencia.
+COLUMNS|Número de columnas de una matriz o un rango.
+COMBIN|Número de combinaciones sin repetición.
+COMBINA|Número de combinaciones con repetición.
+COMPLEX|Forma un número complejo, como texto, con sus partes real e imaginaria.
+CONCAT|Une textos y todas las celdas de los rangos, sin separador.
+CONCATENATE|Une varios textos en uno.
+CONFIDENCE|Margen del intervalo de confianza, con la distribución normal.
+CONFIDENCE.NORM|Margen del intervalo de confianza, con la distribución normal.
+CONFIDENCE.T|Margen del intervalo de confianza, con la distribución t de Student.
+CONVERT|Convierte una medida de una unidad a otra.
+CORREL|Coeficiente de correlación de dos conjuntos de datos.
+COS|Coseno de un ángulo en radianes.
+COSH|Coseno hiperbólico.
+COT|Cotangente de un ángulo en radianes.
+COTH|Cotangente hiperbólica.
+COUNT|Cuenta los números.
+COUNTA|Cuenta los valores que no están vacíos.
+COUNTBLANK|Cuenta las celdas vacías y las que tienen un texto vacío.
+COUNTIF|Cuenta las celdas que cumplen una condición.
+COUNTIFS|Cuenta las celdas que cumplen todas las condiciones.
+COUPDAYBS|Días desde el inicio del período del cupón hasta la liquidación.
+COUPDAYS|Días del período del cupón en el que cae la liquidación.
+COUPDAYSNC|Días desde la liquidación hasta el cupón siguiente.
+COUPNCD|Fecha del cupón siguiente a la liquidación.
+COUPNUM|Número de cupones entre la liquidación y el vencimiento.
+COUPPCD|Fecha del cupón anterior a la liquidación.
+COVAR|Covarianza de la población de dos conjuntos de datos.
+COVARIANCE.P|Covarianza de la población de dos conjuntos de datos.
+COVARIANCE.S|Covarianza de la muestra de dos conjuntos de datos.
+CRITBINOM|Menor número de éxitos cuya probabilidad binomial acumulada llega a alfa.
+CSC|Cosecante de un ángulo en radianes.
+CSCH|Cosecante hiperbólica.
+CUBEKPIMEMBER|Propiedad de un indicador clave de un cubo (no disponible; da #N/D).
+CUBEMEMBER|Miembro o tupla de un cubo (no disponible; da #N/D).
+CUBEMEMBERPROPERTY|Propiedad de un miembro de un cubo (no disponible; da #N/D).
+CUBERANKEDMEMBER|Miembro de un conjunto de un cubo por su posición (no disponible; da #N/D).
+CUBESET|Conjunto de miembros de un cubo (no disponible; da #N/D).
+CUBESETCOUNT|Número de elementos de un conjunto de un cubo (no disponible; da #N/D).
+CUBEVALUE|Valor agregado de un cubo (no disponible; da #N/D).
+CUMIPMT|Intereses pagados en total entre dos períodos.
+CUMPRINC|Capital devuelto en total entre dos períodos.
+DATE|Forma una fecha con el año, el mes y el día.
+DATEDIF|Años, meses o días completos entre dos fechas. Unidades: Y, M, D, MD, YM o YD.
+DATEVALUE|Convierte en fecha una fecha escrita como texto.
+DAVERAGE|Media de un campo en los registros que cumplen los criterios.
+DAY|Día del mes de una fecha.
+DAYS|Número de días entre dos fechas.
+DAYS360|Días entre dos fechas en un año de 360 días, con el método de EE. UU. o el europeo.
+DB|Amortización de un período con saldo fijo decreciente.
+DBCS|Convierte caracteres de ancho medio en caracteres de ancho completo (aquí no los cambia).
+DCOUNT|Cuenta los números de un campo en los registros que cumplen los criterios.
+DCOUNTA|Cuenta las celdas no vacías de un campo en los registros que cumplen los criterios.
+DDB|Amortización de un período con saldo doblemente decreciente u otro factor.
+DEC2BIN|Convierte un número decimal en binario.
+DEC2HEX|Convierte un número decimal en hexadecimal.
+DEC2OCT|Convierte un número decimal en octal.
+DECIMAL|Lee como número un texto escrito en otra base.
+DEGREES|Convierte radianes en grados.
+DELTA|Da 1 si dos números son iguales y 0 si no lo son.
+DEVSQ|Suma de los cuadrados de las desviaciones respecto a la media.
+DGET|Valor de un campo en el único registro que cumple los criterios.
+DISC|Tasa de descuento de un valor.
+DMAX|Número mayor de un campo en los registros que cumplen los criterios.
+DMIN|Número menor de un campo en los registros que cumplen los criterios.
+DOLLAR|Escribe un número como texto con formato de moneda.
+DOLLARDE|Convierte en decimal un precio escrito como fracción.
+DOLLARFR|Convierte en fracción un precio decimal.
+DPRODUCT|Multiplica los números de un campo en los registros que cumplen los criterios.
+DROP|Quita filas o columnas del principio o del final de una matriz.
+DSTDEV|Desviación estándar de la muestra de un campo en los registros que cumplen los criterios.
+DSTDEVP|Desviación estándar de la población de un campo en los registros que cumplen los criterios.
+DSUM|Suma los números de un campo en los registros que cumplen los criterios.
+DURATION|Duración de Macaulay de un valor con intereses periódicos.
+DVAR|Varianza de la muestra de un campo en los registros que cumplen los criterios.
+DVARP|Varianza de la población de un campo en los registros que cumplen los criterios.
+ECMA.CEILING|Redondea hacia arriba hasta un múltiplo de la cifra indicada.
+EDATE|Fecha que cae un número de meses antes o después de otra.
+EFFECT|Tasa anual efectiva, a partir de la nominal y los períodos de capitalización.
+ENCODEURL|Prepara un texto para usarlo en una dirección web.
+EOMONTH|Último día del mes que está un número de meses antes o después.
+ERF|Función de error entre 0 y un límite, o entre dos límites.
+ERF.PRECISE|Función de error entre 0 y x.
+ERFC|Función de error complementaria.
+ERFC.PRECISE|Función de error complementaria.
+ERROR.TYPE|Número que identifica un error, o #N/D si no hay ninguno.
+EUROCONVERT|Convierte entre el euro y las antiguas monedas de sus países, con el cambio fijo.
+EVEN|Redondea hasta el entero par más cercano, alejándose de cero.
+EXACT|VERDADERO si dos textos son idénticos, también en mayúsculas y minúsculas.
+EXP|El número e elevado a una potencia.
+EXPAND|Amplía una matriz al tamaño indicado y rellena las celdas nuevas.
+EXPON.DIST|Densidad o probabilidad de la distribución exponencial.
+EXPONDIST|Densidad o probabilidad de la distribución exponencial.
+F.DIST|Densidad o probabilidad de la distribución F de la cola izquierda.
+F.DIST.RT|Probabilidad F de la cola derecha.
+F.INV|Inversa de la distribución F de la cola izquierda.
+F.INV.RT|Inversa de la distribución F de la cola derecha.
+F.TEST|Probabilidad, con dos colas, de que dos varianzas no sean distintas.
+FACT|Factorial de un número.
+FACTDOUBLE|Factorial doble de un número.
+FALSE|El valor lógico FALSO.
+FDIST|Probabilidad F de la cola derecha.
+FILTER|Deja solo las filas o columnas que cumplen una condición.
+FILTERXML|Saca datos de un XML con XPath (no disponible; da #¡VALOR!).
+FIND|Posición de un texto dentro de otro; distingue mayúsculas de minúsculas.
+FINDB|Como ENCONTRAR, pero cuenta bytes.
+FINV|Inversa de la distribución F de la cola derecha.
+FISHER|Transformación de Fisher.
+FISHERINV|Inversa de la transformación de Fisher.
+FIXED|Redondea un número y lo escribe como texto con decimales fijos.
+FLOOR|Redondea hacia abajo hasta un múltiplo de la cifra indicada.
+FLOOR.MATH|Redondea hacia abajo hasta el entero o el múltiplo más cercano.
+FLOOR.PRECISE|Redondea hacia el infinito negativo hasta un múltiplo.
+FORECAST|Predice un valor siguiendo una tendencia lineal.
+FORECAST.ETS|Predice un valor con suavizado exponencial, teniendo en cuenta la estacionalidad.
+FORECAST.ETS.CONFINT|Margen de confianza de una predicción de PRONOSTICO.ETS.
+FORECAST.ETS.SEASONALITY|Longitud del patrón que se repite en una serie temporal.
+FORECAST.ETS.STAT|Dato estadístico del modelo de PRONOSTICO.ETS, del 1 al 8.
+FORECAST.LINEAR|Predice un valor siguiendo una tendencia lineal.
+FORMULATEXT|La fórmula de una celda, como texto.
+FREQUENCY|Cuenta cuántos valores caen en cada intervalo.
+FTEST|Probabilidad, con dos colas, de que dos varianzas no sean distintas.
+FV|Valor futuro de una inversión con pagos e interés constantes.
+FVSCHEDULE|Valor futuro de un capital tras aplicar varios tipos de interés seguidos.
+GAMMA|La función gamma.
+GAMMA.DIST|Densidad o probabilidad de la distribución gamma.
+GAMMA.INV|Inversa de la distribución gamma acumulada.
+GAMMADIST|Densidad o probabilidad de la distribución gamma.
+GAMMAINV|Inversa de la distribución gamma acumulada.
+GAMMALN|Logaritmo natural de la función gamma.
+GAMMALN.PRECISE|Logaritmo natural de la función gamma.
+GAUSS|Probabilidad de que un valor normal estándar esté entre la media y z.
+GCD|Máximo común divisor.
+GEOMEAN|Media geométrica de números positivos.
+GESTEP|Da 1 si un número llega al valor indicado y 0 si no llega.
+GETPIVOTDATA|Un valor de una tabla dinámica, según el campo y los elementos.
+GROUPBY|Agrupa filas por sus campos y calcula un resultado de cada grupo.
+GROWTH|Valores de una curva de crecimiento exponencial.
+HARMEAN|Media armónica de números positivos.
+HEX2BIN|Convierte un número hexadecimal en binario.
+HEX2DEC|Convierte un número hexadecimal en decimal.
+HEX2OCT|Convierte un número hexadecimal en octal.
+HLOOKUP|Busca un valor en la primera fila de una tabla y da el de otra fila en la misma columna.
+HOUR|Hora (de 0 a 23) de un momento del día.
+HSTACK|Coloca matrices una al lado de otra.
+HYPERLINK|Crea un enlace, con el texto que se quiera enseñar.
+HYPGEOM.DIST|Probabilidad hipergeométrica.
+HYPGEOMDIST|Probabilidad hipergeométrica de un número exacto de éxitos.
+IF|Da un valor si se cumple una condición y otro si no se cumple.
+IFERROR|Da otro valor si el primero es un error.
+IFNA|Da otro valor si el primero es #N/D.
+IFS|Da el valor que acompaña a la primera condición que se cumple.
+IMABS|Módulo de un número complejo.
+IMAGINARY|Parte imaginaria de un número complejo.
+IMARGUMENT|Ángulo de un número complejo, en radianes.
+IMCONJUGATE|Conjugado de un número complejo.
+IMCOS|Coseno de un número complejo.
+IMCOSH|Coseno hiperbólico de un número complejo.
+IMCOT|Cotangente de un número complejo.
+IMCSC|Cosecante de un número complejo.
+IMCSCH|Cosecante hiperbólica de un número complejo.
+IMDIV|Cociente de dos números complejos.
+IMEXP|Exponencial de un número complejo.
+IMLN|Logaritmo natural de un número complejo.
+IMLOG10|Logaritmo en base 10 de un número complejo.
+IMLOG2|Logaritmo en base 2 de un número complejo.
+IMPOWER|Eleva un número complejo a una potencia.
+IMPRODUCT|Producto de números complejos.
+IMREAL|Parte real de un número complejo.
+IMSEC|Secante de un número complejo.
+IMSECH|Secante hiperbólica de un número complejo.
+IMSIN|Seno de un número complejo.
+IMSINH|Seno hiperbólico de un número complejo.
+IMSQRT|Raíz cuadrada de un número complejo.
+IMSUB|Diferencia de dos números complejos.
+IMSUM|Suma de números complejos.
+IMTAN|Tangente de un número complejo.
+INDEX|El elemento, la fila o la columna de una matriz en la posición indicada.
+INDIRECT|La referencia que nombra un texto.
+INFO|Información sobre el programa y el sistema.
+INT|Redondea hacia abajo hasta el entero más cercano.
+INTERCEPT|Punto en el que la recta de regresión corta el eje y.
+INTRATE|Tasa de interés de un valor en el que se invierte todo el capital.
+IPMT|Parte de intereses de un pago concreto.
+IRR|Tasa interna de retorno de flujos de caja periódicos.
+ISBLANK|VERDADERO si la celda está vacía.
+ISERR|VERDADERO si el valor es un error distinto de #N/D.
+ISERROR|VERDADERO si el valor es un error.
+ISEVEN|VERDADERO si la parte entera de un número es par.
+ISFORMULA|VERDADERO si la celda tiene una fórmula.
+ISLOGICAL|VERDADERO si el valor es VERDADERO o FALSO.
+ISNA|VERDADERO si el valor es el error #N/D.
+ISNONTEXT|VERDADERO si el valor no es texto.
+ISNUMBER|VERDADERO si el valor es un número.
+ISO.CEILING|Redondea hacia el infinito positivo hasta un múltiplo.
+ISODD|VERDADERO si la parte entera de un número es impar.
+ISOMITTED|VERDADERO si no se ha dado ese argumento de una función LAMBDA.
+ISOWEEKNUM|Número de la semana de una fecha, según la norma ISO 8601.
+ISPMT|Intereses de un período en un préstamo con devoluciones de capital iguales.
+ISREF|VERDADERO si el valor es una referencia.
+ISTEXT|VERDADERO si el valor es texto.
+JIS|Convierte caracteres de ancho medio en caracteres de ancho completo (aquí no los cambia).
+KURT|Curtosis de una muestra.
+LAMBDA|Crea una función propia que se puede reutilizar.
+LARGE|El número mayor, el segundo mayor, el tercero… según k.
+LCM|Mínimo común múltiplo.
+LEFT|Los primeros caracteres de un texto.
+LEFTB|Como IZQUIERDA, pero cuenta bytes.
+LEN|Número de caracteres de un texto.
+LENB|Como LARGO, pero cuenta bytes.
+LET|Pone nombre a resultados intermedios para usarlos en el cálculo.
+LINEST|Coeficientes de la recta de mínimos cuadrados y, si se piden, sus estadísticas.
+LN|Logaritmo natural.
+LOG|Logaritmo en la base indicada; si no se indica, en base 10.
+LOG10|Logaritmo en base 10.
+LOGEST|Coeficientes de la curva exponencial y, si se piden, sus estadísticas.
+LOGINV|Inversa de la distribución lognormal acumulada.
+LOGNORM.DIST|Densidad o probabilidad lognormal.
+LOGNORM.INV|Inversa de la distribución lognormal acumulada.
+LOGNORMDIST|Probabilidad lognormal acumulada.
+LOOKUP|Búsqueda aproximada en una fila o una columna ordenada.
+LOWER|Pasa un texto a minúsculas.
+MAKEARRAY|Crea una matriz con una función LAMBDA.
+MAP|Aplica una función LAMBDA a cada valor.
+MATCH|Posición de un valor en una fila o una columna.
+MAX|El número mayor.
+MAXA|El valor mayor; cuenta el texto como 0 y los valores lógicos como 1 o 0.
+MAXIFS|El valor mayor de las celdas que cumplen todas las condiciones.
+MDETERM|Determinante de una matriz cuadrada.
+MDURATION|Duración modificada de un valor con intereses periódicos.
+MEDIAN|El número que queda en el medio.
+MID|Caracteres de en medio de un texto.
+MIDB|Como EXTRAE, pero cuenta bytes.
+MIN|El número menor.
+MINA|El valor menor; cuenta el texto como 0 y los valores lógicos como 1 o 0.
+MINIFS|El valor menor de las celdas que cumplen todas las condiciones.
+MINUTE|Minuto (de 0 a 59) de un momento del día.
+MINVERSE|Inversa de una matriz cuadrada.
+MIRR|Tasa interna de retorno modificada, con interés distinto al pagar y al reinvertir.
+MMULT|Producto de dos matrices.
+MOD|Resto de una división, con el signo del divisor.
+MODE|El número que más se repite.
+MODE.MULT|Todos los números que más se repiten.
+MODE.SNGL|El número que más se repite.
+MONTH|Mes (de 1 a 12) de una fecha.
+MROUND|Redondea al múltiplo más cercano.
+MULTINOMIAL|Factorial de una suma dividido entre el producto de los factoriales.
+MUNIT|Matriz identidad del tamaño indicado.
+N|Convierte un valor en número: VERDADERO es 1 y lo que no es un número, 0.
+NA|El error #N/D.
+NEGBINOM.DIST|Probabilidad binomial negativa.
+NEGBINOMDIST|Probabilidad binomial negativa.
+NETWORKDAYS|Días laborables (de lunes a viernes) entre dos fechas, sin contar los festivos.
+NETWORKDAYS.INTL|Días laborables entre dos fechas, con el fin de semana que se elija.
+NOMINAL|Tasa anual nominal, a partir de la efectiva y los períodos de capitalización.
+NORM.DIST|Densidad o probabilidad acumulada de la distribución normal.
+NORM.INV|Inversa de la distribución normal acumulada.
+NORM.S.DIST|Densidad o probabilidad acumulada de la distribución normal estándar.
+NORM.S.INV|Inversa de la distribución normal estándar acumulada.
+NORMDIST|Densidad o probabilidad acumulada de la distribución normal.
+NORMINV|Inversa de la distribución normal acumulada.
+NORMSDIST|Probabilidad acumulada de la distribución normal estándar.
+NORMSINV|Inversa de la distribución normal estándar acumulada.
+NOT|Da la vuelta a un valor lógico.
+NOW|La fecha y la hora actuales.
+NPER|Número de períodos para pagar o reunir una cantidad.
+NPV|Valor neto actual de flujos de caja periódicos, con una tasa de descuento.
+NUMBERVALUE|Convierte un texto en número con los separadores indicados.
+OCT2BIN|Convierte un número octal en binario.
+OCT2DEC|Convierte un número octal en decimal.
+OCT2HEX|Convierte un número octal en hexadecimal.
+ODD|Redondea hasta el entero impar más cercano, alejándose de cero.
+ODDFPRICE|Precio por cada 100 de valor nominal con un primer período irregular.
+ODDFYIELD|Rendimiento de un valor con un primer período irregular.
+ODDLPRICE|Precio por cada 100 de valor nominal con un último período irregular.
+ODDLYIELD|Rendimiento de un valor con un último período irregular.
+OFFSET|Una referencia desplazada desde un punto de partida.
+OR|VERDADERO si se cumple al menos una condición.
+PDURATION|Períodos que necesita una inversión para llegar a un valor.
+PEARSON|Coeficiente de correlación de Pearson.
+PERCENTILE|Percentil k, con k entre 0 y 1, ambos incluidos.
+PERCENTILE.EXC|Percentil k, con k mayor que 0 y menor que 1.
+PERCENTILE.INC|Percentil k, con k entre 0 y 1, ambos incluidos.
+PERCENTOF|Qué parte del total suma un grupo de valores.
+PERCENTRANK|Posición relativa de un valor en los datos, como fracción.
+PERCENTRANK.EXC|Posición relativa de un valor en los datos, sin llegar a 0 ni a 1.
+PERCENTRANK.INC|Posición relativa de un valor en los datos, de 0 a 1.
+PERMUT|Número de permutaciones sin repetición.
+PERMUTATIONA|Número de permutaciones con repetición.
+PHI|Densidad de la distribución normal estándar.
+PHONETIC|Guía fonética (furigana) de un texto; aquí da el propio texto.
+PI|El número pi, con 15 cifras.
+PIVOTBY|Resume valores en una tabla, agrupados por filas y por columnas.
+PMT|Pago de cada período de un préstamo con pagos e interés constantes.
+POISSON|Probabilidad de Poisson.
+POISSON.DIST|Probabilidad de Poisson.
+POWER|Eleva un número a una potencia.
+PPMT|Parte de capital de un pago concreto.
+PRICE|Precio por cada 100 de valor nominal con intereses periódicos.
+PRICEDISC|Precio por cada 100 de valor nominal de un valor con descuento.
+PRICEMAT|Precio por cada 100 de valor nominal con intereses al vencimiento.
+PROB|Probabilidad de que los valores estén entre dos límites.
+PRODUCT|Multiplica todos los números.
+PROPER|Pone en mayúscula la primera letra de cada palabra y el resto en minúsculas.
+PV|Valor actual de una serie de pagos iguales.
+QUARTILE|Cuartil (de 0 a 4) de un conjunto de datos.
+QUARTILE.EXC|Cuartil (de 1 a 3) de un conjunto de datos, sin los extremos.
+QUARTILE.INC|Cuartil (de 0 a 4) de un conjunto de datos, con los extremos.
+QUOTIENT|Parte entera de una división.
+RADIANS|Convierte grados en radianes.
+RAND|Número al azar entre 0 y 1; cambia en cada cálculo.
+RANDARRAY|Crea una matriz de números al azar.
+RANDBETWEEN|Entero al azar entre dos números, ambos incluidos.
+RANK|Puesto de un número en una lista.
+RANK.AVG|Puesto de un número en una lista; los empates reciben el puesto medio.
+RANK.EQ|Puesto de un número en una lista; los empates comparten el mejor puesto.
+RATE|Tasa de interés por período de una serie de pagos.
+RECEIVED|Cantidad que se recibe al vencer un valor.
+REDUCE|Acumula una matriz en un solo valor.
+REGEXEXTRACT|Saca de un texto lo que coincide con una expresión regular.
+REGEXREPLACE|Cambia en un texto lo que coincide con una expresión regular.
+REGEXTEST|VERDADERO si una expresión regular coincide con alguna parte del texto.
+REPLACE|Cambia una parte de un texto según su posición.
+REPLACEB|Como REEMPLAZAR, pero cuenta bytes.
+REPT|Repite un texto varias veces.
+RIGHT|Los últimos caracteres de un texto.
+RIGHTB|Como DERECHA, pero cuenta bytes.
+ROMAN|Convierte un número en números romanos.
+ROUND|Redondea un número a los decimales indicados.
+ROUNDDOWN|Redondea un número hacia cero, a los decimales indicados.
+ROUNDUP|Redondea un número alejándose de cero, a los decimales indicados.
+ROW|Número de fila de una referencia.
+ROWS|Número de filas de una matriz o un rango.
+RRI|Tasa de interés equivalente al crecimiento de una inversión.
+RSQ|Cuadrado del coeficiente de correlación.
+SCAN|Acumula una matriz y da cada resultado intermedio.
+SEARCH|Posición de un texto dentro de otro; no distingue mayúsculas y admite comodines.
+SEARCHB|Como HALLAR, pero cuenta bytes.
+SEC|Secante de un ángulo en radianes.
+SECH|Secante hiperbólica.
+SECOND|Segundo (de 0 a 59) de un momento del día.
+SEQUENCE|Crea una matriz de números seguidos.
+SERIESSUM|Suma de una serie de potencias.
+SHEET|Número de la hoja.
+SHEETS|Número de hojas.
+SIGN|1 si el número es positivo, -1 si es negativo y 0 si es cero.
+SIN|Seno de un ángulo en radianes.
+SINH|Seno hiperbólico.
+SKEW|Asimetría de una muestra.
+SKEW.P|Asimetría de una población.
+SLN|Amortización lineal de un período.
+SLOPE|Pendiente de la recta de regresión.
+SMALL|El número menor, el segundo menor, el tercero… según k.
+SORT|Ordena las filas o las columnas de una matriz.
+SORTBY|Ordena una matriz según los valores de otras del mismo tamaño.
+SQRT|Raíz cuadrada.
+SQRTPI|Raíz cuadrada de un número multiplicado por pi.
+STANDARDIZE|Valor normalizado: cuántas desviaciones se aleja de la media.
+STDEV|Desviación estándar de la muestra.
+STDEV.P|Desviación estándar de la población.
+STDEV.S|Desviación estándar de la muestra.
+STDEVA|Desviación estándar de la muestra; cuenta el texto como 0 y los valores lógicos como 1 o 0.
+STDEVP|Desviación estándar de la población.
+STDEVPA|Desviación estándar de la población; cuenta el texto como 0 y los valores lógicos como 1 o 0.
+STEYX|Error típico de los valores de y que predice una regresión.
+SUBSTITUTE|Cambia un texto por otro; se puede elegir cuál de las veces que aparece.
+SUBTOTAL|Subtotal que puede pasar por alto las filas ocultas.
+SUM|Suma todos los números.
+SUMIF|Suma las celdas que cumplen una condición.
+SUMIFS|Suma las celdas que cumplen todas las condiciones.
+SUMPRODUCT|Multiplica los elementos que ocupan el mismo lugar y suma los productos.
+SUMSQ|Suma los cuadrados de los números.
+SUMX2MY2|Suma las diferencias de los cuadrados de los elementos que ocupan el mismo lugar.
+SUMX2PY2|Suma las sumas de los cuadrados de los elementos que ocupan el mismo lugar.
+SUMXMY2|Suma los cuadrados de las diferencias de los elementos que ocupan el mismo lugar.
+SWITCH|Compara un valor con una lista y da el resultado de la primera coincidencia.
+SYD|Amortización de un período por suma de dígitos.
+T|El valor, si es texto; si no, un texto vacío.
+T.DIST|Densidad o probabilidad t de Student de la cola izquierda.
+T.DIST.2T|Probabilidad t de Student con dos colas.
+T.DIST.RT|Probabilidad t de Student de la cola derecha.
+T.INV|Inversa de la distribución t de Student de la cola izquierda.
+T.INV.2T|Inversa de la distribución t de Student con dos colas.
+T.TEST|Probabilidad de la prueba t de Student.
+TAKE|Deja solo filas o columnas del principio o del final de una matriz.
+TAN|Tangente de un ángulo en radianes.
+TANH|Tangente hiperbólica.
+TBILLEQ|Rendimiento de una letra del Tesoro, equivalente al de un bono.
+TBILLPRICE|Precio por cada 100 de valor nominal de una letra del Tesoro.
+TBILLYIELD|Rendimiento de una letra del Tesoro.
+TDIST|Probabilidad t de Student con una o dos colas.
+TEXT|Escribe un número como texto con el formato indicado.
+TEXTAFTER|El texto que va después de un separador.
+TEXTBEFORE|El texto que va antes de un separador.
+TEXTJOIN|Une textos y rangos con un separador; puede saltarse las celdas vacías.
+TEXTSPLIT|Reparte un texto en columnas y filas según los separadores.
+TIME|Forma una hora con las horas, los minutos y los segundos.
+TIMEVALUE|Convierte en hora una hora escrita como texto.
+TINV|Inversa de la distribución t de Student con dos colas.
+TOCOL|Pone una matriz en una sola columna.
+TODAY|La fecha de hoy.
+TOROW|Pone una matriz en una sola fila.
+TRANSPOSE|Cambia las filas por las columnas.
+TREND|Valores de una tendencia lineal.
+TRIM|Quita los espacios de los extremos y los repetidos.
+TRIMMEAN|Media sin una parte de los valores más altos y más bajos.
+TRIMRANGE|Un rango sin las filas y columnas vacías de alrededor.
+TRUE|El valor lógico VERDADERO.
+TRUNC|Corta los decimales de un número, sin redondear.
+TTEST|Probabilidad de la prueba t de Student.
+TYPE|Tipo de un valor: 1 número, 2 texto, 4 lógico, 16 error y 64 matriz.
+UNICHAR|Carácter que corresponde a un código Unicode.
+UNICODE|Código Unicode del primer carácter de un texto.
+UNIQUE|Las filas o columnas distintas de una matriz, sin repetir.
+UPPER|Pasa un texto a mayúsculas.
+USDOLLAR|Escribe un número como texto con formato de moneda.
+VALUE|Convierte en número un texto que parece un número, una fecha o una hora.
+VALUETOTEXT|Convierte cualquier valor en texto.
+VAR|Varianza de la muestra.
+VAR.P|Varianza de la población.
+VAR.S|Varianza de la muestra.
+VARA|Varianza de la muestra; cuenta el texto como 0 y los valores lógicos como 1 o 0.
+VARP|Varianza de la población.
+VARPA|Varianza de la población; cuenta el texto como 0 y los valores lógicos como 1 o 0.
+VDB|Amortización con saldo decreciente entre los períodos que se indiquen.
+VLOOKUP|Busca un valor en la primera columna de una tabla y da el de otra columna en la misma fila.
+VSTACK|Coloca matrices una debajo de otra.
+WEBSERVICE|Trae datos de un servicio web (no disponible; da #¡VALOR!).
+WEEKDAY|Día de la semana de una fecha, como número.
+WEEKNUM|Número de la semana de una fecha dentro del año.
+WEIBULL|Densidad o probabilidad de Weibull.
+WEIBULL.DIST|Densidad o probabilidad de Weibull.
+WORKDAY|Fecha que cae un número de días laborables antes o después de otra.
+WORKDAY.INTL|Fecha que cae un número de días laborables antes o después, con el fin de semana que se elija.
+WRAPCOLS|Reparte una fila o una columna en columnas de la longitud indicada.
+WRAPROWS|Reparte una fila o una columna en filas de la longitud indicada.
+XIRR|Tasa interna de retorno de flujos de caja en fechas concretas.
+XLOOKUP|Busca un valor en una fila o una columna y da el que le corresponde en otra.
+XMATCH|Posición de un valor en una fila o una columna, con varias formas de buscar.
+XNPV|Valor neto actual de flujos de caja en fechas concretas.
+XOR|VERDADERO si se cumple un número impar de condiciones.
+YEAR|Año de una fecha.
+YEARFRAC|Parte del año que hay entre dos fechas.
+YIELD|Rendimiento de un valor con intereses periódicos.
+YIELDDISC|Rendimiento anual de un valor con descuento.
+YIELDMAT|Rendimiento anual de un valor con intereses al vencimiento.
+Z.TEST|Probabilidad de una cola de una prueba z.
+ZTEST|Probabilidad de una cola de una prueba z.
