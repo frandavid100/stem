@@ -7,6 +7,7 @@ mod files;
 mod grid;
 mod limits;
 mod printing;
+mod subtotals;
 mod recent;
 mod review;
 mod sidebar;

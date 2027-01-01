@@ -89,7 +89,7 @@ fn the_page_of_a_sheet_is_changed_at_once_and_kept_in_its_file() {
     assert_eq!(doc.sheet().print.paper, paper);
     assert!(!doc.is_dirty());
     let before = doc.sheet().print.clone();
-    assert_eq!(printing::changes(&before, &before), None);
+    assert_eq!(printing::changes(&before, &before, false), None);
     let after = PrintSettings {
         orientation: Orientation::Landscape,
         paper: "A3".into(),
@@ -102,7 +102,7 @@ fn the_page_of_a_sheet_is_changed_at_once_and_kept_in_its_file() {
         footer: "&CHola".into(),
         ..before.clone()
     };
-    doc.run("pageLayout.pageSetup", printing::changes(&before, &after).unwrap()).unwrap();
+    doc.run("pageLayout.pageSetup", printing::changes(&before, &after, false).unwrap()).unwrap();
     assert_eq!(doc.sheet().print, after);
     // Una hoja nueva va en el papel de la de al lado.
     doc.run("home.insertSheet", serde_json::json!({})).unwrap();
@@ -116,7 +116,7 @@ fn the_page_of_a_sheet_is_changed_at_once_and_kept_in_its_file() {
     std::fs::remove_file(&path).unwrap();
     assert_eq!(again.sheet().print, after);
 
-    doc.run("pageLayout.pageSetup", printing::changes(&after, &before).unwrap()).unwrap();
+    doc.run("pageLayout.pageSetup", printing::changes(&after, &before, false).unwrap()).unwrap();
     assert_eq!(doc.sheet().print, before);
 }
 
@@ -523,7 +523,7 @@ fn subtotals_are_put_redone_and_removed() {
     use stem::subtotals::{Choice, Function, list, scattered};
     let mut doc = sales();
     let found = list(&doc).unwrap();
-    assert!(!found.done && found.columns[2].numbers && !found.columns[1].numbers);
+    assert!(found.now.is_none() && found.columns[2].numbers && !found.columns[1].numbers);
     assert!(scattered(doc.wb(), doc.sheet(), found.range, 0));
     let before = doc.wb().clone();
     let steps = doc.state().undo.len();
@@ -537,7 +537,8 @@ fn subtotals_are_put_redone_and_removed() {
 
     // Otra vez, con otra función: sustituyen a los que había.
     let found = list(&doc).unwrap();
-    assert!(found.done);
+    let now = found.now.unwrap();
+    assert_eq!((now.by, now.function, now.columns), (0, Function::Sum, vec![2]));
     (choice.range, choice.function) = (found.range, Function::Count);
     doc.put_subtotals(&choice).unwrap();
     assert_eq!([value(&doc, "C4"), value(&doc, "C7"), value(&doc, "C8")], [Some(2.0), Some(2.0), Some(4.0)]);
@@ -568,27 +569,38 @@ fn blank_cells_stay_with_the_group_above() {
 }
 
 #[test]
+fn what_was_grouped_or_hidden_before_stays_so() {
+    use serde_json::json;
+    use stem::subtotals::{Choice, Function, list};
+    let mut doc = sales();
+    doc.run("data.sortAscending", json!({"range": "A1:C5", "column": "A"})).unwrap();
+    doc.run("data.group", json!({"rows": "2:5"})).unwrap();
+    doc.run("home.hideRows", json!({"rows": "3:3"})).unwrap();
+    let range = list(&doc).unwrap().range;
+    doc.put_subtotals(&Choice { range, by: 0, function: Function::Sum, columns: vec![2] }).unwrap();
+    // Lo que se cierra por sus subtotales sí se enseña al quitarlos.
+    doc.run("data.hideDetail", json!({"rows": "5:6", "level": 3})).unwrap();
+    let range = list(&doc).unwrap().range;
+    doc.remove_subtotals(range).unwrap();
+    let rows = &doc.sheet().rows;
+    assert!((1..5).all(|r| rows[&r].outline == 1), "{rows:?}");
+    assert_eq!((0..6).filter(|r| doc.sheet().is_row_hidden(*r)).collect::<Vec<_>>(), [2]);
+}
+
+/// Cuánto tarda en listas largas: `cargo test --release subtotals_speed -- --ignored --nocapture`.
+#[test]
 #[ignore]
 fn subtotals_speed() {
     use stem::subtotals::{Choice, Function, list};
     for (rows, groups) in [(2000u32, 200u32), (20000, 200), (20000, 2000)] {
         let mut text = String::from("a,b,c\n");
-        for i in 0..rows { text += &format!("n{:05},{i},{}\n", i / (rows / groups), i * 2); }
+        for i in 0..rows {
+            text += &format!("n{:05},{i},{}\n", i / (rows / groups), i * 2);
+        }
         let mut doc = Document::from_bytes("x.csv".as_ref(), text.as_bytes(), None).unwrap();
         let range = list(&doc).unwrap().range;
         let t = std::time::Instant::now();
         doc.put_subtotals(&Choice { range, by: 0, function: Function::Sum, columns: vec![1, 2] }).unwrap();
         println!("{rows} filas, {groups} grupos: {} ms", t.elapsed().as_millis());
-    }
-}
-#[test]
-#[ignore]
-fn zz_split() {
-    use serde_json::json;
-    let mut text = String::from("a,b,c\n");
-    for i in 0..20000 { text += &format!("n{:05},{i},{}\n", i / 100, i * 2); }
-    let mut doc = Document::from_bytes("x.csv".as_ref(), text.as_bytes(), None).unwrap();
-    for (id, p) in [("home.insertRows", json!({"rows":"10002:10002"})), ("home.insertRows", json!({"rows":"9002:9002"})), ("cell.set", json!({"cell":"A10002","input":"x"})), ("cell.set", json!({"cell":"B10002","input":"=SUBTOTAL(9,B9902:B10001)"})), ("cell.set", json!({"cell":"C10002","input":"=SUBTOTAL(9,C9902:C10001)"})), ("home.bold", json!({"range":"A10002:C10002","on":true})), ("data.group", json!({"rows":"9902:10001"})),("home.insertRows", json!({"rows":"8002:8002"}))] {
-        doc.session.grouped("x", |s| { let t = std::time::Instant::now(); s.execute(id, p)?; println!("{id} {} us", t.elapsed().as_micros()); Ok(()) }).unwrap();
     }
 }

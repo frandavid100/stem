@@ -792,6 +792,15 @@ impl Grid {
             }
         }
         if let Some((dr, dc)) = arrow(key) {
+            if alt && shift && !ctrl {
+                // Como en Excel: a la derecha agrupa y a la izquierda desagrupa.
+                match dc {
+                    1 => self.group_selection(true),
+                    -1 => self.group_selection(false),
+                    _ => return false,
+                }
+                return true;
+            }
             if alt {
                 return self.open_filter_here(dr);
             }

@@ -1829,3 +1829,93 @@ msgstr "Total"
 
 msgid "Middle"
 msgstr "Centro"
+
+msgid "{name} Total"
+msgstr "Total {name}"
+
+msgid "{name} Count"
+msgstr "Recuento {name}"
+
+msgid "{name} Average"
+msgstr "Promedio {name}"
+
+msgid "{name} Maximum"
+msgstr "Máximo {name}"
+
+msgid "{name} Minimum"
+msgstr "Mínimo {name}"
+
+msgid "Grand Total"
+msgstr "Total general"
+
+msgid "Grand Count"
+msgstr "Recuento general"
+
+msgid "Grand Average"
+msgstr "Promedio general"
+
+msgid "Grand Maximum"
+msgstr "Máximo general"
+
+msgid "Grand Minimum"
+msgstr "Mínimo general"
+
+msgid "Column {name}"
+msgstr "Columna {name}"
+
+msgid "Subtotals"
+msgstr "Subtotales"
+
+msgid "Subtotals…"
+msgstr "Subtotales…"
+
+msgid "Subtotal"
+msgstr "Subtotales"
+
+msgid "Remove Subtotals"
+msgstr "Quitar subtotales"
+
+msgid "Group By"
+msgstr "Agrupar por"
+
+msgid "Calculate"
+msgstr "Calcular"
+
+msgid "The rows will be sorted by this column"
+msgstr "Las filas se ordenarán por esta columna"
+
+msgid "Choose a cell in a list with a name over each column"
+msgstr "Elige una celda de una lista con un nombre encima de cada columna"
+
+msgid "Group Rows"
+msgstr "Agrupar filas"
+
+msgid "Ungroup Rows"
+msgstr "Desagrupar filas"
+
+msgid "Group Columns"
+msgstr "Agrupar columnas"
+
+msgid "Ungroup Columns"
+msgstr "Desagrupar columnas"
+
+msgid "Group Rows or Columns"
+msgstr "Agrupar filas o columnas"
+
+msgid "Ungroup Rows or Columns"
+msgstr "Desagrupar filas o columnas"
+
+msgid "Group"
+msgstr "Agrupar"
+
+msgid "Ungroup"
+msgstr "Desagrupar"
+
+msgid "Hide Detail"
+msgstr "Cerrar grupo"
+
+msgid "Show Detail"
+msgstr "Abrir grupo"
+
+msgid "Show Outline Levels"
+msgstr "Abrir o cerrar un nivel"

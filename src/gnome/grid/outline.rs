@@ -50,6 +50,10 @@ impl Outline {
     fn levels(&self, rows: bool) -> u8 {
         if rows { self.levels.0 } else { self.levels.1 }
     }
+    /// Si la línea está dentro de un grupo cerrado que se puede abrir.
+    pub fn closes(&self, rows: bool, line: u32) -> bool {
+        self.list(rows).iter().any(|g| g.collapsed && g.has_summary() && g.contains(line))
+    }
     fn is_open(&self, rows: bool, level: u8) -> bool {
         self.list(rows).iter().any(|g| g.level == level && !g.collapsed)
     }
@@ -152,6 +156,26 @@ impl Grid {
                 }
             }
         }
+    }
+
+    /// Agrupa o desagrupa las filas o las columnas seleccionadas; de unas celdas, sus filas.
+    pub fn group_selection(&self, on: bool) {
+        let Some((rows, ranges)) = self.read(|d| {
+            let ranges = d.selection().ranges.clone();
+            (!ranges.iter().all(|r| r.is_full_cols() && !r.is_full_rows()), ranges)
+        }) else { return };
+        let mut lines: Vec<(u32, u32)> = ranges.iter().map(|r| if rows { (r.start.row, r.end.row) } else { (r.start.col, r.end.col) }).collect();
+        lines.sort_unstable();
+        // Las seguidas son un solo grupo, y nada se agrupa dos veces.
+        lines.dedup_by(|b, a| {
+            let joined = b.0 <= a.1.saturating_add(1);
+            if joined {
+                a.1 = a.1.max(b.1);
+            }
+            joined
+        });
+        let list: Vec<String> = lines.iter().map(|(a, b)| if rows { RangeRef::rows(*a, *b) } else { RangeRef::cols(*a, *b) }.a1()).collect();
+        self.run(if on { "data.group" } else { "data.ungroup" }, json!({(if rows { "rows" } else { "cols" }): list.join(",")}));
     }
 
     /// El botón que hay en un punto de las franjas; la línea de un grupo también lo cierra.

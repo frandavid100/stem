@@ -89,7 +89,7 @@ pub(super) struct Palette {
     pub ink: gdk::RGBA,
     line: gdk::RGBA,
     head: gdk::RGBA,
-    head_text: gdk::RGBA,
+    pub head_text: gdk::RGBA,
     head_line: gdk::RGBA,
 }
 
@@ -954,7 +954,10 @@ impl Grid {
         let strong = gdk::RGBA::new(p.accent.red(), p.accent.green(), p.accent.blue(), 0.38);
         let show = self.imp().object.get().is_none();
         // Donde hay columnas o filas ocultas, la línea que separa las letras o los números es doble.
-        let hidden = |index: &LineIndex, line: u32| index.start(line + 1) <= index.start(line);
+        // Las de un grupo cerrado ya las señala su botón.
+        let hidden = |index: &LineIndex, line: u32| {
+            index.start(line + 1) <= index.start(line) && !g.lines.outline.closes(std::ptr::eq(index, &g.lines.rows), line)
+        };
         let mark = gdk::RGBA::new(p.ink.red(), p.ink.green(), p.ink.blue(), 0.6);
         for (area, rows, cols) in g.panes() {
             let (ax, ay) = (area.x() as f64, area.y() as f64);

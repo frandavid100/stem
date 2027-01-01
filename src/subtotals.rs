@@ -2,8 +2,12 @@
 //! filas agrupadas. Los rehace o los quita si ya los había.
 use crate::{document::Document, t};
 use gridcraft_core::{CellRef, RangeRef, addr::col_to_letters};
-use gridcraft_engine::{EngineError, Session, display, selection::current_region};
-use gridcraft_model::{Sheet, Workbook};
+use gridcraft_engine::{
+    EngineError, Session, display,
+    outline::{OutlineGroup, groups_with, summary_before},
+    selection::current_region,
+};
+use gridcraft_model::{CalcMode, Sheet, Workbook};
 use serde_json::json;
 use std::collections::HashSet;
 
@@ -60,8 +64,8 @@ pub struct Column {
 pub struct List {
     pub range: RangeRef,
     pub columns: Vec<Column>,
-    /// Ya tiene subtotales.
-    pub done: bool,
+    /// Los que ya tiene, si los tiene.
+    pub now: Option<Choice>,
 }
 
 /// Lo que se ha elegido.
@@ -88,6 +92,29 @@ fn total_rows(sheet: &Sheet, range: RangeRef) -> Vec<u32> {
     let near = |row: u32| if sheet.summary_below { row.checked_sub(1) } else { Some(row + 1) };
     rows.retain(|row| near(*row).is_some_and(grouped));
     rows
+}
+
+/// La lista entera, si tiene subtotales: una fila de totales con huecos puede separar unas partes
+/// de otras.
+fn whole(sheet: &Sheet, range: RangeRef) -> RangeRef {
+    let grouped = |row: u32| sheet.rows.get(&row).is_some_and(|r| r.outline > 0);
+    let (mut from, mut to) = (range.start.row, range.end.row);
+    while from > 0 && grouped(from - 1) {
+        from -= 1;
+    }
+    while grouped(to) || grouped(to + 1) {
+        to += 1;
+    }
+    let wide = RangeRef::new(CellRef::new(from, range.start.col), CellRef::new(to, range.end.col));
+    let rows = total_rows(sheet, wide);
+    let (Some(first), Some(last)) = (rows.first(), rows.last()) else { return range };
+    // Encima del primer grupo está la cabecera.
+    let mut head = *first;
+    while head > from && grouped(head - 1) {
+        head -= 1;
+    }
+    let head = if head == from { from.saturating_sub(1) } else { head - 1 };
+    RangeRef::new(CellRef::new(range.start.row.min(head), range.start.col), CellRef::new(range.end.row.max(*last), range.end.col))
 }
 
 /// El nombre de cada fila en la columna que agrupa, y el mismo sin mayúsculas para compararlo. Una
@@ -145,6 +172,7 @@ pub fn list(doc: &Document) -> Option<List> {
     let (wb, sheet, selection) = (doc.wb(), doc.sheet(), doc.selection());
     let now = selection.current();
     let range = if now.height() > 1 && now.width() > 1 { now.intersection(&sheet.used_range()?)? } else { current_region(sheet, selection.active) };
+    let range = whole(sheet, range);
     if range.height() < 2 || range.width() < 2 || sheet.tables.iter().any(|t| t.range.intersects(&range)) {
         return None;
     }
@@ -161,7 +189,29 @@ pub fn list(doc: &Document) -> Option<List> {
             Column { index, name, numbers: numbers.contains(&index) }
         })
         .collect();
-    Some(List { range, columns, done: !total_rows(sheet, range).is_empty() })
+    Some(List { range, columns, now: current(sheet, range) })
+}
+
+/// Cómo son los subtotales que ya hay, por su última fila: qué calcula, en qué columnas y dónde lleva
+/// el nombre.
+fn current(sheet: &Sheet, range: RangeRef) -> Option<Choice> {
+    let row = *total_rows(sheet, range).last()?;
+    let (mut by, mut function, mut columns) = (None, Function::Sum, Vec::new());
+    for (at, cell) in sheet.cells.iter_range(RangeRef::new(CellRef::new(row, range.start.col), CellRef::new(row, range.end.col))) {
+        let code = cell.formula.as_ref().and_then(|f| {
+            let text = f.text.trim_start_matches(['=', ' ']).to_uppercase();
+            text.strip_prefix("SUBTOTAL(")?.split(',').next()?.trim().parse::<u8>().ok()
+        });
+        match code {
+            Some(code) => {
+                function = Function::ALL.into_iter().find(|f| *f as u8 == code % 100).unwrap_or(function);
+                columns.push(at.col);
+            }
+            None if cell.value.is_text() => by = by.or(Some(at.col)),
+            None => {}
+        }
+    }
+    Some(Choice { range, by: by.unwrap_or(range.start.col), function, columns })
 }
 
 /// Quita las filas de subtotales y los grupos. Devuelve lo que queda de la lista.
@@ -171,10 +221,34 @@ fn clear(s: &mut Session, sheet: usize, range: RangeRef) -> Result<RangeRef, Eng
     if rows.is_empty() {
         return Ok(range);
     }
-    let deepest = (range.start.row..=range.end.row).filter_map(|r| sh.rows.get(&r)).map(|r| r.outline).max().unwrap_or(0);
+    // Cada clase de total, el general y los de cada columna que agrupa, añadió un nivel. Los grupos que
+    // la lista tuviera aparte se quedan.
+    let level = |r: u32| sh.rows.get(&r).map_or(0, |l| l.outline);
+    let totals: HashSet<u32> = rows.iter().copied().collect();
+    let kinds: HashSet<u8> = rows.iter().map(|r| level(*r)).collect();
+    let data = (range.start.row + 1..=range.end.row).filter(|r| !totals.contains(r));
+    let levels = data.map(level).min().unwrap_or(0).min(kinds.len() as u8).max(1);
+    // Lo que se ha cerrado con un subtotal se vuelve a ver; lo oculto por otra causa, no.
+    let closed: Vec<OutlineGroup> = groups_with(&sh.rows, summary_before(sh, true))
+        .into_iter()
+        .filter(|g| g.collapsed && g.has_summary() && totals.contains(&g.summary()) && sh.rows.get(&g.summary()).is_some_and(|l| l.collapsed))
+        .collect();
+    let mut hidden: Vec<(u32, u32)> = Vec::new();
+    for (row, _) in sh.rows.range(range.start.row..=range.end.row).filter(|(r, l)| l.hidden && !closed.iter().any(|g| g.contains(**r))) {
+        match hidden.last_mut().filter(|l| l.1 + 1 == *row) {
+            Some(last) => last.1 = *row,
+            None => hidden.push((*row, *row)),
+        }
+    }
     let all = RangeRef::rows(range.start.row, range.end.row).a1();
-    for _ in 0..deepest {
+    for _ in 0..levels {
         s.execute("data.ungroup", json!({"sheet": sheet, "rows": all}))?;
+    }
+    for g in &closed {
+        s.execute("home.unhideRows", json!({"sheet": sheet, "rows": RangeRef::rows(g.start, g.end).a1()}))?;
+    }
+    for (from, to) in hidden {
+        s.execute("home.hideRows", json!({"sheet": sheet, "rows": RangeRef::rows(from, to).a1()}))?;
     }
     let list: Vec<String> = rows.iter().map(|r| format!("{0}:{0}", r + 1)).collect();
     s.execute("home.deleteRows", json!({"sheet": sheet, "rows": list.join(",")}))?;
@@ -195,6 +269,8 @@ fn put(s: &mut Session, sheet: usize, choice: &Choice) -> Result<(), EngineError
     let doc = s.active().ok_or(EngineError::NoDocument)?;
     let sh = doc.wb.sheet(sheet).ok_or(EngineError::NoDocument)?;
     let first = range.start.row + 1;
+    let format = |col: u32| doc.wb.styles.get(sh.style_id(CellRef::new(first, col))).num_fmt.as_str().to_string();
+    let formats: Vec<(u32, String)> = choice.columns.iter().map(|c| (*c, format(*c))).filter(|(_, f)| f != "General" && f != "@").collect();
     let groups = groups(names(&doc.wb, sh, range, choice.by), first);
     // Todas las filas a la vez, contadas antes de insertarlas: de una en una, una lista larga tarda
     // minutos. Detrás del último grupo van dos: la suya y la del total.
@@ -209,12 +285,13 @@ fn put(s: &mut Session, sheet: usize, choice: &Choice) -> Result<(), EngineError
         cells.join(",")
     };
     s.execute("home.bold", json!({"sheet": sheet, "range": across(range.start.col, range.end.col), "on": true}))?;
-    if choice.function == Function::Count {
-        // Cuántos euros hay no son euros.
-        for col in &choice.columns {
-            s.execute("home.numberFormat", json!({"sheet": sheet, "range": across(*col, *col), "code": "General"}))?;
-        }
+    // El total de unos euros son euros, pero cuántos hay no.
+    for (col, code) in formats.iter().filter(|_| choice.function != Function::Count) {
+        s.execute("home.numberFormat", json!({"sheet": sheet, "range": across(*col, *col), "code": code}))?;
     }
+    // El libro se calcula una vez al final, no con cada total.
+    let mode = s.active().map(|d| d.wb.calc.mode);
+    s.execute("formulas.calculationOptions", json!({"mode": "manual"}))?;
     for (from, row, label) in &totals {
         // Un nombre como «-20 %» no es una fórmula.
         let label = if label.starts_with(['=', '+', '-', '@', '\'']) { format!("'{label}") } else { label.clone() };
@@ -224,6 +301,11 @@ fn put(s: &mut Session, sheet: usize, choice: &Choice) -> Result<(), EngineError
             s.execute("cell.set", json!({"sheet": sheet, "cell": CellRef::new(*row, *col).a1(), "input": format!("=SUBTOTAL({},{over})", choice.function as u8)}))?;
         }
     }
+    s.execute("formulas.calculationOptions", json!({"mode": match mode {
+        Some(CalcMode::Manual) => "manual",
+        Some(CalcMode::AutomaticExceptTables) => "automaticExceptTables",
+        _ => "automatic",
+    }}))?;
     let areas: Vec<String> = totals.iter().map(|(from, row, _)| rows(*from, row - 1)).collect();
     s.execute("data.group", json!({"sheet": sheet, "rows": areas.join(",")}))?;
     Ok(())
