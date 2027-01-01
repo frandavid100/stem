@@ -2,8 +2,9 @@
 //! Calcular cientos de miles de fórmulas tarda medio segundo, y casi siempre da lo que ya estaba
 //! guardado. Mirar el libro no espera; lo primero que lo cambie, sí: nada se hace sobre un libro a medio calcular.
 use gridcraft_calc::Calc;
-use gridcraft_engine::{Session, graph::TextWidth};
-use gridcraft_model::{Value, Workbook};
+use gridcraft_engine::{Session, TextWidth};
+use gridcraft_core::Value;
+use gridcraft_model::Workbook;
 use std::{ops::{Deref, DerefMut}, sync::Arc, thread::{self, JoinHandle}};
 
 /// Con menos fórmulas no se nota lo que tarda.
@@ -90,12 +91,34 @@ impl Live {
         self.put(wb, calc);
     }
 
-    fn put(&mut self, wb: Workbook, calc: Calc) {
-        if let Some(state) = self.session.active_mut() {
-            state.wb = Arc::new(wb);
-            state.saved = state.wb.clone();
-            state.calc = calc;
-            state.revision += 1;
+    fn put(&mut self, mut wb: Workbook, calc: Calc) {
+        let Some(state) = self.session.active_mut() else { return };
+        let shown = std::mem::take(&mut state.wb);
+        state.saved = state.wb.clone();
+        if let Ok(shown) = Arc::try_unwrap(shown) {
+            keep_cells(shown, &mut wb);
         }
+        state.wb = Arc::new(wb);
+        state.saved = state.wb.clone();
+        state.calc = calc;
+        state.revision += 1;
+    }
+}
+
+/// Las celdas siguen donde se leyeron, con los resultados nuevos. Calcular copia las que cambian, y
+/// quedarse con la copia dejaría huecos entre las fórmulas, que no se copian: decenas de MB.
+fn keep_cells(shown: Workbook, wb: &mut Workbook) {
+    for (shown, sheet) in shown.sheets.into_iter().zip(&mut wb.sheets) {
+        let (Ok(mut shown), Some(sheet)) = (Arc::try_unwrap(shown), Arc::get_mut(sheet)) else { continue };
+        if shown.cells.len() != sheet.cells.len() {
+            continue;
+        }
+        let changed: Vec<_> = shown.cells.iter().zip(sheet.cells.iter()).filter(|((_, a), (_, b))| a.value != b.value).map(|(_, (at, b))| (at, b.value.clone())).collect();
+        for (at, value) in changed {
+            if let Some(cell) = shown.cells.get_mut(at) {
+                cell.value = value;
+            }
+        }
+        std::mem::swap(&mut shown.cells, &mut sheet.cells);
     }
 }

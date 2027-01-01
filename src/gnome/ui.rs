@@ -1112,6 +1112,7 @@ impl Ui {
             if doc.session.is_calculating() {
                 return glib::ControlFlow::Continue;
             }
+            page.grid.forget_book();
             doc.session.settle();
             drop(doc);
             page.grid.queue_draw();

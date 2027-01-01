@@ -741,7 +741,8 @@ impl Document {
             && matches!(&choice.value, Value::Text(t) if *t != is)
         {
             let name = self.wb().sheet(sheet).map(|s| s.name.clone()).unwrap_or_default();
-            let _ = self.session.execute("cell.set", json!({"cell": cell.a1(), "sheet": name, "input": limits::input(self.wb(), &choice.value)}));
+            let params = json!({"cell": cell.a1(), "sheet": name, "input": limits::input(self.wb(), &choice.value)});
+            let _ = self.session.execute("cell.set", params);
         }
         self.session.group_end(group).map_err(|e| explain(&e))?;
         Ok(None)
