@@ -1512,44 +1512,179 @@ msgstr "Buscar actualizaciones…"
 msgid "Check for Updates Automatically"
 msgstr "Buscar actualizaciones automáticamente"
 
-msgid "Above Average"
-msgstr "Por encima de la media"
+msgid "Allowed Values…"
+msgstr "Valores permitidos…"
 
-msgid "Add"
-msgstr "Añadir"
+msgid "Allowed Values"
+msgstr "Valores permitidos"
 
-msgid "As It Is"
-msgstr "Como está"
+msgid "This Value Is Not Allowed Here"
+msgstr "Aquí no se admite este valor"
 
-msgid "Bars"
-msgstr "Barras"
+msgid "This cell only takes the values in its list."
+msgstr "Esta celda solo admite los valores de su lista."
 
-msgid "Below Average"
-msgstr "Por debajo de la media"
+msgid "It does not meet the condition set for this cell."
+msgstr "No cumple la condición puesta a esta celda."
+
+msgid "a whole number"
+msgstr "un número entero"
+
+msgid "a number"
+msgstr "un número"
+
+msgid "a date"
+msgstr "una fecha"
+
+msgid "a time"
+msgstr "una hora"
+
+msgid "a text with a number of characters"
+msgstr "un texto con un número de caracteres"
+
+msgid "between {a} and {b}"
+msgstr "entre {a} y {b}"
+
+msgid "not between {a} and {b}"
+msgstr "que no esté entre {a} y {b}"
+
+msgid "equal to {a}"
+msgstr "igual a {a}"
+
+msgid "different from {a}"
+msgstr "que no sea {a}"
+
+msgid "greater than {a}"
+msgstr "mayor que {a}"
+
+msgid "less than {a}"
+msgstr "menor que {a}"
+
+msgid "greater than or equal to {a}"
+msgstr "mayor o igual que {a}"
+
+msgid "less than or equal to {a}"
+msgstr "menor o igual que {a}"
+
+msgid "This cell only takes {kind} {limit}."
+msgstr "Esta celda solo admite {kind} {limit}."
+
+msgid "There is no sheet named “{name}”"
+msgstr "No hay ninguna hoja llamada «{name}»"
+
+msgid "Use cells such as D2:D9 instead of a table or another workbook"
+msgstr "Usa celdas, como D2:D9, en vez de una tabla u otro libro"
+
+msgid "Values with a comma have to be in cells: write here which ones"
+msgstr "Los valores con coma tienen que estar en celdas: escribe aquí en cuáles"
+
+msgid "The list is too long: put the values in cells and write here which ones"
+msgstr "La lista es demasiado larga: pon los valores en celdas y escribe aquí en cuáles"
+
+msgid "Write a date, or a cell such as D2"
+msgstr "Escribe una fecha, o una celda como D2"
+
+msgid "Write a time, or a cell such as D2"
+msgstr "Escribe una hora, o una celda como D2"
+
+msgid "Write a number, or a cell such as D2"
+msgstr "Escribe un número, o una celda como D2"
+
+msgid "“{cells}” are not cells of this sheet"
+msgstr "«{cells}» no son celdas de esta hoja"
+
+msgid "The list of this cell is empty"
+msgstr "La lista de esta celda está vacía"
+
+msgid "Enter Anyway"
+msgstr "Escribir de todas formas"
+
+msgid "Discard"
+msgstr "Descartar"
+
+msgid "Any Value"
+msgstr "Cualquier valor"
+
+msgid "A List"
+msgstr "Una lista"
+
+msgid "Whole Numbers"
+msgstr "Números enteros"
+
+msgid "Numbers"
+msgstr "Números"
+
+msgid "Dates"
+msgstr "Fechas"
+
+msgid "Times"
+msgstr "Horas"
+
+msgid "Text of a Certain Length"
+msgstr "Texto de cierta longitud"
+
+msgid "What Meets a Formula"
+msgstr "Lo que cumpla una fórmula"
+
+msgid "Allow"
+msgstr "Permitir"
+
+msgid "Condition"
+msgstr "Condición"
 
 msgid "Between"
 msgstr "Entre"
 
-msgid "Between {a} and {b}"
-msgstr "Entre {a} y {b}"
+msgid "Not Between"
+msgstr "Fuera de"
 
-msgid "By a Formula"
-msgstr "Según una fórmula"
+msgid "Equal To"
+msgstr "Igual a"
 
-msgid "Color Rule"
-msgstr "Regla de color"
+msgid "Different From"
+msgstr "Distinto de"
 
-msgid "Color Rules"
-msgstr "Reglas de color"
+msgid "Greater Than"
+msgstr "Mayor que"
 
-msgid "Color Rules…"
-msgstr "Reglas de color…"
+msgid "Less Than"
+msgstr "Menor que"
 
-msgid "Color Scale"
-msgstr "Escala de color"
+msgid "At Least"
+msgstr "Como mínimo"
 
-msgid "Colors"
-msgstr "Colores"
+msgid "At Most"
+msgstr "Como máximo"
+
+msgid "Other Values"
+msgstr "Otros valores"
+
+msgid "Reject"
+msgstr "Rechazar"
+
+msgid "Ask First"
+msgstr "Preguntar antes"
+
+msgid "Messages"
+msgstr "Mensajes"
+
+msgid "When Something Else Is Entered"
+msgstr "Al escribir otra cosa"
+
+msgid "When the Cell Is Selected"
+msgstr "Al seleccionar la celda"
+
+msgid "Values, or Cells Such as D2:D9"
+msgstr "Valores, o celdas como D2:D9"
+
+msgid "Formula for the First Cell"
+msgstr "Fórmula para la primera celda"
+
+msgid "Data Validation"
+msgstr "Valores permitidos"
+
+msgid "Keep Editing"
+msgstr "Seguir editando"
 
 msgid "Selected Cells"
 msgstr "Celdas seleccionadas"
@@ -1680,6 +1815,57 @@ msgstr "Nombre del archivo"
 msgid "Date"
 msgstr "Fecha"
 
+msgid "Sheet"
+msgstr "Hoja"
+
+msgid "Folder"
+msgstr "Carpeta"
+
+msgid "Custom Margins"
+msgstr "Personalizados"
+
+msgid "Total"
+msgstr "Total"
+
+msgid "Middle"
+msgstr "Centro"
+
+msgid "Above Average"
+msgstr "Por encima de la media"
+
+msgid "Add"
+msgstr "Añadir"
+
+msgid "As It Is"
+msgstr "Como está"
+
+msgid "Bars"
+msgstr "Barras"
+
+msgid "Below Average"
+msgstr "Por debajo de la media"
+
+msgid "Between {a} and {b}"
+msgstr "Entre {a} y {b}"
+
+msgid "By a Formula"
+msgstr "Según una fórmula"
+
+msgid "Color Rule"
+msgstr "Regla de color"
+
+msgid "Color Rules"
+msgstr "Reglas de color"
+
+msgid "Color Rules…"
+msgstr "Reglas de color…"
+
+msgid "Color Scale"
+msgstr "Escala de color"
+
+msgid "Colors"
+msgstr "Colores"
+
 msgid "Delete Rule"
 msgstr "Eliminar la regla"
 
@@ -1691,9 +1877,6 @@ msgstr "Vacías"
 
 msgid "Ending With"
 msgstr "Que acaban en"
-
-msgid "Equal To"
-msgstr "Iguales a"
 
 msgid "Formula for {cell}, Such as {example}"
 msgstr "Fórmula para {cell}, como {example}"
@@ -1719,11 +1902,8 @@ msgstr "De blanco a rojo"
 msgid "Gray"
 msgstr "Gris"
 
-msgid "Greater Than"
-msgstr "Mayores que"
-
 msgid "Greater Than or Equal To"
-msgstr "Mayores o iguales que"
+msgstr "Mayor o igual que"
 
 msgid "Highest"
 msgstr "Las más altas"
@@ -1749,11 +1929,8 @@ msgstr "El mes pasado"
 msgid "Last Week"
 msgstr "La semana pasada"
 
-msgid "Less Than"
-msgstr "Menores que"
-
 msgid "Less Than or Equal To"
-msgstr "Menores o iguales que"
+msgstr "Menor o igual que"
 
 msgid "Lowest"
 msgstr "Las más bajas"
@@ -1770,14 +1947,11 @@ msgstr "El mes que viene"
 msgid "Next Week"
 msgstr "La semana que viene"
 
-msgid "Not Between"
-msgstr "Fuera de"
-
 msgid "Not Empty"
 msgstr "No vacías"
 
 msgid "Not Equal To"
-msgstr "Distintas de"
+msgstr "Distinta de"
 
 msgid "Not Repeated"
 msgstr "No repetidas"
@@ -1847,18 +2021,3 @@ msgstr "Escribe el texto que buscar"
 
 msgid "Yesterday"
 msgstr "Ayer"
-
-msgid "Sheet"
-msgstr "Hoja"
-
-msgid "Folder"
-msgstr "Carpeta"
-
-msgid "Custom Margins"
-msgstr "Personalizados"
-
-msgid "Total"
-msgstr "Total"
-
-msgid "Middle"
-msgstr "Centro"
