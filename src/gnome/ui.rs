@@ -1,5 +1,5 @@
 //! Una ventana: pestañas con sus libros y las herramientas, que siguen a la pestaña visible.
-use super::{bar::Bar, dialogs, files, functions, grid::{Event, Grid}, limits, printing, queries, recent, rules, shapes, sidebar::Sidebar, start::{self, Backup}, subtotals};
+use super::{bar::Bar, dialogs, files, functions, grid::{Event, Grid}, limits, printing, queries, recent, rules, shapes, sidebar::Sidebar, start::{self, Backup}, subtotals, tidy};
 use adw::prelude::*;
 use gtk::{gdk, gio, glib};
 use posy_ui::{FileWatch, History, LossesButton, Room, Zoom, icons};
@@ -562,6 +562,17 @@ impl Ui {
                     page.grid.set_zoom(100.0);
                 }
             }),
+            ("copy-format", |ui| {
+                if let Some(page) = ui.page().filter(|p| p.grid.take_format()) {
+                    let hint = t!("Select the cells to apply the formatting to. Escape cancels.");
+                    let toast = adw::Toast::builder().title(hint).use_markup(false).build();
+                    ui.toasts.add_toast(toast.clone());
+                    page.grid.set_notice(Some(toast));
+                }
+            }),
+            ("sort", |ui| tidy::sort(ui)),
+            ("duplicates", |ui| tidy::duplicates(ui)),
+            ("split", |ui| tidy::split(ui)),
             ("chart-title", |ui| dialogs::chart_title(ui)),
             ("chart-trendline", |ui| dialogs::chart_trendline(ui)),
             ("chart-errors", |ui| dialogs::chart_errors(ui)),
@@ -1253,6 +1264,9 @@ impl Ui {
         self.check("gridlines", Some(sheet.show_gridlines));
         self.check("filter", object.is_none().then_some(sheet.autofilter.is_some()));
         // Viendo un gráfico que ocupa la hoja, lo que cambiaría celdas queda en gris.
+        for name in ["copy-format", "sort", "duplicates", "split"] {
+            self.enable(name, shown.is_none() && object.is_none());
+        }
         for name in ["cut", "copy", "paste", "zoom", "zoom-reset", "note", "link", "picture", "insert-shape", "number-format"] {
             self.enable(name, shown.is_none());
         }
@@ -1346,7 +1360,7 @@ impl Ui {
         special.append_item(&run_item(t!("Rows as Columns"), "run", "edit.pasteSpecial", json!({"what": "all", "transpose": true})));
         section(
             &menu,
-            [item(t!("Cut"), "win.cut"), item(t!("Copy"), "win.copy"), item(t!("Paste"), "win.paste"), gio::MenuItem::new_submenu(Some(&t!("Paste Special")), &special)],
+            [item(t!("Cut"), "win.cut"), item(t!("Copy"), "win.copy"), item(t!("Copy Formatting"), "win.copy-format"), item(t!("Paste"), "win.paste"), gio::MenuItem::new_submenu(Some(&t!("Paste Special")), &special)],
         );
         if cols && !rows {
             section(
@@ -1354,6 +1368,7 @@ impl Ui {
                 [
                     run_item(t!("Insert Columns"), "run", "home.insertColumns", json!({})),
                     run_item(t!("Delete Columns"), "run", "home.deleteColumns", json!({})),
+                    item(t!("Delete Duplicate Rows…"), "win.duplicates"),
                     run_item(t!("Hide Columns"), "run", "home.hideColumns", json!({})),
                     run_item(t!("Show Hidden Columns"), "run", "home.unhideColumns", json!({})),
                     run_item(t!("Fit Width to Contents"), "run", "home.autofitColumnWidth", json!({})),
@@ -1365,6 +1380,7 @@ impl Ui {
                 [
                     run_item(t!("Insert Rows"), "run", "home.insertRows", json!({})),
                     run_item(t!("Delete Rows"), "run", "home.deleteRows", json!({})),
+                    item(t!("Delete Duplicate Rows…"), "win.duplicates"),
                     run_item(t!("Hide Rows"), "run", "home.hideRows", json!({})),
                     run_item(t!("Show Hidden Rows"), "run", "home.unhideRows", json!({})),
                     run_item(t!("Fit Height to Contents"), "run", "home.autofitRowHeight", json!({})),
@@ -1381,6 +1397,7 @@ impl Ui {
             delete.append_item(&run_item(t!("Columns"), "run", "home.deleteColumns", json!({})));
             delete.append_item(&run_item(t!("Cells, Moving Up"), "run", "home.deleteCells", json!({"shift": "up"})));
             delete.append_item(&run_item(t!("Cells, Moving Left"), "run", "home.deleteCells", json!({"shift": "left"})));
+            delete.append_item(&item(t!("Duplicate Rows…"), "win.duplicates"));
             let clear = gio::Menu::new();
             clear.append_item(&run_item(t!("Contents"), "run", "edit.clearContents", json!({})));
             clear.append_item(&run_item(t!("Format"), "run", "edit.clearFormats", json!({})));
@@ -1406,10 +1423,12 @@ impl Ui {
         let sort = gio::Menu::new();
         sort.append_item(&run_item(t!("Ascending"), "run", "data.sortAscending", json!({})));
         sort.append_item(&run_item(t!("Descending"), "run", "data.sortDescending", json!({})));
+        sort.append_item(&item(t!("By Several Columns…"), "win.sort"));
         let mut data = vec![gio::MenuItem::new_submenu(Some(&t!("Sort")), &sort), item(t!("Filter"), "win.filter")];
         if list {
             data.push(item(t!("Subtotals…"), "win.subtotals"));
         }
+        data.push(item(t!("Split Text into Columns…"), "win.split"));
         data.push(item(t!("Allowed Values…"), "win.limits"));
         section(&menu, data);
         let mut extra = vec![item(if note { t!("Edit Note…") } else { t!("Insert Note…") }, "win.note")];

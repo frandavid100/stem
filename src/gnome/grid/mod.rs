@@ -224,6 +224,10 @@ mod imp {
         pub object: Cell<Option<ObjRef>>,
         /// Rango copiado, con su hoja, hasta que se escriba o se cancele.
         pub copied: RefCell<Option<(u64, Vec<RangeRef>)>>,
+        /// Las próximas celdas que se elijan toman el formato copiado.
+        pub painting: Cell<bool>,
+        /// El aviso de que se está copiando un formato.
+        pub notice: RefCell<Option<adw::Toast>>,
         pub editor: gtk::TextView,
         pub buffer: gtk::TextBuffer,
         pub edit: RefCell<Option<edit::Edit>>,
@@ -275,6 +279,8 @@ mod imp {
                 autoscroll: Default::default(),
                 object: Default::default(),
                 copied: Default::default(),
+                painting: Default::default(),
+                notice: Default::default(),
                 editor,
                 buffer,
                 edit: Default::default(),
@@ -497,6 +503,50 @@ impl Grid {
         let copied = on.then(|| self.read(|d| (d.sheet().uid.get(), d.selection().ranges.clone()))).flatten();
         self.imp().copied.replace(copied);
         self.queue_draw();
+    }
+
+    /// Toma el formato de la selección: se lo llevan las próximas celdas que se elijan.
+    pub fn take_format(&self) -> bool {
+        if self.is_editing() && !self.commit(false) {
+            return false;
+        }
+        let Some(doc) = self.doc() else { return false };
+        let taken = doc.borrow_mut().take_format();
+        if let Err(e) = taken {
+            self.emit(Event::Error(e));
+            return false;
+        }
+        self.set_copied(true);
+        self.imp().painting.set(true);
+        self.set_cursor_from_name(Some("crosshair"));
+        true
+    }
+
+    /// El aviso se quita al aplicar el formato o al cancelar.
+    pub fn set_notice(&self, toast: Option<adw::Toast>) {
+        if let Some(old) = self.imp().notice.replace(toast) {
+            old.dismiss();
+        }
+    }
+
+    /// Lo seleccionado toma el formato copiado.
+    pub(super) fn paint_format(&self) {
+        if self.imp().painting.replace(false) {
+            self.set_notice(None);
+            self.set_copied(false);
+            self.run("edit.formatPainter", serde_json::json!({"apply": true}));
+        }
+    }
+
+    pub(super) fn cancel_format(&self) {
+        if self.imp().painting.replace(false) {
+            self.set_notice(None);
+            self.set_copied(false);
+            self.set_cursor_from_name(None);
+            if let Some(doc) = self.doc() {
+                doc.borrow_mut().forget_format(true);
+            }
+        }
     }
 
     /// Vuelve a leer el libro después de un cambio.

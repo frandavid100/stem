@@ -799,6 +799,7 @@ pub fn shortcuts(ui: &Rc<Ui>) {
                 (t!("Repeat Last Action"), "F4"),
                 (t!("Paste What Was Just Copied"), "Return"),
                 (t!("Paste Values Only"), "<Control><Shift>v"),
+                (t!("Copy Formatting"), "<Control><Shift>c"),
                 (t!("Find in Workbook"), "<Control>f"),
                 (t!("Replace"), "<Control>h"),
                 (t!("Previous or Next Sheet"), "<Control>Page_Up <Control>Page_Down"),
