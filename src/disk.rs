@@ -5,50 +5,104 @@ use std::{
     path::Path,
 };
 
+/// El archivo se ha quedado a medias y no se ha podido volver a poner lo que tenía.
+#[derive(Debug)]
+pub struct Damaged(io::Error);
+
+impl std::fmt::Display for Damaged {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        self.0.fmt(f)
+    }
+}
+
+impl std::error::Error for Damaged {}
+
+pub fn is_damaged(e: &io::Error) -> bool {
+    e.get_ref().is_some_and(|inner| inner.is::<Damaged>())
+}
+
 /// Escribe un archivo nuevo al lado y, cuando está completo, lo pone en el sitio del otro. Sigue
 /// los enlaces simbólicos y conserva los permisos.
 pub fn write(path: &Path, bytes: &[u8]) -> io::Result<()> {
+    write_or(path, bytes, || ())
+}
+
+/// Como `write`. `before_overwriting` se llama si no hay más remedio que escribir sobre el propio
+/// archivo, antes de tocarlo: un apagón en ese momento lo dejaría a medias.
+pub fn write_or(path: &Path, bytes: &[u8], before_overwriting: impl FnOnce()) -> io::Result<()> {
     let target = fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
     match replace(&target, bytes) {
-        // Sin sitio, el original se queda como está. Escribir encima lo dejaría a medias.
-        Err(e) if matches!(e.kind(), ErrorKind::StorageFull | ErrorKind::QuotaExceeded | ErrorKind::FileTooLarge | ErrorKind::ReadOnlyFilesystem) || e.raw_os_error() == Some(BROKEN_DISK) => Err(e),
-        // La carpeta puede no admitir archivos nuevos, como a veces en el portal de Flatpak.
-        Err(_) => overwrite(&target, bytes),
-        done => done,
+        Err(Failure::Impossible) => {
+            if target.exists() {
+                before_overwriting();
+            }
+            overwrite(&target, bytes)
+        }
+        Err(Failure::Error(e)) => Err(e),
+        Ok(()) => Ok(()),
     }
 }
 
 /// EIO; en Windows, ERROR_IO_DEVICE, porque ahí el 5 es que no hay permiso.
 const BROKEN_DISK: i32 = if cfg!(windows) { 1117 } else { 5 };
 
-fn replace(target: &Path, bytes: &[u8]) -> io::Result<()> {
+/// Así contestan también las carpetas de red a las que no les queda sitio.
+pub fn is_broken(e: &io::Error) -> bool {
+    e.raw_os_error() == Some(BROKEN_DISK)
+}
+
+enum Failure {
+    /// Este archivo no se puede sustituir por otro, pero quizá sí escribir sobre él.
+    Impossible,
+    /// El original se queda como está: escribir encima lo dejaría a medias.
+    Error(io::Error),
+}
+
+/// Un fallo al preparar el cambio. La carpeta puede no admitir archivos nuevos, como a veces en el
+/// portal de Flatpak; pero sin sitio o sin conexión tampoco se podría escribir encima.
+fn preparing(e: io::Error) -> Failure {
+    use ErrorKind::*;
+    let hopeless = matches!(
+        e.kind(),
+        StorageFull | QuotaExceeded | FileTooLarge | ReadOnlyFilesystem | NotConnected | ConnectionReset | ConnectionAborted | BrokenPipe | TimedOut | HostUnreachable | NetworkUnreachable | NetworkDown | StaleNetworkFileHandle
+    );
+    if hopeless || is_broken(&e) { Failure::Error(e) } else { Failure::Impossible }
+}
+
+fn replace(target: &Path, bytes: &[u8]) -> Result<(), Failure> {
     let old = match fs::symlink_metadata(target) {
         // Un enlace a un archivo que aún no existe se escribe a través de él. Y sustituir uno con
         // varios nombres separaría los demás.
-        Ok(m) if !m.is_file() || system::names(target, &m) > 1 => return Err(ErrorKind::Unsupported.into()),
+        Ok(m) if !m.is_file() || system::names(target, &m) > 1 => return Err(Failure::Impossible),
         Ok(m) => {
             // Uno de solo lectura no se sustituye, aunque la carpeta lo permita.
-            OpenOptions::new().write(true).open(target)?;
+            match OpenOptions::new().write(true).open(target) {
+                // Las carpetas de red de GNOME no dejan abrir así ninguno.
+                Err(e) if e.kind() == ErrorKind::Unsupported && system::can_write(target) => {}
+                other => drop(other.map_err(preparing)?),
+            }
             Some(m)
         }
         Err(e) if e.kind() == ErrorKind::NotFound => None,
-        Err(e) => return Err(e),
+        Err(e) => return Err(preparing(e)),
     };
     let name = target.file_name().unwrap_or_default().to_string_lossy();
     // Corto, para que quepa aunque el nombre sea de los más largos.
     let short: String = name.chars().take(40).collect();
     let temporary = target.with_file_name(format!(".{short}.{}.tmp", std::process::id()));
     let _ = fs::remove_file(&temporary);
-    let mut file = system::create(&temporary, old.is_some())?;
+    let mut file = system::create(&temporary, old.is_some()).map_err(preparing)?;
     let done = (|| {
         if let Some(old) = &old {
-            system::same_owner(&file, old, target)?;
+            system::same_owner(&file, old, target).map_err(preparing)?;
         }
-        file.write_all(bytes)?;
-        sync(&file)?;
+        file.write_all(bytes).and_then(|()| sync(&file)).map_err(Failure::Error)?;
         // Windows no sustituye un archivo que sigue abierto.
         drop(file);
-        system::swap(&temporary, target, old.is_some())
+        if !complete(&temporary, bytes) {
+            return Err(Failure::Error(io::Error::from_raw_os_error(BROKEN_DISK)));
+        }
+        system::swap(&temporary, target, old.is_some()).map_err(preparing)
     })();
     if done.is_err() {
         let _ = fs::remove_file(&temporary);
@@ -58,12 +112,21 @@ fn replace(target: &Path, bytes: &[u8]) -> io::Result<()> {
     done
 }
 
+/// En una carpeta de red, lo que falla al cerrar el archivo no se sabe si no se mira.
+fn complete(path: &Path, bytes: &[u8]) -> bool {
+    fs::metadata(path).is_ok_and(|m| m.len() == bytes.len() as u64) || fs::read(path).is_ok_and(|found| found == bytes)
+}
+
 /// Escribe sobre el mismo archivo. Antes de tocar lo que hay, reserva el sitio que falta; si aun
 /// así falla, vuelve a poner lo de antes.
 fn overwrite(target: &Path, bytes: &[u8]) -> io::Result<()> {
-    let mut file = OpenOptions::new().read(true).write(true).create(true).truncate(false).open(target)?;
+    let mut file = match OpenOptions::new().read(true).write(true).create(true).truncate(false).open(target) {
+        Err(e) if e.kind() == ErrorKind::Unsupported => return rewrite(target, bytes),
+        other => other?,
+    };
     let mut old = Vec::new();
     file.read_to_end(&mut old)?;
+    let time = file.metadata().and_then(|m| m.modified());
     let mut put = |content: &[u8], from: usize| {
         file.seek(io::SeekFrom::Start(from as u64))?;
         file.write_all(&content[from..])?;
@@ -71,10 +134,35 @@ fn overwrite(target: &Path, bytes: &[u8]) -> io::Result<()> {
         sync(&file)
     };
     let done = if bytes.len() > old.len() { put(bytes, old.len()) } else { Ok(()) }.and_then(|()| put(bytes, 0));
-    if done.is_err() {
-        put(&old, 0)?;
+    if let Err(e) = done {
+        if put(&old, 0).is_err() && fs::read(target).ok().as_ref() != Some(&old) {
+            return Err(io::Error::other(Damaged(e)));
+        }
+        // Ha quedado como estaba: que no parezca cambiado por otro programa.
+        let _ = time.and_then(|time| file.set_modified(time));
+        return Err(e);
     }
-    done
+    Ok(())
+}
+
+/// Lo mismo donde un archivo solo se puede escribir entero, como en las carpetas de red de GNOME.
+/// Lo escrito se vuelve a leer, porque ahí los fallos pueden no verse.
+fn rewrite(target: &Path, bytes: &[u8]) -> io::Result<()> {
+    if !system::can_write(target) {
+        return Err(ErrorKind::PermissionDenied.into());
+    }
+    let old = fs::read(target)?;
+    let put = |content: &[u8]| {
+        let mut file = OpenOptions::new().write(true).truncate(true).open(target)?;
+        file.write_all(content)?;
+        sync(&file)?;
+        drop(file);
+        if fs::read(target)? == content { Ok(()) } else { Err(io::Error::from_raw_os_error(BROKEN_DISK)) }
+    };
+    put(bytes).or_else(|e| {
+        // Puede haber fallado antes de tocarlo.
+        if fs::read(target).is_ok_and(|now| now == old) || put(&old).is_ok() { Err(e) } else { Err(io::Error::other(Damaged(e))) }
+    })
 }
 
 /// Hay sistemas de archivos que no saben hacerlo; no por eso ha fallado la escritura.
@@ -89,13 +177,20 @@ mod system {
     use std::{
         fs::{self, File, Metadata, OpenOptions, Permissions},
         io,
-        os::unix::fs::{MetadataExt, OpenOptionsExt, PermissionsExt, fchown},
+        os::unix::{
+            ffi::OsStrExt,
+            fs::{MetadataExt, OpenOptionsExt, PermissionsExt, fchown},
+        },
         path::Path,
     };
 
     /// Cuántos nombres tiene el archivo.
     pub fn names(_: &Path, m: &Metadata) -> u64 {
         m.nlink()
+    }
+
+    pub fn can_write(path: &Path) -> bool {
+        std::ffi::CString::new(path.as_os_str().as_bytes()).is_ok_and(|path| unsafe { libc::access(path.as_ptr(), libc::W_OK) } == 0)
     }
 
     /// Mientras se escribe el que va a sustituir a otro, nadie más puede leerlo.
@@ -110,7 +205,11 @@ mod system {
         }
         #[cfg(target_os = "macos")]
         keep_extras(file, _target);
-        file.set_permissions(Permissions::from_mode(old.mode() & 0o7777))
+        // Una carpeta de red puede enseñar unos permisos que no deja cambiar.
+        match file.set_permissions(Permissions::from_mode(old.mode() & 0o7777)) {
+            Err(e) if e.kind() == io::ErrorKind::Unsupported => Ok(()),
+            done => done,
+        }
     }
 
     /// Las etiquetas del Finder y los permisos por usuario van aparte del contenido. Si el disco no
@@ -145,6 +244,10 @@ mod system {
         let mut info: BY_HANDLE_FILE_INFORMATION = unsafe { std::mem::zeroed() };
         let known = unsafe { GetFileInformationByHandle(file.as_raw_handle(), &mut info) } != 0;
         if known { info.nNumberOfLinks.into() } else { 1 }
+    }
+
+    pub fn can_write(path: &Path) -> bool {
+        fs::metadata(path).is_ok_and(|m| !m.permissions().readonly())
     }
 
     pub fn create(path: &Path, _: bool) -> io::Result<File> {
