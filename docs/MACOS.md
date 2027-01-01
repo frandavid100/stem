@@ -11,7 +11,14 @@ they have only passed automatic checks. Work on copies of important files, and
    **System Settings → Privacy & Security** and choose **Open Anyway**.
 
 Nothing else has to be installed. Stem appears in “Open With” but doesn't become the default app for
-any file. There are no automatic updates, and Mac versions don't come out with every Linux version.
+any file. Mac versions don't come out with every Linux version.
+
+## Updates
+
+Stem looks for a new version once a day, tells you when there is one and installs it if you say so,
+asking first about unsaved changes. **Check for Updates…** in the main menu looks at once, and
+**Check for Updates Automatically** turns the daily check off. Versions up to alpha.9 don't have
+this: update them by hand once.
 
 ## Differences from Linux
 
@@ -27,3 +34,9 @@ any file. There are no automatic updates, and Mac versions don't come out with e
 [package_macos.py](../tools/package_macos.py) puts GTK and the licenses inside `Stem.app`, and
 [test_macos.sh](../tools/test_macos.sh) tries it on Macs without GTK. For a second package of the
 same version, increase `packaging/macos/sequence.txt`.
+
+Updates use [Sparkle](https://sparkle-project.org). [appcast.py](../tools/appcast.py) writes the
+signed list of versions, [the publishing workflow](../.github/workflows/publish-desktop.yml) puts it
+in the `actualizaciones-mac` branch, and [test_mac_update.py](../tools/test_mac_update.py) updates a
+Mac for real. The address of the list and the public key are inside every published version: changing
+them would leave those versions without updates.

@@ -46,6 +46,11 @@ try_open() {
     for report in ~/Library/Logs/DiagnosticReports/stem*; do echo "$report"; head -c 12000 "$report"; done
     return 1
   fi
+  # Con Stem en español, la barra de menús de macOS también.
+  local menus
+  menus=$(osascript -e 'tell application "System Events" to get name of menu bar items of menu bar 1 of (first process whose name is "stem")')
+  echo "Menus: $menus"
+  [[ "$menus" == *Ventana* ]] || { echo "$name: the menu bar is not in Spanish"; return 1; }
   local before after
   before=$(shasum "$book")
   # Una a una: GTK reconoce cada tecla por su milisegundo, y de golpe `=6*7` se queda en `=666`.

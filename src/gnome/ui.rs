@@ -169,6 +169,7 @@ pub fn main_menu() -> gtk::MenuButton {
             gio::MenuItem::new_submenu(Some(&t!("Open Recent")), &recent::menu()),
         ],
     );
+    super::updates::section(&menu);
     section(&menu, [item(t!("Keyboard Shortcuts"), "win.shortcuts"), item(t!("About Stem"), "win.about")]);
     let popover = gtk::PopoverMenu::from_model(Some(&menu));
     popover.add_child(&recent::theme_selector(), "theme");

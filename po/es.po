@@ -1505,3 +1505,9 @@ msgstr "Número de desviaciones"
 
 msgid "Value"
 msgstr "Valor"
+
+msgid "Check for Updates…"
+msgstr "Buscar actualizaciones…"
+
+msgid "Check for Updates Automatically"
+msgstr "Buscar actualizaciones automáticamente"

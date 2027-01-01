@@ -10,6 +10,7 @@ mod review;
 mod sidebar;
 mod start;
 mod ui;
+mod updates;
 
 use adw::prelude::*;
 use gtk::{gdk, gio, glib};
@@ -34,6 +35,14 @@ fn without_altgr(state: gdk::ModifierType) -> gdk::ModifierType {
     if cfg!(windows) && state.contains(both) { state - both } else { state }
 }
 
+/// En un Mac, lo que se pide fuera de un evento de GTK, como salir desde el Dock, no se atiende hasta
+/// el siguiente movimiento del ratón si no se despierta su bucle.
+fn wake() {
+    if cfg!(target_os = "macos") {
+        glib::MainContext::default().wakeup();
+    }
+}
+
 /// Los modificadores de una tecla como si fuera Linux: en un Mac, Comando llega como Control.
 fn key_state(key: gdk::Key, state: gdk::ModifierType) -> gdk::ModifierType {
     posy_ui::keys::state(key, without_altgr(state))
@@ -56,11 +65,17 @@ textview.cell-editor { padding: 1px 3px; }
 ";
 
 pub fn run() -> glib::ExitCode {
+    // Al arrancar, GTK crea la barra de menús de macOS: ya tiene que saber dónde están sus textos.
+    #[cfg(target_os = "macos")]
+    if gtk::init().is_ok() {
+        stem::system::use_bundled_texts();
+    }
     let app = adw::Application::builder().application_id(app_id()).flags(gio::ApplicationFlags::HANDLES_OPEN).build();
     app.connect_startup(|app| {
         glib::set_application_name("Stem");
         #[cfg(target_os = "macos")]
         stem::system::use_bundled_texts();
+        updates::start(app);
         recent::apply_theme();
         // Al imprimir y en los PDF, la letra del libro o una de sus mismos anchos.
         stem::engine::cmd::print::use_installed_fonts(true);
@@ -102,6 +117,7 @@ pub fn run() -> glib::ExitCode {
                 for window in app.windows() {
                     window.close();
                 }
+                wake();
             })
             .build();
         app.add_action_entries([quit]);
@@ -153,6 +169,7 @@ pub fn run() -> glib::ExitCode {
             files::open(&ui, file.clone());
         }
         start::refresh();
+        wake();
     });
     app.run()
 }
