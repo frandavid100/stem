@@ -17,10 +17,12 @@ pub mod names;
 mod paste;
 pub mod printing;
 pub mod protect;
+pub mod queries;
 pub mod reach;
 pub mod recovery;
 pub mod rules;
 pub mod search;
+pub mod shapes;
 pub mod system;
 
 pub use gridcraft_core as core;

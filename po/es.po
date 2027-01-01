@@ -15,6 +15,36 @@ msgstr "Recuperar de otra versión"
 msgid "Accounting"
 msgstr "Contabilidad"
 
+msgid "Arrow"
+msgstr "Flecha"
+
+msgid "Block Arrow"
+msgstr "Flecha gruesa"
+
+msgid "Delete Shape"
+msgstr "Eliminar forma"
+
+msgid "Edit Text"
+msgstr "Editar texto"
+
+msgid "Ellipse"
+msgstr "Elipse"
+
+msgid "Fill"
+msgstr "Relleno"
+
+msgid "Flip Horizontally"
+msgstr "Voltear horizontalmente"
+
+msgid "Flip Vertically"
+msgstr "Voltear verticalmente"
+
+msgid "Format Shape"
+msgstr "Cambiar forma"
+
+msgid "Height"
+msgstr "Alto"
+
 msgid "Insert Chart"
 msgstr "Insertar gráfico"
 
@@ -29,6 +59,9 @@ msgstr "Insertar enlace…"
 
 msgid "Insert Note…"
 msgstr "Insertar nota…"
+
+msgid "Insert Shape"
+msgstr "Insertar forma"
 
 msgid "Insert Table"
 msgstr "Insertar tabla"
@@ -303,11 +336,44 @@ msgstr "Verde"
 msgid "Grid Lines"
 msgstr "Líneas de cuadrícula"
 
+msgid "Insert Text Box"
+msgstr "Insertar cuadro de texto"
+
+msgid "Rectangle"
+msgstr "Rectángulo"
+
+msgid "Rotation (degrees)"
+msgstr "Rotación (grados)"
+
+msgid "Rounded Rectangle"
+msgstr "Rectángulo redondeado"
+
+msgid "Shape"
+msgstr "Forma"
+
+msgid "Shape Options"
+msgstr "Opciones de la forma"
+
+msgid "Shape Options…"
+msgstr "Opciones de la forma…"
+
 msgid "Show #### When a Number Doesn't Fit"
 msgstr "Mostrar #### si un número no cabe"
 
 msgid "Header Row"
 msgstr "Fila de encabezado"
+
+msgid "Straight Line"
+msgstr "Línea recta"
+
+msgid "Text Box"
+msgstr "Cuadro de texto"
+
+msgid "Text Box or Shape"
+msgstr "Cuadro de texto o forma"
+
+msgid "Thickness (pt)"
+msgstr "Grosor (pt)"
 
 msgid "This sheet is only a chart"
 msgstr "Esta hoja es solo un gráfico"
@@ -647,6 +713,9 @@ msgstr "Columna entera"
 
 msgid "Whole Row"
 msgstr "Fila entera"
+
+msgid "Width"
+msgstr "Ancho"
 
 msgid "Workbook"
 msgstr "Libro"
@@ -1941,6 +2010,42 @@ msgstr "Fecha"
 msgid "Sheet"
 msgstr "Hoja"
 
+msgid "Data from Other Files…"
+msgstr "Datos de otros archivos…"
+
+msgid "Data from Other Files"
+msgstr "Datos de otros archivos"
+
+msgid "Update Data"
+msgstr "Actualizar datos"
+
+msgid "Update All Data"
+msgstr "Actualizar todos los datos"
+
+msgid "Change the Source of the Data…"
+msgstr "Cambiar los datos de origen…"
+
+msgid "Source of the Data"
+msgstr "Datos de origen"
+
+msgid "A Folder"
+msgstr "Una carpeta"
+
+msgid "All its files together, one below the other"
+msgstr "Todos sus archivos juntos, uno debajo de otro"
+
+msgid "A File"
+msgstr "Un archivo"
+
+msgid "CSV or Excel workbook"
+msgstr "CSV o libro de Excel"
+
+msgid "Change…"
+msgstr "Cambiar…"
+
+msgid "Files"
+msgstr "Archivos"
+
 msgid "Folder"
 msgstr "Carpeta"
 
@@ -2186,3 +2291,135 @@ msgstr "Escribe el texto que buscar"
 
 msgid "Yesterday"
 msgstr "Ayer"
+
+msgid "Sheet or Table"
+msgstr "Hoja o tabla"
+
+msgid "The First One"
+msgstr "La primera"
+
+msgid "The First Row Has the Titles"
+msgstr "La primera fila son los títulos"
+
+msgid "Put the Data In"
+msgstr "Poner los datos en"
+
+msgid "A New Sheet"
+msgstr "Una hoja nueva"
+
+msgid "This Sheet, from {cell}"
+msgstr "Esta hoja, desde {cell}"
+
+msgid "Preview"
+msgstr "Vista previa"
+
+msgid "The Data Could Not Be Read"
+msgstr "No se han podido leer los datos"
+
+msgid "Choose Another Source"
+msgstr "Elegir otros datos"
+
+msgid "Insert"
+msgstr "Insertar"
+
+msgid "Choose a Folder"
+msgstr "Elegir una carpeta"
+
+msgid "Choose a File"
+msgstr "Elegir un archivo"
+
+msgid "Choose"
+msgstr "Elegir"
+
+msgid "CSV Files and Workbooks"
+msgstr "Archivos CSV y libros"
+
+msgid "1 row"
+msgstr "1 fila"
+
+msgid "{n} rows"
+msgstr "{n} filas"
+
+msgid "{n} rows from {files} files"
+msgstr "{n} filas de {files} archivos"
+
+msgid "The Data Could Not Be Inserted"
+msgstr "No se han podido insertar los datos"
+
+msgid "The Data Could Not Be Updated"
+msgstr "No se han podido actualizar los datos"
+
+msgid "The data that was there is still the same."
+msgstr "Los datos que había siguen igual."
+
+msgid "Data updated. Rows: {n}"
+msgstr "Datos actualizados. Filas: {n}"
+
+msgid "This data does not come from a file"
+msgstr "Estos datos no vienen de un archivo"
+
+msgid "Read Other Files?"
+msgstr "¿Leer otros archivos?"
+
+msgid "This workbook takes data from other files on this computer. Let it only if you trust whoever made it."
+msgstr "Este libro toma datos de otros archivos de este equipo. Permítelo solo si te fías de quien lo ha hecho."
+
+msgid "Read"
+msgstr "Leer"
+
+msgid "This folder has too many files."
+msgstr "Esta carpeta tiene demasiados archivos."
+
+msgid "Stem can’t use this name."
+msgstr "Stem no puede usar este nombre."
+
+msgid "There are no CSV files or workbooks in this folder."
+msgstr "En esta carpeta no hay archivos CSV ni libros."
+
+msgid "This workbook has no data."
+msgstr "Este libro no tiene datos."
+
+msgid "The column “{name}” is not in the data anymore."
+msgstr "La columna «{name}» ya no está en los datos."
+
+msgid "The folder no longer has files of this kind."
+msgstr "En la carpeta ya no hay archivos de este tipo."
+
+msgid "The sheet “{name}” is not in the workbook."
+msgstr "La hoja «{name}» no está en el libro."
+
+msgid "“{name}” is not in the workbook."
+msgstr "«{name}» no está en el libro."
+
+msgid "“{name}” has a password. Save a copy without it to use its data."
+msgstr "«{name}» tiene contraseña. Guarda una copia sin ella para usar sus datos."
+
+msgid "“{name}” is too big."
+msgstr "«{name}» es demasiado grande."
+
+msgid "There is not enough free space there: the data would cover other cells."
+msgstr "Ahí no hay sitio: los datos taparían otras celdas."
+
+msgid "The data would cover another table or merged cells."
+msgstr "Los datos taparían otra tabla o celdas combinadas."
+
+msgid "The data does not fit in a sheet."
+msgstr "Los datos no caben en una hoja."
+
+msgid "The table with this data is not in the workbook anymore."
+msgstr "La tabla con estos datos ya no está en el libro."
+
+msgid "“{name}” is no longer there. Change the source of the data to choose it again."
+msgstr "«{name}» ya no está en su sitio. Cambia los datos de origen para volver a elegirlo."
+
+msgid "Create Query"
+msgstr "Insertar datos"
+
+msgid "Edit Query"
+msgstr "Cambiar los datos de origen"
+
+msgid "Refresh Query"
+msgstr "Actualizar datos"
+
+msgid "Column{n}"
+msgstr "Columna{n}"

@@ -55,11 +55,6 @@ impl Completion {
             popover.unparent();
         }
     }
-    pub fn present(&self) {
-        if let Some(popover) = self.popover.borrow().as_ref() {
-            popover.present();
-        }
-    }
     /// Si se está eligiendo en la lista. La explicación de una función no usa el teclado.
     fn open(&self) -> bool {
         self.list.get_visible() && self.shown.get()
@@ -197,7 +192,7 @@ impl Grid {
     }
 
     pub fn is_editing(&self) -> bool {
-        self.imp().edit.borrow().is_some()
+        self.imp().edit.borrow().is_some() || self.is_writing()
     }
 
     pub(super) fn text(&self) -> String {
@@ -235,6 +230,9 @@ impl Grid {
     pub fn take_keyboard(&self) -> bool {
         if !self.is_editing() {
             return self.grab_focus();
+        }
+        if self.is_writing() {
+            return self.imp().writer.grab_focus();
         }
         self.imp().editor.is_visible() && self.imp().editor.grab_focus()
     }
@@ -394,6 +392,7 @@ impl Grid {
     /// Guarda lo escrito. `false` si la fórmula no se entiende: entonces se sigue escribiendo.
     pub fn commit(&self, fill: bool) -> bool {
         let imp = self.imp();
+        self.finish_writing(true);
         let Some((sheet, cell, same, kept)) = imp.edit.borrow().as_ref().map(|e| (e.sheet, e.cell, e.original == self.text(), e.kept)) else { return true };
         let Some(doc) = self.doc() else { return true };
         self.return_to(sheet);
@@ -430,6 +429,7 @@ impl Grid {
     }
 
     pub fn cancel(&self) {
+        self.finish_writing(false);
         let sheet = self.imp().edit.borrow().as_ref().map(|e| e.sheet);
         if let Some(sheet) = sheet {
             self.return_to(sheet);
