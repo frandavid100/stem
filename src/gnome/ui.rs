@@ -34,7 +34,7 @@ pub struct Page {
 }
 
 /// Lo que necesita un libro recién leído antes de enseñarse.
-fn prepare(doc: &mut Document) {
+pub(super) fn prepare(doc: &mut Document) {
     doc.session.measure_with(std::sync::Arc::new(super::grid::text_width));
     doc.fit_imported();
 }

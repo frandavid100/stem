@@ -194,6 +194,11 @@ impl Header {
 
 const PAPERS: [&str; 5] = ["A4", "A3", "A5", "Letter", "Legal"];
 
+/// Un archivo que no dice su papel va en el habitual.
+fn stated(paper: &str) -> &'static str {
+    paper::canonical(paper).unwrap_or(if paper.is_empty() { printing::usual_paper() } else { "Letter" })
+}
+
 fn paper_name(paper: &str) -> String {
     match paper {
         "Letter" => t!("Letter"),
@@ -236,7 +241,7 @@ fn read<T>(row: &adw::EntryRow, parse: impl Fn(&str) -> Option<T>) -> Option<Opt
 impl Form {
     fn new(before: PrintSettings, kept: Option<String>, selection: String, frozen: u32) -> Form {
         let mut papers: Vec<String> = PAPERS.iter().map(|p| p.to_string()).collect();
-        let current = paper::canonical(&before.paper).unwrap_or("Letter").to_string();
+        let current = stated(&before.paper).to_string();
         if !papers.contains(&current) {
             papers.insert(0, current.clone());
         }
@@ -323,7 +328,7 @@ impl Form {
     fn read(&self) -> Option<PrintSettings> {
         let mut new = self.before.clone();
         if let Some(paper) = self.papers.get(self.paper.selected() as usize)
-            && paper::canonical(&new.paper).unwrap_or("Letter") != paper
+            && stated(&new.paper) != paper
         {
             new.paper = paper.clone();
         }
@@ -358,6 +363,10 @@ impl Form {
             if long {
                 return None;
             }
+        }
+        // Un `pageSetup` que no dice el papel quiere decir Carta, así que con otro cambio se dice.
+        if new.paper.is_empty() && new != self.before {
+            new.paper = stated("").into();
         }
         Some(new)
     }
