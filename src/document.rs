@@ -310,6 +310,13 @@ impl Document {
         Ok(done)
     }
 
+    /// Varios comandos en un solo paso que deshacer.
+    pub(crate) fn grouped(&mut self, label: &str, work: impl FnOnce(&mut Session) -> Result<(), EngineError>) -> Result<(), String> {
+        self.session.grouped(label, work).map_err(|e| explain(&e))?;
+        self.forget_after_typing(false);
+        Ok(())
+    }
+
     /// El texto que se va a pegar no es lo último que se copió aquí.
     fn is_foreign(&self, params: &Json) -> bool {
         let trim = |t: &str| t.trim_end_matches(['\r', '\n']).to_string();
