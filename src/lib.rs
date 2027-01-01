@@ -2,6 +2,7 @@
 mod disk;
 pub mod document;
 pub mod formula_text;
+pub mod function_help;
 pub mod glide;
 pub mod graphics;
 mod functions_es;

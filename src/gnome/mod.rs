@@ -4,6 +4,7 @@ mod check;
 mod check_books;
 mod dialogs;
 mod files;
+mod functions;
 mod grid;
 mod limits;
 mod printing;
@@ -76,6 +77,8 @@ textview.cell-editor { padding: 1px 3px; }
 .tool-bar separator { margin: 6px 3px; }
 .swatch { padding: 2px; min-width: 24px; min-height: 24px; border-radius: 6px; }
 .completion row { padding: 5px 6px; }
+.completion label.signature { padding: 5px 10px 0 10px; }
+.completion label.dim-label { padding: 5px 10px; }
 .cell-hint { padding: 6px 9px; border-radius: 9px; background: @popover_bg_color; color: @popover_fg_color; box-shadow: 0 1px 5px 1px alpha(black, 0.12), 0 0 0 1px alpha(black, 0.08); }
 .sheet-list row { padding: 9px 6px 8px 6px; margin-bottom: 4px; }
 .stats { font-feature-settings: \"tnum\"; font-weight: normal; }
