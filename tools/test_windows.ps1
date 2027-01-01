@@ -40,9 +40,11 @@ function Save-Screen([string]$Name) {
 function Wait-Marker($Process, [string]$Name) {
     for ($i = 0; $i -lt 120; $i++) {
         Start-Sleep -Milliseconds 500
+        # Antes de leer: si acaba justo después, queda otra vuelta para ver lo último que escribió.
+        $ended = $Process.HasExited
         $text = (Get-Content "$logs/$Name.out.log" -Raw -ErrorAction SilentlyContinue) + ''
         if ($text.Contains('PAQUETE_BIEN')) { return $text }
-        if ($Process.HasExited) { break }
+        if ($ended) { break }
     }
     Save-Screen "$Name-failed"
     Get-Content "$logs/$Name.out.log", "$logs/$Name.err.log" | Out-Host
