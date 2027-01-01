@@ -1,5 +1,6 @@
 //! Ratón y teclado sobre la cuadrícula.
 use super::objects::Contains;
+use super::outline::Toggle;
 use super::paint::{filter_button_rect, filter_buttons, handle_rect};
 use super::*;
 use serde_json::json;
@@ -42,6 +43,8 @@ pub(super) fn arrow(key: gdk::Key) -> Option<(i64, i64)> {
 /// Qué hay debajo del puntero.
 enum Spot {
     Corner,
+    /// Las franjas de los grupos, con el botón que haya debajo.
+    Outline(Option<Toggle>),
     Col(u32),
     Row(u32),
     ColEdge(u32),
@@ -216,6 +219,9 @@ impl Grid {
     fn spot(&self, x: f64, y: f64) -> Option<Spot> {
         let g = self.geometry()?;
         let near = |a: f64, b: f64| (a - b).abs() <= 4.0;
+        if x < g.gutter.0 || y < g.gutter.1 {
+            return Some(Spot::Outline(self.toggle_at(&g, x, y)));
+        }
         if x < g.head.0 && y < g.head.1 {
             return Some(Spot::Corner);
         }
@@ -282,6 +288,7 @@ impl Grid {
         match self.spot(x, y) {
             Some(Spot::ColEdge(_)) => "col-resize",
             Some(Spot::RowEdge(_)) => "row-resize",
+            Some(Spot::Outline(Some(_))) => "pointer",
             Some(Spot::FillHandle) => "crosshair",
             Some(Spot::Object(_) | Spot::Border(_)) => "move",
             Some(Spot::Handle(object, _)) if self.line_slope(object).is_some() => "crosshair",
@@ -362,6 +369,12 @@ impl Grid {
         let drag = match spot {
             Spot::Corner => {
                 self.run("edit.selectAll", json!({}));
+                Drag::None
+            }
+            Spot::Outline(toggle) => {
+                if let Some(toggle) = toggle {
+                    self.toggle(toggle);
+                }
                 Drag::None
             }
             Spot::ColEdge(col) if n == 2 => {
@@ -693,6 +706,7 @@ impl Grid {
         }
         self.grab_focus();
         match self.spot(x, y) {
+            Some(Spot::Outline(_)) => return,
             Some(Spot::Object(o) | Spot::Handle(o, _)) => {
                 self.set_object(Some(o));
                 self.emit(Event::Changed);
@@ -807,6 +821,15 @@ impl Grid {
             }
         }
         if let Some((dr, dc)) = arrow(key) {
+            if alt && shift && !ctrl {
+                // Como en Excel: a la derecha agrupa y a la izquierda desagrupa.
+                match dc {
+                    1 => self.group_selection(true),
+                    -1 => self.group_selection(false),
+                    _ => return false,
+                }
+                return true;
+            }
             if alt {
                 return self.open_filter_here(dr);
             }

@@ -5,6 +5,7 @@ mod edit;
 mod input;
 mod limits;
 mod objects;
+mod outline;
 mod paint;
 mod shapes;
 
@@ -59,6 +60,7 @@ pub(super) struct Lines {
     sheet: usize,
     pub cols: LineIndex,
     pub rows: LineIndex,
+    pub outline: outline::Outline,
 }
 
 impl Lines {
@@ -68,6 +70,7 @@ impl Lines {
             sheet: si,
             cols: LineIndex::new(&sheet.cols, sheet.default_col_width, MAX_COLS),
             rows: LineIndex::new(&sheet.rows, sheet.default_row_height, MAX_ROWS),
+            outline: outline::Outline::new(sheet),
         }
     }
 
@@ -91,8 +94,10 @@ impl Lines {
 pub(super) struct Geometry {
     pub lines: Rc<Lines>,
     pub z: f64,
-    /// Ancho de los números de fila y alto de las letras de columna.
+    /// Ancho de los números de fila y alto de las letras de columna, con las franjas de los grupos.
     pub head: (f64, f64),
+    /// Ancho y alto de esas franjas, que van por fuera.
+    pub gutter: (f64, f64),
     pub scroll: (f64, f64),
     /// Filas y columnas inmovilizadas.
     pub frozen: (u32, u32),
@@ -601,10 +606,11 @@ impl Grid {
         let scroll = (self.hadj().map_or(0.0, |a| a.value().round()), self.vadj().map_or(0.0, |a| a.value().round()));
         let frozen = sheet.freeze.unwrap_or_default();
         let size = (self.width() as f64, self.height() as f64);
-        let mut g = Geometry { lines, z, head: (0.0, 0.0), scroll, frozen, size };
+        let gutter = lines.outline.size();
+        let mut g = Geometry { lines, z, head: gutter, gutter, scroll, frozen, size };
         if sheet.show_headings {
             let digits = (g.row_at(size.1) + 1).to_string().len().max(3) as f64;
-            g.head = ((digits * 8.0 + 14.0).round(), 24.0);
+            g.head = (gutter.0 + (digits * 8.0 + 14.0).round(), gutter.1 + 24.0);
         }
         g
     }

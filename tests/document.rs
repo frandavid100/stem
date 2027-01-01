@@ -89,7 +89,7 @@ fn the_page_of_a_sheet_is_changed_at_once_and_kept_in_its_file() {
     assert_eq!(doc.sheet().print.paper, paper);
     assert!(!doc.is_dirty());
     let before = doc.sheet().print.clone();
-    assert_eq!(printing::changes(&before, &before), None);
+    assert_eq!(printing::changes(&before, &before, false), None);
     let after = PrintSettings {
         orientation: Orientation::Landscape,
         paper: "A3".into(),
@@ -102,7 +102,7 @@ fn the_page_of_a_sheet_is_changed_at_once_and_kept_in_its_file() {
         footer: "&CHola".into(),
         ..before.clone()
     };
-    doc.run("pageLayout.pageSetup", printing::changes(&before, &after).unwrap()).unwrap();
+    doc.run("pageLayout.pageSetup", printing::changes(&before, &after, false).unwrap()).unwrap();
     assert_eq!(doc.sheet().print, after);
     // Una hoja nueva va en el papel de la de al lado.
     doc.run("home.insertSheet", serde_json::json!({})).unwrap();
@@ -116,7 +116,7 @@ fn the_page_of_a_sheet_is_changed_at_once_and_kept_in_its_file() {
     std::fs::remove_file(&path).unwrap();
     assert_eq!(again.sheet().print, after);
 
-    doc.run("pageLayout.pageSetup", printing::changes(&after, &before).unwrap()).unwrap();
+    doc.run("pageLayout.pageSetup", printing::changes(&after, &before, false).unwrap()).unwrap();
     assert_eq!(doc.sheet().print, before);
 }
 
@@ -506,6 +506,103 @@ fn error_bars_are_put_changed_kept_and_removed() {
     back.run("chart.addElement", json!({"element": "errorBars", "on": false})).unwrap();
     assert!(bars(&back).is_empty());
     std::fs::remove_file(&path).unwrap();
+}
+
+fn sales() -> Document {
+    let mut doc = Document::blank("Prueba".into());
+    for (row, fields) in [["Zona", "Mes", "Ventas"], ["Norte", "Enero", "10"], ["Sur", "Enero", "5"], ["norte", "Febrero", "20"], ["Sur", "Febrero", "7"]].iter().enumerate() {
+        for (col, text) in fields.iter().enumerate() {
+            doc.enter(0, CellRef::new(row as u32, col as u32), text, false, false).unwrap();
+        }
+    }
+    doc
+}
+
+#[test]
+fn subtotals_are_put_redone_and_removed() {
+    use stem::subtotals::{Choice, Function, list, scattered};
+    let mut doc = sales();
+    let found = list(&doc).unwrap();
+    assert!(found.now.is_none() && found.columns[2].numbers && !found.columns[1].numbers);
+    assert!(scattered(doc.wb(), doc.sheet(), found.range, 0));
+    let before = doc.wb().clone();
+    let steps = doc.state().undo.len();
+    let mut choice = Choice { range: found.range, by: 0, function: Function::Sum, columns: vec![2] };
+    doc.put_subtotals(&choice).unwrap();
+    assert_eq!(doc.state().undo.len(), steps + 1);
+    let value = |doc: &Document, a1: &str| doc.sheet().value(cell(a1)).as_f64();
+    assert_eq!([value(&doc, "C4"), value(&doc, "C7"), value(&doc, "C8")], [Some(30.0), Some(12.0), Some(42.0)]);
+    let level = |doc: &Document, row: u32| doc.sheet().rows.get(&row).map_or(0, |r| r.outline);
+    assert_eq!((0..9).map(|r| level(&doc, r)).collect::<Vec<_>>(), [0, 2, 2, 1, 2, 2, 1, 0, 0]);
+
+    // Otra vez, con otra función: sustituyen a los que había.
+    let found = list(&doc).unwrap();
+    let now = found.now.unwrap();
+    assert_eq!((now.by, now.function, now.columns), (0, Function::Sum, vec![2]));
+    (choice.range, choice.function) = (found.range, Function::Count);
+    doc.put_subtotals(&choice).unwrap();
+    assert_eq!([value(&doc, "C4"), value(&doc, "C7"), value(&doc, "C8")], [Some(2.0), Some(2.0), Some(4.0)]);
+    assert_eq!(level(&doc, 1), 2);
+
+    let range = list(&doc).unwrap().range;
+    doc.remove_subtotals(range).unwrap();
+    assert_eq!(list(&doc).unwrap().range.a1(), "A1:C5");
+    assert!((0..9).all(|r| level(&doc, r) == 0));
+    for _ in 0..3 {
+        doc.run("edit.undo", serde_json::json!({})).unwrap();
+    }
+    assert!(stem::engine::outline::max_level(&doc.sheet().rows) == 0 && doc.sheet().used_range() == before.sheet(0).unwrap().used_range());
+    assert_eq!(doc.edit_text(cell("A3")), "Sur");
+}
+
+#[test]
+fn blank_cells_stay_with_the_group_above() {
+    use stem::subtotals::{Choice, Function, list, scattered};
+    let mut doc = Document::blank("Prueba".into());
+    for (a1, text) in [("A1", "Zona"), ("B1", "Ventas"), ("A2", "Norte"), ("B2", "1"), ("B3", "2"), ("A4", "Sur"), ("B4", "3"), ("B5", "4")] {
+        doc.enter(0, cell(a1), text, false, false).unwrap();
+    }
+    let range = list(&doc).unwrap().range;
+    assert!(!scattered(doc.wb(), doc.sheet(), range, 0));
+    doc.put_subtotals(&Choice { range, by: 0, function: Function::Max, columns: vec![1] }).unwrap();
+    assert_eq!(["B4", "B7", "B8"].map(|c| doc.sheet().value(cell(c)).as_f64()), [Some(2.0), Some(4.0), Some(4.0)]);
+}
+
+#[test]
+fn what_was_grouped_or_hidden_before_stays_so() {
+    use serde_json::json;
+    use stem::subtotals::{Choice, Function, list};
+    let mut doc = sales();
+    doc.run("data.sortAscending", json!({"range": "A1:C5", "column": "A"})).unwrap();
+    doc.run("data.group", json!({"rows": "2:5"})).unwrap();
+    doc.run("home.hideRows", json!({"rows": "3:3"})).unwrap();
+    let range = list(&doc).unwrap().range;
+    doc.put_subtotals(&Choice { range, by: 0, function: Function::Sum, columns: vec![2] }).unwrap();
+    // Lo que se cierra por sus subtotales sí se enseña al quitarlos.
+    doc.run("data.hideDetail", json!({"rows": "5:6", "level": 3})).unwrap();
+    let range = list(&doc).unwrap().range;
+    doc.remove_subtotals(range).unwrap();
+    let rows = &doc.sheet().rows;
+    assert!((1..5).all(|r| rows[&r].outline == 1), "{rows:?}");
+    assert_eq!((0..6).filter(|r| doc.sheet().is_row_hidden(*r)).collect::<Vec<_>>(), [2]);
+}
+
+/// Cuánto tarda en listas largas: `cargo test --release subtotals_speed -- --ignored --nocapture`.
+#[test]
+#[ignore]
+fn subtotals_speed() {
+    use stem::subtotals::{Choice, Function, list};
+    for (rows, groups) in [(2000u32, 200u32), (20000, 200), (20000, 2000)] {
+        let mut text = String::from("a,b,c\n");
+        for i in 0..rows {
+            text += &format!("n{:05},{i},{}\n", i / (rows / groups), i * 2);
+        }
+        let mut doc = Document::from_bytes("x.csv".as_ref(), text.as_bytes(), None).unwrap();
+        let range = list(&doc).unwrap().range;
+        let t = std::time::Instant::now();
+        doc.put_subtotals(&Choice { range, by: 0, function: Function::Sum, columns: vec![1, 2] }).unwrap();
+        println!("{rows} filas, {groups} grupos: {} ms", t.elapsed().as_millis());
+    }
 }
 
 #[test]
