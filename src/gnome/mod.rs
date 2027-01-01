@@ -108,6 +108,8 @@ pub fn run() -> glib::ExitCode {
     let app = adw::Application::builder().application_id(app_id()).flags(gio::ApplicationFlags::HANDLES_OPEN).build();
     app.connect_startup(|app| {
         glib::set_application_name("Stem");
+        // Antes de crear ninguna fila con un número.
+        posy_ui::access::show_spin_rows();
         #[cfg(target_os = "macos")]
         stem::system::use_bundled_texts();
         updates::start(app);

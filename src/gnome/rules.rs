@@ -283,7 +283,6 @@ impl Dialog {
         let entry = |i: usize| adw::EntryRow::builder().text(choice.as_ref().map_or("", |c| &c.values[i])).activates_default(true).build();
         let values = [entry(0), entry(1)];
         let count = adw::SpinRow::with_range(1.0, 1000.0, 1.0);
-        hear::name_number(&count);
         count.set_title(&t!("How Many"));
         count.set_value(choice.as_ref().map_or(10, |c| c.count).into());
         let mut periods: Vec<String> = rules::PERIODS.map(String::from).into();

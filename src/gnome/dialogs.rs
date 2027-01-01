@@ -551,7 +551,6 @@ pub fn chart_errors(ui: &Rc<Ui>) {
     let which = combo(t!("Series"), &std::iter::once(t!("All")).chain(names).collect::<Vec<_>>());
     let kind = combo(t!("Type"), &[t!("None"), t!("Standard Error"), t!("Standard Deviation"), t!("Percentage"), t!("Fixed Value"), t!("From Cells")]);
     let value = adw::SpinRow::with_range(0.0, 1e9, 1.0);
-    hear::name_number(&value);
     value.set_digits(2);
     let plus = adw::EntryRow::builder().title(t!("Error Above, Such as D2:D9")).activates_default(true).build();
     let minus = adw::EntryRow::builder().title(t!("Error Below, if Different")).activates_default(true).build();
@@ -675,10 +674,8 @@ pub fn chart_trendline(ui: &Rc<Ui>) {
     let which = combo(t!("Series"), &std::iter::once(t!("All")).chain(names).collect::<Vec<_>>());
     let kind = combo(t!("Type"), &[t!("None"), t!("Linear"), t!("Exponential"), t!("Logarithmic"), t!("Polynomial"), t!("Power"), t!("Moving Average")]);
     let order = adw::SpinRow::with_range(2.0, 6.0, 1.0);
-    hear::name_number(&order);
     order.set_title(&t!("Degree"));
     let period = adw::SpinRow::with_range(2.0, 255.0, 1.0);
-    hear::name_number(&period);
     period.set_title(&t!("Points to Average"));
     let equation = adw::SwitchRow::builder().title(t!("Show Equation")).build();
     let squared = adw::SwitchRow::builder().title(t!("Show R²")).build();
