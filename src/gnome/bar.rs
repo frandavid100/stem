@@ -14,7 +14,8 @@ use stem::{
     core::Value,
     document::Document,
     engine::display,
-    model::{HAlign, ObjKind, ObjRef, PatternType, Underline, VAlign},
+    model::{HAlign, ObjKind, ObjRef, PatternType, Underline, VAlign, VertAlign},
+    shapes,
     t,
 };
 
@@ -27,22 +28,29 @@ pub struct Bar {
     italic: gtk::ToggleButton,
     underline: gtk::ToggleButton,
     strike: gtk::ToggleButton,
+    superscript: gtk::ToggleButton,
+    subscript: gtk::ToggleButton,
     font: gtk::DropDown,
     fonts: Vec<String>,
     size: gtk::SpinButton,
-    /// Las que no hacen nada con un gráfico o una imagen.
+    /// Las que no hacen nada con un gráfico, una imagen o una forma.
     cells: Vec<gtk::Widget>,
+    /// Las que cambian las celdas o la forma elegida.
+    looks: Vec<gtk::Widget>,
     palettes: Vec<Palette>,
     align_h: [gtk::ToggleButton; 3],
     align_v: [gtk::ToggleButton; 3],
     wrap: gtk::ToggleButton,
+    /// Hacia arriba y hacia abajo.
+    turns: [gtk::ToggleButton; 2],
+    angle: gtk::SpinButton,
     merge: gtk::ToggleButton,
     stat: gtk::Label,
     stat_rows: [(gtk::CheckButton, gtk::Label); 5],
 }
 
 /// Nombre, código y ejemplo de cada formato de número.
-fn formats() -> Vec<(String, String)> {
+pub fn formats() -> Vec<(String, String)> {
     let euro = stem::i18n::region_tag().starts_with("es-ES") || !stem::i18n::region_tag().contains('-') && stem::i18n::is_spanish();
     let (currency, accounting) = if euro {
         ("#,##0.00\\ \"€\"", "_-* #,##0.00\\ \"€\"_-;\\-* #,##0.00\\ \"€\"_-;_-* \"-\"??\\ \"€\"_-;_-@_-")
@@ -115,6 +123,10 @@ fn with_merge(saved: &str) -> String {
     });
     entries.collect::<Vec<_>>().join(";")
 }
+
+/// Los ángulos de los dos botones, en grados, y el número con que Excel apunta las letras apiladas.
+const TURNS: [i16; 2] = [90, -90];
+const STACKED: i16 = 255;
 
 fn toggle(icon: &str, tooltip: String) -> gtk::ToggleButton {
     let button = gtk::ToggleButton::builder().icon_name(icon).tooltip_text(tooltip).build();
@@ -190,6 +202,8 @@ impl Bar {
             line.set_margin_bottom(6);
             formats.append(&line);
         }
+        let custom = gtk::Label::builder().label(t!("Custom…")).xalign(0.0).margin_top(6).margin_bottom(6).build();
+        formats.append(&custom);
         let decimals = row(&[
             push("stem-decimal-less-symbolic", t!("Fewer Decimals"), ui, "home.decreaseDecimal", json!({})).upcast_ref(),
             push("stem-decimal-more-symbolic", t!("More Decimals"), ui, "home.increaseDecimal", json!({})).upcast_ref(),
@@ -206,6 +220,8 @@ impl Bar {
         let italic = toggle("format-text-italic-symbolic", t!("Italic"));
         let underline = toggle("format-text-underline-symbolic", t!("Underline"));
         let strike = toggle("format-text-strikethrough-symbolic", t!("Strikethrough"));
+        let superscript = toggle("stem-superscript-symbolic", t!("Superscript"));
+        let subscript = toggle("stem-subscript-symbolic", t!("Subscript"));
         let mut fonts: Vec<String> = ui.window.pango_context().list_families().iter().map(|f| f.name().to_string()).collect();
         fonts.sort_by_key(|f| f.to_lowercase());
         fonts.dedup();
@@ -231,7 +247,7 @@ impl Bar {
         let font_row = gtk::Box::new(gtk::Orientation::Horizontal, 6);
         font.set_hexpand(true);
         font_row.append(&font);
-        font_row.append(&strike);
+        [&strike, &superscript, &subscript].into_iter().for_each(|b| font_row.append(b));
         let text = menu_button(icons::TEXT, t!("Text"));
         text.set_popover(Some(&popover(&[
             font_row.upcast_ref(),
@@ -267,18 +283,32 @@ impl Bar {
         ];
         let wrap = toggle("stem-wrap-symbolic", t!("Wrap Text"));
         let merge = toggle(icons::MERGE, t!("Merge Cells"));
+        let turns = [toggle("stem-text-up-symbolic", t!("Rotate Text Up")), toggle("stem-text-down-symbolic", t!("Rotate Text Down"))];
+        let angle = gtk::SpinButton::with_range(-90.0, 90.0, 15.0);
+        angle.set_tooltip_text(Some(&t!("Text Angle")));
+        angle.set_width_chars(4);
+        // Si no, no dejaría escribir el signo de grado.
+        angle.set_numeric(false);
+        angle.connect_input(|s| Some(s.text().trim().trim_end_matches('°').trim().parse().map_err(|_| ())));
+        angle.connect_output(|s| {
+            s.set_text(&format!("{}°", s.value()));
+            glib::Propagation::Stop
+        });
+        angle.update();
         let align = menu_button("format-justify-left-symbolic", t!("Alignment"));
         let as_widgets = |b: &[gtk::ToggleButton; 3]| b.clone().map(|b| b.upcast::<gtk::Widget>());
         let (h, v) = (as_widgets(&align_h), as_widgets(&align_v));
+        let indents = row(&[
+            push("format-indent-less-symbolic", t!("Decrease Indent"), ui, "home.decreaseIndent", json!({})).upcast_ref(),
+            push("format-indent-more-symbolic", t!("Increase Indent"), ui, "home.increaseIndent", json!({})).upcast_ref(),
+            wrap.upcast_ref(),
+        ]);
+        let turning = row(&[turns[0].upcast_ref(), turns[1].upcast_ref(), angle.upcast_ref()]);
         align.set_popover(Some(&popover(&[
             row(&[&h[0], &h[1], &h[2]]).upcast_ref(),
             row(&[&v[0], &v[1], &v[2]]).upcast_ref(),
-            row(&[
-                push("format-indent-less-symbolic", t!("Decrease Indent"), ui, "home.decreaseIndent", json!({})).upcast_ref(),
-                push("format-indent-more-symbolic", t!("Increase Indent"), ui, "home.increaseIndent", json!({})).upcast_ref(),
-                wrap.upcast_ref(),
-            ])
-            .upcast_ref(),
+            indents.upcast_ref(),
+            turning.upcast_ref(),
         ])));
 
         // Una función sobre lo seleccionado.
@@ -314,11 +344,8 @@ impl Bar {
         stats.set_width_request(120);
 
         let always = |id, icon, label: String, widget: &gtk::ToggleButton| Tool::new(id, icon, &label, widget).placed(Placement::Always);
-        let cells = [format_button.upcast_ref::<gtk::Widget>(), bold.upcast_ref(), italic.upcast_ref(), underline.upcast_ref(), size.upcast_ref()]
-            .into_iter()
-            .chain([&text, &fill, &borders, &align, &sum].map(|b| b.upcast_ref()))
-            .cloned()
-            .collect();
+        let cells = [format_button.upcast_ref::<gtk::Widget>(), borders.upcast_ref(), sum.upcast_ref(), indents.upcast_ref(), turning.upcast_ref(), superscript.upcast_ref(), subscript.upcast_ref()].map(Clone::clone).into();
+        let looks = [bold.upcast_ref::<gtk::Widget>(), italic.upcast_ref(), underline.upcast_ref(), size.upcast_ref(), text.upcast_ref(), fill.upcast_ref(), align.upcast_ref()].map(Clone::clone).into();
         let toolbar = Toolbar::new(
             vec![
                 Group::new(
@@ -358,14 +385,19 @@ impl Bar {
             italic,
             underline,
             strike,
+            superscript,
+            subscript,
             font,
             fonts,
             size,
             cells,
+            looks,
             palettes: vec![text_color, fill_color],
             align_h,
             align_v,
             wrap,
+            turns,
+            angle,
             merge,
             stat,
             stat_rows,
@@ -418,7 +450,7 @@ impl Bar {
             ));
         };
         for (button, id) in
-            [(&self.bold, "home.bold"), (&self.italic, "home.italic"), (&self.underline, "home.underline"), (&self.strike, "home.strikethrough"), (&self.wrap, "home.wrapText")]
+            [(&self.bold, "home.bold"), (&self.italic, "home.italic"), (&self.underline, "home.underline"), (&self.strike, "home.strikethrough"), (&self.superscript, "home.superscript"), (&self.subscript, "home.subscript"), (&self.wrap, "home.wrapText")]
         {
             on_toggle(
                 button,
@@ -442,6 +474,25 @@ impl Bar {
                 }),
             );
         }
+        for (button, angle) in self.turns.iter().zip(TURNS) {
+            on_toggle(
+                button,
+                Box::new(move |ui, on| {
+                    ui.run("home.orientation", json!({"angle": if on { angle } else { 0 }}));
+                }),
+            );
+        }
+        self.angle.connect_value_changed(glib::clone!(
+            #[weak(rename_to = bar)]
+            self,
+            #[weak]
+            ui,
+            move |s| {
+                if !bar.updating.get() {
+                    ui.run("home.orientation", json!({"angle": s.value()}));
+                }
+            }
+        ));
         self.font.connect_selected_notify(glib::clone!(
             #[weak(rename_to = bar)]
             self,
@@ -488,6 +539,8 @@ impl Bar {
                 close(list);
                 if let Some((_, code)) = formats().get(row.index() as usize) {
                     ui.run("home.numberFormat", json!({"code": code}));
+                } else {
+                    super::dialogs::number_format(&ui);
                 }
             }
         ));
@@ -504,7 +557,9 @@ impl Bar {
         self.updating.set(true);
         let (wb, sheet, selection) = (doc.wb(), doc.sheet(), doc.selection());
         let c = selection.active;
-        let style = wb.styles.get(sheet.style_id(c));
+        let shape = object.filter(|o| o.kind == ObjKind::Shape).and_then(|o| shapes::find(doc, o.id)).filter(|s| shapes::has_inside(s));
+        let drawn = shape.map(shapes::style);
+        let style = drawn.as_ref().unwrap_or_else(|| wb.styles.get(sheet.style_id(c)));
         let value = sheet.value(c);
         self.format.set_label(&format_name(style.num_fmt.as_str()));
         for (i, (_, code)) in formats().iter().enumerate() {
@@ -518,6 +573,8 @@ impl Bar {
         self.italic.set_active(style.font.italic);
         self.underline.set_active(style.font.underline != Underline::None);
         self.strike.set_active(style.font.strike);
+        self.superscript.set_active(style.font.vert == VertAlign::Superscript);
+        self.subscript.set_active(style.font.vert == VertAlign::Subscript);
         let index = self.fonts.iter().position(|f| f.eq_ignore_ascii_case(&style.font.name)).map_or(0, |i| i + 1);
         if index == 0
             && let Some(model) = self.font.model().and_downcast::<gtk::StringList>()
@@ -561,6 +618,9 @@ impl Bar {
         self.align_h.iter().enumerate().for_each(|(i, b)| b.set_active(h == Some(i)));
         self.align_v.iter().enumerate().for_each(|(i, b)| b.set_active(v == Some(i)));
         self.wrap.set_active(style.align.wrap);
+        self.turns.iter().zip(TURNS).for_each(|(b, angle)| b.set_active(style.align.rotation == angle));
+        // Las letras una debajo de otra no son un ángulo.
+        self.angle.set_value(if style.align.rotation == STACKED { 0.0 } else { style.align.rotation.into() });
         let merged = sheet.merge_at(c).is_some();
         self.merge.set_active(merged);
         self.merge.set_sensitive(object.is_none() && (merged || !selection.is_single_cell()));
@@ -581,10 +641,12 @@ impl Bar {
         let name = self.stat_rows[picked].0.label().unwrap_or_default();
         self.stat.set_label(&format!("{name}: {}", values[picked]));
         self.cells.iter().for_each(|w| w.set_sensitive(object.is_none()));
+        self.looks.iter().for_each(|w| w.set_sensitive(object.is_none() || shape.is_some()));
         self.toolbar.show_end(object.is_none() && stats.count > 1);
         self.toolbar.follow(match object.map(|o| o.kind) {
             Some(ObjKind::Chart) => Some("chart"),
             Some(ObjKind::Image) => Some("image"),
+            Some(ObjKind::Shape) => Some("shape"),
             Some(_) => None,
             None => sheet.table_at(c).map(|_| "table"),
         });
@@ -617,6 +679,8 @@ fn elements(ui: &Rc<Ui>) -> Vec<Tool> {
     let parts = std::iter::once(item(t!("Title…"), "win.chart-title")).chain(chart_elements().map(|(label, action)| item(label, action))).chain([item(t!("Trendline…"), "win.chart-trendline"), item(t!("Error Bars…"), "win.chart-errors")]).collect();
     let positions = image_positions().map(|(label, mode)| run_item(label, "run-image", "object.setAnchorMode", json!({"mode": mode}))).into();
 
+    let options = gtk::Button::builder().icon_name("document-properties-symbolic").css_classes(["flat"]).action_name("win.shape-options").build();
+
     let note = ElementMenu::new(&t!("Note"));
     note.home().command(&t!("Edit Note…"), "win.note-edit");
     command(note.home(), t!("Delete Note"), "run-note", "review.deleteComment", json!({}));
@@ -625,6 +689,8 @@ fn elements(ui: &Rc<Ui>) -> Vec<Tool> {
     link.home().command(&t!("Edit Link…"), "win.link-edit");
     command(link.home(), t!("Remove Link"), "run-link", "edit.clearHyperlinks", json!({}));
     link.insert().command(&t!("Insert Link…"), "win.link-add");
+
+    let symbol = gtk::Button::builder().icon_name("face-smile-symbolic").action_name("win.symbols").css_classes(["flat"]).build();
 
     vec![
         Tool::menu("table", icons::TABLE, &table_menu(ui)).of("table"),
@@ -637,8 +703,12 @@ fn elements(ui: &Rc<Ui>) -> Vec<Tool> {
         Tool::menu("image", icons::IMAGE, &image_menu()).of("image"),
         menu("image-position", icons::IMAGE_POSITION, t!("Image Position"), positions).only_of("image"),
         engine("image-delete", "user-trash-symbolic", t!("Delete Image"), "win.run-image", "object.delete").only_of("image"),
+        Tool::menu("shape", icons::SHAPE, &shape_menu()).of("shape"),
+        Tool::new("shape-options", "document-properties-symbolic", &t!("Shape Options…"), &options).only_of("shape"),
+        engine("shape-delete", "user-trash-symbolic", t!("Delete Shape"), "win.run-object", "object.delete").only_of("shape"),
         Tool::menu("note", icons::COMMENT, &note).placed(Placement::More),
         Tool::menu("link", icons::LINK, &link).placed(Placement::More),
+        Tool::new("symbol", "face-smile-symbolic", &t!("Symbols and Emoji…"), &symbol).placed(Placement::More),
     ]
 }
 
@@ -656,8 +726,16 @@ fn table_menu(ui: &Rc<Ui>) -> ElementMenu {
     ] {
         rows.switch(&label, action);
     }
+    // Solo en una tabla con datos de otros archivos.
+    for (label, action) in [(t!("Update Data"), "data-refresh"), (t!("Change the Source of the Data…"), "data-change")] {
+        let entry = menu.home().command(&label, &format!("win.{action}"));
+        if let Some(action) = ui.window.lookup_action(action) {
+            action.bind_property("enabled", &entry, "visible").sync_create().build();
+        }
+    }
     command(menu.home(), t!("Convert to Normal Cells"), "run-table", "table.convertToRange", json!({}));
     command(menu.insert(), t!("Insert Table"), "run-no-table", "insert.table", json!({}));
+    menu.insert().command(&t!("Data from Other Files…"), "win.data-insert");
     menu
 }
 
@@ -761,6 +839,25 @@ fn image_menu() -> ElementMenu {
     }
     command(menu.home(), t!("Delete Image"), "run-image", "object.delete", json!({}));
     menu.insert().command(&t!("Insert Image…"), "win.picture");
+    menu
+}
+
+pub fn shape_flips() -> [(String, &'static str); 2] {
+    [(t!("Flip Horizontally"), "horizontal"), (t!("Flip Vertically"), "vertical")]
+}
+
+fn shape_menu() -> ElementMenu {
+    let menu = ElementMenu::new(&t!("Text Box or Shape"));
+    menu.home().command(&t!("Edit Text"), "win.shape-text");
+    menu.home().command(&t!("Shape Options…"), "win.shape-options");
+    for (label, way) in shape_flips() {
+        command(menu.home(), label, "run-shape", "shape.edit", json!({"flip": way}));
+    }
+    command(menu.home(), t!("Delete Shape"), "run-object", "object.delete", json!({}));
+    let names = [t!("Arrow"), t!("Straight Line"), t!("Rectangle"), t!("Rounded Rectangle"), t!("Ellipse"), t!("Block Arrow")];
+    for (label, kind) in std::iter::once((t!("Text Box"), "textBox")).chain(names.into_iter().zip(shapes::KINDS)) {
+        menu.insert().command_with(&label, "win.insert-shape", Some(&kind.to_variant()));
+    }
     menu
 }
 

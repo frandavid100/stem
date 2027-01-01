@@ -4,6 +4,7 @@ name: Stem for ARM
 # them to a version that is already published, without replacing any file.
 on:
   pull_request:
+    branches: [main]
     paths: ['.github/workflows/arm64.yml', 'packaging/*.sh', 'Cargo.*']
   workflow_call:
     inputs:
