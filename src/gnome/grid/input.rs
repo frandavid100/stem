@@ -51,6 +51,8 @@ enum Spot {
     Handle(ObjRef, (i8, i8)),
     Object(ObjRef),
     Filter(CellRef, Rect),
+    /// El botón de la lista de la celda activa.
+    List(CellRef),
     Cell(CellRef),
 }
 
@@ -231,6 +233,11 @@ impl Grid {
         {
             return Some(Spot::Handle(object, side));
         }
+        if let Some((cell, r)) = self.read(|d| self.list_button(&g, d)).flatten()
+            && r.expand_contains(x, y)
+        {
+            return Some(Spot::List(cell));
+        }
         if let Some((object, _)) = self.object_at(x, y) {
             return Some(Spot::Object(object));
         }
@@ -294,6 +301,7 @@ impl Grid {
         }
         self.imp().object.set(None);
         self.load_text();
+        self.show_hint();
         self.queue_draw();
         self.emit(Event::Changed);
     }
@@ -390,7 +398,11 @@ impl Grid {
                 Drag::Object { object, side: (0, 0), from: (x, y), start, now: start }
             }
             Spot::Filter(cell, r) => {
-                self.emit(Event::Filter(cell, gdk::Rectangle::new(r.x() as i32, r.y() as i32, r.width() as i32, r.height() as i32)));
+                self.emit(Event::Filter(cell, whole(&r)));
+                Drag::None
+            }
+            Spot::List(cell) => {
+                self.emit(Event::List(cell, self.active_rectangle()));
                 Drag::None
             }
             Spot::Cell(cell) => {
@@ -850,9 +862,16 @@ impl Grid {
         });
         match found.flatten().filter(|_| dr == 1) {
             Some((c, r)) => {
-                self.emit(Event::Filter(c, gdk::Rectangle::new(r.x() as i32, r.y() as i32, r.width() as i32, r.height() as i32)));
+                self.emit(Event::Filter(c, whole(&r)));
                 true
             }
+            None if dr == 1 => match self.read(|d| self.list_button(&g, d)).flatten() {
+                Some((c, _)) => {
+                    self.emit(Event::List(c, self.active_rectangle()));
+                    true
+                }
+                None => false,
+            },
             None => false,
         }
     }
@@ -981,6 +1000,10 @@ impl Grid {
             grid.set_copied(false);
         });
     }
+}
+
+fn whole(r: &Rect) -> gdk::Rectangle {
+    gdk::Rectangle::new(r.x() as i32, r.y() as i32, r.width() as i32, r.height() as i32)
 }
 
 fn full_cols(a: u32, b: u32) -> RangeRef {

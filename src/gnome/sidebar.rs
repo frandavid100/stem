@@ -104,11 +104,14 @@ impl Sidebar {
             }
         });
         let weak = Rc::downgrade(self);
-        self.panel.outline.connect_menu(move |id, x, y| {
-            let Some((this, index)) = weak.upgrade().zip(review::name_in(id)) else { return false };
-            this.name_menu(index, x, y);
-            true
-        });
+        self.panel.outline.connect_menu(
+            |id| review::name_in(id).is_some(),
+            move |id, x, y| {
+                if let Some((this, index)) = weak.upgrade().zip(review::name_in(id)) {
+                    this.name_menu(index, x, y);
+                }
+            },
+        );
         let ui = self.ui.clone();
         self.panel.review.connect_act(move |act| {
             if let Some(ui) = ui.upgrade() {

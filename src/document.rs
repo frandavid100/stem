@@ -1,9 +1,9 @@
 //! Un libro abierto: una sesión del motor, su archivo y lo que se perdería al guardarlo.
-use crate::{disk, formula_text, i18n, inherit, local, memory, paste, reach};
+use crate::{disk, formula_text, i18n, inherit, limits::{self, Choice, Refusal}, local, memory, paste, printing::{self, What}, reach};
 use gridcraft_core::{CellRef, RangeRef, Region, Value, parse, region};
 use gridcraft_engine::{DocState, EngineError, Selection, Session, Trust, compare::Compare, display, formula::FormulaLocale, io};
 use gridcraft_engine::cmd::data::{FilterChoice, filter_choices};
-use gridcraft_model::{AutoFilter, CalcMode, Chart, Color, LineDash, Sheet, Trendline, TrendlineKind, Visibility, Workbook};
+use gridcraft_model::{AutoFilter, CalcMode, Chart, Color, LineDash, Sheet, Trendline, TrendlineKind, Validation, ValidationKind, Visibility, Workbook};
 use serde_json::{Value as Json, json};
 use std::{
     collections::BTreeMap,
@@ -103,6 +103,15 @@ fn chart_words(wb: &mut Workbook) {
         [t!("Linear"), t!("Exponential"), t!("Logarithmic"), t!("Polynomial"), t!("Power"), t!("Moving Average of {}")].map(Into::into);
 }
 
+/// Sin decirle nada, el motor pone todas las hojas en papel Carta.
+fn usual_paper(wb: &mut Workbook) {
+    for i in 0..wb.sheets.len() {
+        if let Some(sheet) = wb.sheet_mut(i) {
+            sheet.print.paper = printing::usual_paper().into();
+        }
+    }
+}
+
 impl Document {
     pub fn blank(title: String) -> Document {
         let mut session = new_session();
@@ -110,7 +119,9 @@ impl Document {
         // El motor nombra la primera hoja en inglés; en un libro nuevo no hay nada que deshacer.
         let _ = session.execute("sheet.rename", json!({"sheet": 0, "name": crate::t!("Sheet1")}));
         if let Some(d) = session.active_mut() {
-            chart_words(Arc::make_mut(&mut d.wb));
+            let wb = Arc::make_mut(&mut d.wb);
+            chart_words(wb);
+            usual_paper(wb);
             d.undo.clear();
             d.saved = d.wb.clone();
         }
@@ -162,6 +173,10 @@ impl Document {
         let name = path.to_string_lossy().into_owned();
         let (mut wb, warnings) = read(&name, bytes, password)?;
         chart_words(&mut wb);
+        // Estos no dicen en qué papel van.
+        if matches!(io::FileKind::from_path(&name), Some(io::FileKind::Csv | io::FileKind::Tsv)) {
+            usual_paper(&mut wb);
+        }
         let mut session = new_session();
         let mut calc = gridcraft_calc::Calc::new();
         wb.source_path = source.and_then(|p| io::source_path(p.to_str()?));
@@ -268,6 +283,16 @@ impl Document {
         let done = match id {
             "formulas.autoSum" => self.auto_sum(params)?,
             "chart.trendline" => self.trendline(&params)?,
+            "home.insertSheet" => {
+                // En el mismo papel que la hoja en la que se estaba.
+                let paper = self.sheet().print.paper.clone();
+                let insert = |s: &mut Session| {
+                    let done = s.execute(id, params)?;
+                    s.execute("pageLayout.size", json!({"paper": paper}))?;
+                    Ok(done)
+                };
+                self.session.grouped("Insert Sheet", insert).map_err(|e| explain(&e))?
+            }
             "edit.paste" if self.is_foreign(&params) => self.paste_text(params)?,
             _ => self.session.execute(id, params).map_err(|e| explain(&e))?,
         };
@@ -598,6 +623,78 @@ impl Document {
         Ok(())
     }
 
+    /// Como `enter`, pero la celda solo lo toma si su límite lo admite. Se comprueba ya escrito y
+    /// calculado, para que valga también con fórmulas; si no se admite, todo queda como estaba.
+    pub fn enter_within_limits(&mut self, sheet: usize, cell: CellRef, text: &str, fill: bool, kept: bool) -> Result<Option<Refusal>, String> {
+        let limit = self.wb().sheet(sheet).and_then(|s| limits::at(s, cell)).filter(|v| v.show_error && v.kind != ValidationKind::Any).cloned();
+        let Some(limit) = limit else { return self.enter(sheet, cell, text, fill, kept).map(|()| None) };
+        // La lista es la de antes de escribir: puede depender de esta misma celda.
+        let listed = (limit.kind == ValidationKind::List).then(|| limits::choices(self.wb(), sheet, cell, &limit));
+        let group = self.session.group_begin(if fill { "Fill Range With Input" } else { "Enter Cell" }).map_err(|e| explain(&e))?;
+        if let Err(e) = self.enter(sheet, cell, text, fill, kept) {
+            let _ = self.session.group_rollback(group);
+            return Err(e);
+        }
+        if !limits::accepts(self.wb(), sheet, cell, &limit, listed.as_ref()) {
+            self.session.group_rollback(group).map_err(|e| explain(&e))?;
+            return Ok(Some(limits::refusal(self.wb(), sheet, cell, &limit)));
+        }
+        // «sí» es «Sí» si así está en la lista: Excel distingue las mayúsculas.
+        if let Some(Value::Text(is)) = self.wb().sheet(sheet).filter(|s| !fill && s.cell(cell).is_some_and(|c| c.formula.is_none())).map(|s| s.value(cell))
+            && let Some(choice) = listed.as_ref().and_then(|l| l.find(&Value::Text(is.clone())))
+            && matches!(&choice.value, Value::Text(t) if *t != is)
+        {
+            let name = self.wb().sheet(sheet).map(|s| s.name.clone()).unwrap_or_default();
+            let _ = self.session.execute("cell.set", json!({"cell": cell.a1(), "sheet": name, "input": limits::input(self.wb(), &choice.value)}));
+        }
+        self.session.group_end(group).map_err(|e| explain(&e))?;
+        Ok(None)
+    }
+
+    /// Pone en la celda un valor de su lista, con el formato de donde sale si ella no tiene uno.
+    pub fn choose(&mut self, cell: CellRef, choice: &Choice) -> Result<(), String> {
+        let sheet = self.sheet_index();
+        let input = limits::input(self.wb(), &choice.value);
+        let group = self.session.group_begin("Enter Cell").map_err(|e| explain(&e))?;
+        if let Err(e) = self.session.execute("cell.set", json!({"cell": cell.a1(), "input": input})) {
+            let _ = self.session.group_rollback(group);
+            return Err(explain(&e));
+        }
+        if let Some(code) = choice.format.as_ref().filter(|_| matches!(choice.value, Value::Number(_)) && self.number_format(sheet, cell) == "General") {
+            let _ = self.session.execute("home.numberFormat", json!({"range": cell.a1(), "code": code}));
+        }
+        self.session.group_end(group).map_err(|e| explain(&e))?;
+        self.forget_after_typing(true);
+        Ok(())
+    }
+
+    /// Cambia el límite `was` por `new`, o lo quita si ya no limita nada. El motor pone los rangos y
+    /// quita lo que hubiera en ellos; lo demás se copia tal cual, con lo que no se elige en Stem.
+    pub fn set_limit(&mut self, was: &Validation, new: Validation) -> Result<(), String> {
+        let list = |ranges: &[RangeRef]| ranges.iter().map(RangeRef::a1).collect::<Vec<_>>().join(",");
+        let index = self.sheet_index();
+        let group = self.session.group_begin("Data Validation").map_err(|e| explain(&e))?;
+        let mut done = self.session.execute("data.validation", json!({"range": list(&was.ranges), "clear": true}));
+        if done.is_ok() && !limits::is_nothing(&new) {
+            done = self.session.execute("data.validation", json!({"range": list(&new.ranges), "type": "any"}));
+            if done.is_ok()
+                && let Some(state) = self.session.active_mut()
+                && let Some(last) = Arc::make_mut(&mut state.wb).sheet_mut(index).and_then(|s| s.validations.last_mut())
+            {
+                *last = new;
+            }
+        } else if done.is_ok() {
+            done = self.session.execute("data.validation", json!({"range": list(&new.ranges), "clear": true}));
+        }
+        if let Err(e) = done {
+            let _ = self.session.group_rollback(group);
+            return Err(explain(&e));
+        }
+        self.session.group_end(group).map_err(|e| explain(&e))?;
+        self.forget_after_typing(false);
+        Ok(())
+    }
+
     fn number_format(&self, sheet: usize, cell: CellRef) -> String {
         self.wb().sheet(sheet).map(|s| self.wb().styles.get(s.style_id(cell)).num_fmt.as_str().to_string()).unwrap_or_default()
     }
@@ -670,13 +767,10 @@ impl Document {
         self.run("data.filterBy", params)
     }
 
-    /// Escribe el libro. `path` pasa a ser su archivo solo si se ha escrito entero.
-    /// Escribe todas las hojas en un PDF.
-    pub fn export_pdf(&mut self, path: &Path) -> Result<(), String> {
-        use base64::Engine;
-        let made = self.session.execute("file.print", json!({"sheets": "all"})).map_err(|e| explain(&e))?;
-        let pdf = base64::engine::general_purpose::STANDARD.decode(made["base64"].as_str().unwrap_or_default()).map_err(|e| e.to_string())?;
-        disk::write(path, &pdf).map_err(|e| disk_error(&e))
+    /// El libro como está ahora, para imprimirlo o hacer un PDF aparte.
+    pub fn to_print(&self, what: What) -> printing::Job {
+        let path = self.path.as_deref().map(|p| p.to_string_lossy().into_owned()).unwrap_or_default();
+        printing::Job { wb: self.wb().clone(), title: self.title.clone(), path, what }
     }
 
     /// El libro como se escribe en un archivo, que conserva su cálculo manual aunque aquí se
@@ -689,6 +783,7 @@ impl Document {
         wb
     }
 
+    /// Escribe el libro. `path` pasa a ser su archivo solo si se ha escrito entero.
     pub fn save(&mut self, path: &Path) -> Result<(), String> {
         let name = path.to_str().ok_or_else(|| crate::t!("The file name is not valid"))?;
         let wb = self.to_write();
@@ -848,6 +943,11 @@ fn explain(error: &EngineError) -> String {
         Some(name) => crate::t!("This sheet has a table named “{name}”, and there is already another one in the workbook.", name = name),
         None => i18n::tr(error),
     }
+}
+
+/// Escribe un PDF, entero o nada.
+pub fn write_pdf(path: &Path, bytes: &[u8]) -> Result<(), String> {
+    disk::write(path, bytes).map_err(|e| disk_error(&e))
 }
 
 /// Un fallo del disco, para quien no sabe qué es un «os error 13».
