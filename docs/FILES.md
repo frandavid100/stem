@@ -11,7 +11,9 @@ Stem keeps what it can't edit instead of throwing it away, and warns you when it
 | Values, formulas and formats | Yes | Yes | Yes |
 | Tables and filters | Yes | Yes | Yes |
 | Conditional formats | Yes | No | Yes |
-| Defined names | In formulas | No | Yes |
+| Names of cells | In the sidebar, the name box and formulas | Yes | Yes |
+| Names of formulas and constants | In formulas | No | Yes |
+| Protected sheets | Yes | Yes | Yes |
 | Data validation, such as lists of allowed values | No | No | Yes |
 | Notes, links and images | Yes | Yes | Yes |
 | Several fonts or colors in one cell | Yes | Only the text | Yes |

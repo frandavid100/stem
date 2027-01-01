@@ -251,6 +251,7 @@ pub fn name(ui: &Rc<Ui>, index: usize) {
         }
         let changed = names::change(&mut page.doc.borrow_mut(), index, &new, (to != cells).then_some(to.as_str()));
         ui.refresh(&page);
+        ui.take_keyboard();
         if let Err(error) = changed {
             ui.toast(&error);
         }
@@ -310,12 +311,13 @@ pub fn protect_sheet(ui: &Rc<Ui>, sheet: usize) {
     list.append(&again);
     let book = wb.clone();
     let (cells_row, password_row, again_row) = (cells.clone(), password.clone(), again.clone());
-    let dialog = ask(ui, t!("Protect “{name}”", name = name), &list, &password.clone(), move |ui| {
+    let dialog = ask(ui, t!("Protect “{name}”", name = name), &list, &cells.clone(), move |ui| {
         let text = cells.text();
         let to = if text.trim().is_empty() { Some(Vec::new()) } else { names::parse(&wb, Some(sheet), &text).map(|(_, ranges)| ranges) };
         let to = to.filter(|_| free.is_some() && text != before);
         let done = protect::protect(&mut page.doc.borrow_mut(), sheet, to.as_deref(), &password.text());
         ui.refresh(&page);
+        ui.take_keyboard();
         if let Err(error) = done {
             ui.toast(&error);
         }
@@ -354,6 +356,7 @@ pub fn unprotect_sheet(ui: &Rc<Ui>, sheet: usize) {
     let remove = move |ui: &Rc<Ui>, password: &str| {
         let done = protect::unprotect(&mut page.doc.borrow_mut(), sheet, password);
         ui.refresh(&page);
+        ui.take_keyboard();
         done
     };
     if !asks {
