@@ -2,7 +2,7 @@
 use super::{bar::Bar, dialogs, files, functions, grid::{Event, Grid}, limits, printing, queries, recent, rules, shapes, sidebar::Sidebar, spelling::Spelling, start::{self, Backup}, subtotals, tidy};
 use adw::prelude::*;
 use gtk::{gdk, gio, glib};
-use posy_ui::{FileWatch, History, LossesButton, Room, Zoom, icons};
+use posy_ui::{FileWatch, History, LossesButton, Room, Zoom, icons, menu::fill_when_opened};
 use serde_json::{Value as Json, json};
 use std::{
     cell::{Cell, OnceCell, RefCell},
@@ -163,23 +163,26 @@ pub fn close(inside: &impl IsA<gtk::Widget>) {
 }
 
 pub fn main_menu() -> gtk::MenuButton {
-    let menu = gio::Menu::new();
-    let theme = gio::MenuItem::new(None, None);
-    theme.set_attribute_value("custom", Some(&"theme".to_variant()));
-    menu.append_item(&theme);
-    section(
-        &menu,
-        [
-            item(t!("New Window"), "win.new-window"),
-            item(t!("New Workbook"), "win.new"),
-            item(t!("Open…"), "win.open"),
-            gio::MenuItem::new_submenu(Some(&t!("Open Recent")), &recent::menu()),
-        ],
-    );
-    super::updates::section(&menu);
-    section(&menu, [item(t!("Keyboard Shortcuts"), "win.shortcuts"), item(t!("About Stem"), "win.about")]);
-    let popover = gtk::PopoverMenu::from_model(Some(&menu));
-    popover.add_child(&recent::theme_selector(), "theme");
+    let popover = gtk::PopoverMenu::from_model(gio::MenuModel::NONE);
+    fill_when_opened(&popover, |popover| {
+        let menu = gio::Menu::new();
+        let theme = gio::MenuItem::new(None, None);
+        theme.set_attribute_value("custom", Some(&"theme".to_variant()));
+        menu.append_item(&theme);
+        section(
+            &menu,
+            [
+                item(t!("New Window"), "win.new-window"),
+                item(t!("New Workbook"), "win.new"),
+                item(t!("Open…"), "win.open"),
+                gio::MenuItem::new_submenu(Some(&t!("Open Recent")), &recent::menu()),
+            ],
+        );
+        super::updates::section(&menu);
+        section(&menu, [item(t!("Keyboard Shortcuts"), "win.shortcuts"), item(t!("About Stem"), "win.about")]);
+        popover.set_menu_model(Some(&menu));
+        popover.add_child(&recent::theme_selector(), "theme");
+    });
     popover.connect_show(|_| recent::refresh());
     popover.connect_closed(|popover| {
         let ui = WINDOWS.with_borrow(|w| w.iter().find(|ui| popover.root().is_some_and(|r| r == *ui.window.upcast_ref::<gtk::Root>())).cloned());
