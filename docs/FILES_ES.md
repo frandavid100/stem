@@ -14,7 +14,7 @@ Stem conserva lo que no sabe editar en vez de tirarlo, y avisa cuando sabe que a
 | Nombres de celdas | En el panel lateral, el cuadro de nombres y las fórmulas | Sí | Sí |
 | Nombres de fórmulas y constantes | En las fórmulas | No | Sí |
 | Hojas protegidas | Sí | Sí | Sí |
-| Validación de datos, como las listas de valores permitidos | No | No | Sí |
+| Valores permitidos en una celda, como las listas desplegables | Sí | Sí | Sí |
 | Notas, enlaces e imágenes | Sí | Sí | Sí |
 | Varias letras o colores en una celda | Sí | Solo el texto | Sí |
 | Contraseña para abrir | Sí | Sí | Sí |
