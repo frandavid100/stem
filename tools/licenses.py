@@ -1,6 +1,5 @@
 """Reúne las licencias de todas las bibliotecas de Rust que lleva el ejecutable."""
 import json
-import re
 import shutil
 import subprocess
 from pathlib import Path
@@ -17,17 +16,6 @@ def copy(home, to):
             shutil.copytree(notice, to / notice.name, dirs_exist_ok=True)
         else:
             shutil.copyfile(notice, to / notice.name)
-
-
-def accesskit(gtk, folder):
-    """La versión de AccessKit que lleva ese GTK, con sus licencias en `folder`.
-
-    Sin él, los lectores de pantalla no ven nada de la ventana: no se empaqueta."""
-    found = re.search(rb'accesskit_(?:windows|macos|consumer)-[0-9.]+[0-9]', gtk.read_bytes())
-    if not found:
-        raise SystemExit(f'{gtk} has no AccessKit: screen readers would not see the window')
-    shutil.copytree(ROOT / 'packaging/accesskit', folder / 'runtime/accesskit', dirs_exist_ok=True)
-    return found[0].decode()
 
 
 def collect(target, folder):

@@ -65,7 +65,6 @@ Stem: GPL-3.0-or-later. See share/licenses.
 Bundled runtime package versions: BUILD.json. Source packages and recipes:
 https://repo.msys2.org/mingw/sources/
 https://github.com/msys2/MINGW-packages
-GTK is built again with AccessKit, for screen readers: see .github/workflows/windows.yml.
 "@ -Encoding utf8NoBOM
 
 $package = Join-Path $Output "Stem-$stem-x86_64.msix"

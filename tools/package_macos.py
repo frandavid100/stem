@@ -203,10 +203,9 @@ def main():
                 to = notices / 'runtime' / formula
                 to.mkdir(parents=True, exist_ok=True)
                 shutil.copy(file, to)
-    accesskit = licenses.accesskit(CONTENTS / 'Frameworks/libgtk-4.1.dylib', notices)
     sparkle = add_sparkle(Path(sys.argv[1]).resolve(), notices)
     build = {'version': full, 'source': revision, 'architecture': 'arm64', 'macos_minimum': minimum,
-             'signing': 'ad hoc, not notarized', 'accesskit': accesskit, 'libraries': [p.name for p in libraries],
+             'signing': 'ad hoc, not notarized', 'libraries': [p.name for p in libraries],
              'homebrew': output('brew', 'list', '--versions').splitlines()}
     (CONTENTS / 'Resources/BUILD.json').write_text(json.dumps(build, indent=2) + '\n')
 

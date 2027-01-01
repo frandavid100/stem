@@ -80,10 +80,8 @@ def main():
         else:
             print(f'No license folder in MSYS2 for {owner}')
 
-    accesskit = licenses.accesskit(package / 'bin/libgtk-4-1.dll', package / 'share/licenses')
     revision = os.environ.get('GITHUB_SHA') or run('git', 'rev-parse', 'HEAD').strip()
     manifest = {'version': version, 'source': revision, 'packages': run('pacman', '-Q', *owners).splitlines(),
-                'accesskit': accesskit,
                 'dlls': sorted(p.name for p in (package / 'bin').glob('*.dll'))}
     (package / 'BUILD.json').write_text(json.dumps(manifest, indent=2) + '\n', encoding='utf-8')
     (package / 'README.txt').write_text(f'''Stem {version} - experimental build for Windows 10 and 11 (x86_64)
@@ -100,7 +98,6 @@ Source:   https://github.com/frandavid100/stem/tree/{revision}
 Stem is free software, GPL-3.0-or-later. Licenses: share/licenses.
 Versions of the bundled libraries: BUILD.json. Their sources:
 https://repo.msys2.org/mingw/sources/ and https://github.com/msys2/MINGW-packages
-GTK is built again with AccessKit, for screen readers: see .github/workflows/windows.yml.
 ''', encoding='utf-8', newline='\r\n')
     (output / 'version.txt').write_text(version, encoding='ascii')
     archive = output / f'{package.name}-portable.zip'

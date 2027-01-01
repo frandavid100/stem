@@ -91,12 +91,11 @@ pub fn shoot_widget(window: &adw::ApplicationWindow, widget: &impl IsA<gtk::Widg
     texture.save_to_png(path).ok()
 }
 
-/// Las capturas de la ficha de una tienda, al doble de tamaño, con el libro de `STEM_CHECK_BOOK`:
-/// el del huerto, el mismo que enseña la web. La ventana, maximizada: sin marco ni esquinas redondeadas.
+/// Las capturas de la ficha de una tienda, al doble de tamaño, con el libro de `STEM_CHECK_BOOK`.
 pub fn pictures(ui: &Rc<Ui>, folder: &Path) {
     let book = std::env::var_os("STEM_CHECK_BOOK").expect("falta STEM_CHECK_BOOK");
+    ui.window.set_default_size(1366, 800);
     ui.add_page(Document::open(Path::new(&book), None).unwrap());
-    ui.window.maximize();
     ui.window.present();
     let wait = || {
         let start = Instant::now();
@@ -107,16 +106,14 @@ pub fn pictures(ui: &Rc<Ui>, folder: &Path) {
     wait();
     println!("ventana de {} x {}", ui.window.width(), ui.window.height());
     let grid = ui.page().unwrap().grid.clone();
-    // Así cabe el gráfico entero.
-    grid.set_zoom(106.0);
-    grid.select_cell(CellRef::parse("F6").unwrap());
+    grid.select_cell(CellRef::parse("B13").unwrap());
     wait();
     shoot(ui, &folder.join("main.png"), 2).unwrap();
-    grid.set_zoom(130.0);
-    grid.select_cell(CellRef::parse("F12").unwrap());
+    grid.set_zoom(120.0);
+    grid.select_cell(CellRef::parse("E12").unwrap());
     grid.start_edit(super::grid::Mode::Enter, true);
     let (name, separator) = if stem::i18n::is_spanish() { ("SUMA", ";") } else { ("SUM", ",") };
-    for letter in format!("={name}(C6:C11{separator}E6:E11").chars() {
+    for letter in format!("={name}(B5:B10{separator}D5:D10").chars() {
         grid.buffer().insert_at_cursor(&letter.to_string());
         settle();
     }
@@ -124,21 +121,19 @@ pub fn pictures(ui: &Rc<Ui>, folder: &Path) {
     shoot(ui, &folder.join("formula.png"), 2).unwrap();
     grid.cancel();
     ui.run("sheet.activate", json!({"sheet": 1}));
-    grid.set_zoom(130.0);
-    grid.select_cell(CellRef::parse("D8").unwrap());
+    grid.set_zoom(110.0);
     wait();
-    shoot(ui, &folder.join("sheets.png"), 2).unwrap();
+    shoot(ui, &folder.join("chart.png"), 2).unwrap();
     // Una versión anterior del mismo libro, para compararla.
-    let (old, title) = if stem::i18n::is_spanish() { ("Copia de julio.xlsx", "El huerto") } else { ("July copy.xlsx", "Our garden") };
+    let (old, title) = if stem::i18n::is_spanish() { ("Copia de mayo.xlsx", "Ventas") } else { ("May copy.xlsx", "Sales") };
     let old = folder.join(old);
     let mut version = Document::open(Path::new(&book), None).unwrap();
-    for (cell, input) in [("B2", title), ("E6", "16"), ("D7", "10"), ("E8", "9")] {
+    for (cell, input) in [("A1", title), ("B9", "4650"), ("D7", "1890"), ("F10", "10800")] {
         version.run("cell.set", json!({"cell": cell, "input": input})).unwrap();
     }
     version.save(&old).unwrap();
     ui.run("sheet.activate", json!({"sheet": 0}));
-    grid.set_zoom(106.0);
-    grid.select_cell(CellRef::parse("E6").unwrap());
+    grid.select_cell(CellRef::parse("B9").unwrap());
     let version = Document::read_version(&old, None).unwrap();
     ui.page().unwrap().doc.borrow_mut().compare_with(old.file_name().unwrap().to_string_lossy().into_owned(), version);
     ui.fill_sidebar();
