@@ -6,6 +6,7 @@ mod dialogs;
 mod files;
 mod grid;
 mod limits;
+mod places;
 mod printing;
 mod queries;
 mod recent;
