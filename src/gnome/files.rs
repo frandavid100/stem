@@ -238,6 +238,8 @@ async fn may_lose(ui: &Rc<Ui>, page: &Rc<Page>) -> Losses {
 
 /// Guarda en su sitio; si se fuera a perder algo del original, lo pregunta antes.
 async fn save_page(ui: &Rc<Ui>, page: &Rc<Page>) -> bool {
+    // «Guardar como» puede estar cambiando de archivo: antes de que acabe, este sería el anterior.
+    page.turn_to_save().await;
     if !page.grid.commit(false) {
         return false;
     }
@@ -309,7 +311,7 @@ async fn save_copy(ui: &Rc<Ui>, page: &Rc<Page>) -> bool {
 
 /// `None`: no se ha podido y hay que elegir otro sitio.
 async fn write(ui: &Rc<Ui>, page: &Rc<Page>, path: &Path) -> Option<bool> {
-    page.saved().await;
+    page.turn_to_save().await;
     let same = !page.watch.changed();
     let result = {
         let _saving = (page.start_saving(ui), page.watch.saving());
