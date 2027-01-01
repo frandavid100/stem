@@ -168,7 +168,14 @@ fn real_books_keep_their_limits() {
     let (mut books, mut rules, mut lists, mut empty, mut values, mut refused, mut bad) = (0, 0, 0, 0, 0, 0, 0);
     for path in list.lines() {
         let Ok(mut doc) = Document::open(path.as_ref(), None) else { continue };
-        let all = |doc: &Document| doc.wb().sheets.iter().map(|s| s.validations.clone()).collect::<Vec<_>>();
+        let all = |doc: &Document| {
+            let plain = |v: &Validation| {
+                // La condición de una lista no significa nada, y no se escribe.
+                let op = if matches!(v.kind, Kind::Any | Kind::List | Kind::Custom) { CfOperator::Between } else { v.op };
+                Validation { op, ..v.clone() }
+            };
+            doc.wb().sheets.iter().map(|s| s.validations.iter().map(plain).collect::<Vec<_>>()).collect::<Vec<_>>()
+        };
         let before = all(&doc);
         if before.iter().all(Vec::is_empty) {
             continue;
@@ -210,6 +217,9 @@ fn real_books_keep_their_limits() {
                     if !limits::accepts(&wb, si, c, v, listed.as_ref()) {
                         refused += 1;
                         println!("NO ADMITE {path} {} {:?} {:?} {:?} {:?} {:?}", c.a1(), sheet.value(c), v.kind, v.op, v.f1, v.f2);
+                        if let Some(l) = listed {
+                            println!("   {:?}", l.list.iter().map(|c| c.label.as_str()).take(12).collect::<Vec<_>>());
+                        }
                     }
                 }
                 if start.elapsed().as_millis() > 500 {
@@ -231,6 +241,12 @@ fn real_books_keep_their_limits() {
         let after = all(&Document::open(&out, None).unwrap());
         if after != before {
             println!("FALLO al guardar: {path}");
+            for (a, b) in before.iter().zip(&after) {
+                println!("  {} -> {}", a.len(), b.len());
+                for (a, b) in a.iter().zip(b).filter(|(a, b)| a != b).take(2) {
+                    println!("  {a:?}\n  {b:?}");
+                }
+            }
             bad += 1;
         }
         let _ = std::fs::remove_file(out);

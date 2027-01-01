@@ -2,7 +2,7 @@
 //! Excel). Las fórmulas de un límite están escritas para la primera celda de sus rangos.
 use crate::{document::Document, formula_text, local, t};
 use gridcraft_calc::{Bounded, evaluate_bounded};
-use gridcraft_core::{CellRef, RangeRef, Value, parse};
+use gridcraft_core::{CellError, CellRef, RangeRef, Value, parse};
 use gridcraft_engine::{display, formula, formula::adjust::shift_relative};
 use gridcraft_model::{CfOperator, ErrorStyle, Sheet, Validation, ValidationKind as Kind, Workbook};
 
@@ -35,7 +35,7 @@ pub fn at(sheet: &Sheet, cell: CellRef) -> Option<&Validation> {
 
 /// Su límite, si es una lista que se despliega.
 pub fn list_at(sheet: &Sheet, cell: CellRef) -> Option<&Validation> {
-    at(sheet, cell).filter(|v| v.kind == Kind::List && v.in_cell_dropdown)
+    at(sheet, cell).filter(|v| v.kind == Kind::List && v.in_cell_dropdown && !v.f1.contains("#REF!"))
 }
 
 /// El título y el mensaje que su autor quiso que se vieran al llegar a la celda.
@@ -180,14 +180,21 @@ pub fn accepts(wb: &Workbook, sheet: usize, cell: CellRef, v: &Validation, liste
     if let (Kind::List, Some(listed)) = (v.kind, listed) {
         // Un nombre de un rango con huecos lo admite todo, como en Excel.
         let named = wb.name(v.f1.trim_start_matches('='), sheet).is_some();
-        return listed.cut || listed.find(&value).is_some() || named && listed.blank && v.allow_blank;
+        // Una lista sin nada, porque su origen ya no está o está vacío, no puede decir que no.
+        return listed.cut || listed.list.is_empty() || listed.find(&value).is_some() || named && listed.blank && v.allow_blank;
     }
     if v.allow_blank && waits(wb, sheet, cell, v) {
         return true;
     }
     let eval = |f: &str| gridcraft_calc::evaluate(wb, sheet, cell, &formula_at(v, f, cell));
     let is = match v.kind {
-        Kind::Custom => return eval(&v.f1).to_bool().unwrap_or(false),
+        // Un error es un no, como en Excel, salvo que la fórmula use algo que aquí no existe.
+        Kind::Custom => {
+            return match eval(&v.f1) {
+                Value::Error(CellError::Name | CellError::Ref | CellError::UnavailableFunction | CellError::UnavailableWorkbook) => true,
+                is => is.to_bool().unwrap_or(false),
+            };
+        }
         Kind::TextLength => value.display().chars().count() as f64,
         _ => match value {
             Value::Number(n) if v.kind != Kind::Whole || n.fract() == 0.0 => n,
@@ -447,7 +454,9 @@ impl Form {
         let kept = self.kind == old.kind;
         (v.kind, v.op) = (self.kind, self.op);
         let limited = !matches!(self.kind, Kind::Any | Kind::List | Kind::Custom);
-        if self.kind == Kind::Any {
+        if self.kind == Kind::Any && kept {
+            // No se usan, pero hay archivos que las traen.
+        } else if self.kind == Kind::Any {
             (v.f1, v.f2) = (String::new(), None);
         } else if !kept || self.first != old.first {
             v.f1 = read(wb, sheet, first, self.kind, &self.first)?;
@@ -458,7 +467,7 @@ impl Form {
             }
             v.f2 = v.f2.filter(|_| kept);
         } else if !takes_two(self.op) {
-            v.f2 = None;
+            v.f2 = v.f2.filter(|_| kept && self.op == old.op);
         } else if !kept || self.second != old.second || v.f2.is_none() {
             v.f2 = Some(read(wb, sheet, first, self.kind, &self.second)?);
         }
