@@ -92,10 +92,12 @@ try_open() {
     screencapture -x "$logs/about.png" || true
     osascript -e 'tell application "System Events" to key code 53'
     sleep 1
-    # Salir desde el Dock («Quit»; el último es «Force Quit») con cambios sin guardar: tiene que preguntar, y al cancelar todo sigue ahí.
+    # Salir desde el Dock («Quit»; el último es «Force Quit») con cambios sin guardar y el Finder delante: tiene que
+    # preguntar, recibir el teclado, y al cancelar todo sigue ahí.
     local other
     other=$(shasum "$logs/otro.xlsx")
     osascript -e 'tell application "System Events"' -e 'keystroke "7"' -e 'delay 1' -e 'key code 36' -e 'delay 1' \
+      -e 'set frontmost of process "Finder" to true' -e 'delay 2' \
       -e 'tell process "Dock"' -e 'perform action "AXShowMenu" of UI element "Stem" of list 1' -e 'delay 2' \
       -e 'click menu item "Quit" of menu 1 of UI element "Stem" of list 1' -e 'end tell' -e 'end tell' \
       || { screencapture -x "$logs/dock.png"; echo "$name: could not quit from the Dock"; return 1; }
@@ -103,6 +105,7 @@ try_open() {
     screencapture -x "$logs/dock.png" || true
     pgrep -x stem >/dev/null || { echo "$name: quitting from the Dock lost unsaved changes"; return 1; }
     [ "$other" = "$(shasum "$logs/otro.xlsx")" ] || { echo "$name: it saved without asking"; return 1; }
+    echo "In front after quitting from the Dock: $(osascript -e 'tell application "System Events" to get name of first process whose frontmost is true')"
     osascript -e 'tell application "System Events"' -e 'key code 53' -e 'delay 1' -e 'keystroke "s" using command down' -e 'end tell'
     sleep 5
     [ "$other" != "$(shasum "$logs/otro.xlsx")" ] || { echo "$name: the change was not there after cancelling"; return 1; }
