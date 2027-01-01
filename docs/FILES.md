@@ -33,15 +33,9 @@ Some things look different on purpose, but don't change in the file: icon sets a
 
 ### Editing a chart
 
-A chart you don't touch is saved as it came. If you change anything in it, even its title, Stem writes the whole chart again, and **loses without a warning** what it can't edit:
+Un gráfico que no tocas se guarda como venía. Si cambias algo en él, Stem cambia solo eso: los límites de los ejes, la separación entre columnas, las etiquetas, la letra, el sitio de cada parte, el 3D y las barras de error siguen como estaban, en la pantalla y en el archivo.
 
-- error bars;
-- fixed limits of the axes and the space between columns;
-- the position of labels, and labels changed one by one;
-- the fonts of its texts and the place of its parts;
-- 3D: the chart becomes flat.
-
-If a chart has any of these, edit the workbook without changing the chart, or keep a copy.
+Si cambias el tipo de gráfico, pierde lo que el tipo nuevo no puede tener: uno circular no tiene ejes ni barras de error, y uno en 3D pasa a ser plano.
 
 ## Other formats
 
