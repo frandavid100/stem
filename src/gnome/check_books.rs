@@ -53,6 +53,7 @@ pub fn run(ui: &Rc<Ui>, list: &str, out: &Path) {
             Ok(doc) if std::env::var_os("STEM_CHECK_LOOK").is_some() => look(ui, doc, Path::new(file), out),
             Ok(doc) if std::env::var_os("STEM_CHECK_CHARTS").is_some() => charts(doc, Path::new(file), out),
             Ok(doc) if std::env::var_os("STEM_CHECK_PAGE").is_some() => page_setup(doc, Path::new(file), out),
+            Ok(doc) if std::env::var_os("STEM_CHECK_OUTLINE").is_some() => outlines(ui, doc, Path::new(file), out),
             Ok(doc) => book(ui, doc, Path::new(file), out),
             Err(e) => println!("  NO SE ABRE {e:?}"),
         }
@@ -243,7 +244,7 @@ fn page_setup(mut doc: Document, file: &Path, out: &Path) {
     let _ = doc.save(&out.join(format!("{name}.igual.xlsx")));
     let original = doc.wb().clone();
     for (i, sheet) in original.sheets.iter().enumerate().take(40) {
-        if !super::printing::keeps(&sheet.print) {
+        if !super::printing::keeps(&sheet.print, printing::kept_area(&original, i)) {
             println!("  FALLO aceptar sin tocar cambia la hoja {}: {:?}", sheet.name, sheet.print);
         }
         let mut new = sheet.print.clone();
@@ -256,7 +257,7 @@ fn page_setup(mut doc: Document, file: &Path, out: &Path) {
         if printing::header_texts(&new.footer) != texts {
             println!("  FALLO el pie {texts:?} queda en {:?}", new.footer);
         }
-        let Some(mut params) = printing::changes(&sheet.print, &new) else { continue };
+        let Some(mut params) = printing::changes(&sheet.print, &new, false) else { continue };
         params["sheet"] = i.into();
         match doc.run("pageLayout.pageSetup", params) {
             Ok(_) if doc.wb().sheets[i].print == new => {}
@@ -265,7 +266,7 @@ fn page_setup(mut doc: Document, file: &Path, out: &Path) {
         }
     }
     let start = Instant::now();
-    let pages = printing::count(doc.wb(), &doc.sheet().print);
+    let pages = printing::count(doc.wb(), &doc.sheet().print, false);
     println!("  PÁGINAS {pages} en {} ms", start.elapsed().as_millis());
     for what in [What::Sheet, What::Workbook] {
         if let Err(e) = doc.to_print(what).pdf() {
@@ -285,6 +286,123 @@ fn page_setup(mut doc: Document, file: &Path, out: &Path) {
     let steps = doc.state().undo.len();
     let _ = doc.run("edit.undo", json!({"steps": steps}));
     tell("deshacer la página", &differences(&original, doc.wb(), false), &[]);
+}
+
+/// Con `STEM_CHECK_OUTLINE` cierra y abre los grupos de cada hoja, pone subtotales donde se puede, los
+/// quita, guarda y compara.
+fn outlines(ui: &Rc<Ui>, doc: Document, file: &Path, out: &Path) {
+    use stem::{engine::outline::{groups_with, max_level, summary_before}, subtotals::{self, Choice, Function}};
+    let name = file.file_stem().unwrap_or_default().to_string_lossy().into_owned();
+    ui.add_page(doc);
+    let Some(page) = ui.page() else { return };
+    settle();
+    let original = page.doc.borrow().wb().clone();
+    let (mut closed, mut totals) = (0, 0);
+    let save = |what: &str| {
+        let wb = page.doc.borrow().wb().clone();
+        let path = out.join(format!("{name}.{what}.xlsx"));
+        let mut copy = page.doc.borrow_mut();
+        let place = copy.path.clone();
+        let wrong = match copy.save(&path) {
+            Ok(()) => Document::open(&path, None).map_or_else(|e| vec![format!("no se vuelve a abrir: {e:?}")], |again| differences(&wb, again.wb(), false)),
+            Err(e) => vec![format!("no se guarda: {e}")],
+        };
+        copy.path = place;
+        tell(what, &wrong, &[]);
+        let _ = std::fs::remove_file(&path);
+    };
+    for i in 0..original.sheets.len().min(12) {
+        ui.run("sheet.activate", json!({"sheet": i}));
+        let sheet = &original.sheets[i];
+        if sheet.is_protected() {
+            continue;
+        }
+        let (was, before) = (page.doc.borrow().wb().clone(), page.doc.borrow().state().undo.len());
+        for rows in [true, false] {
+            let (lines, key) = if rows { (&sheet.rows, "rows") } else { (&sheet.cols, "cols") };
+            for group in groups_with(lines, summary_before(sheet, rows)).iter().take(20) {
+                let all = if rows { RangeRef::rows(group.start, group.end) } else { RangeRef::cols(group.start, group.end) };
+                for id in ["data.hideDetail", "data.showDetail"] {
+                    if let Err(e) = ui.try_run(id, json!({key: all.a1(), "level": group.level})) {
+                        println!("  NO SE PUEDE {id} {}: {e}", all.a1());
+                    }
+                    let doc = page.doc.borrow();
+                    let lines = if rows { &doc.sheet().rows } else { &doc.sheet().cols };
+                    let hidden = (group.start..=group.end).all(|l| lines.get(&l).is_some_and(|l| l.hidden));
+                    if hidden != (id == "data.hideDetail") && group.level == lines[&group.start].outline {
+                        println!("  FALLO {id} no hace nada en {} de {}", all.a1(), sheet.name);
+                    }
+                    closed += 1;
+                }
+            }
+            for level in 1..=max_level(lines) {
+                ui.run("data.showLevels", json!({key: level}));
+            }
+        }
+        let steps = page.doc.borrow().state().undo.len() - before;
+        // El motor guarda 100 pasos.
+        if steps > 0 && before + steps < 100 {
+            let _ = page.doc.borrow_mut().run("edit.undo", json!({"steps": steps}));
+            tell("deshacer los grupos", &differences(&was, page.doc.borrow().wb(), false), &[]);
+            let _ = page.doc.borrow_mut().run("edit.redo", json!({"steps": steps}));
+        }
+        let _ = page.doc.borrow_mut().session.active_mut().map(|d| d.undo.clear());
+        settle();
+    }
+    if closed > 0 {
+        save("grupos");
+    }
+    for i in 0..original.sheets.len().min(12) {
+        ui.run("sheet.activate", json!({"sheet": i}));
+        let Some(at) = original.sheets[i].used_range().map(|r| CellRef::new((r.start.row + r.end.row) / 2, r.start.col)) else { continue };
+        page.grid.select_cell(at);
+        let Some(list) = subtotals::list(&page.doc.borrow()) else { continue };
+        let (Some(by), Some(sum)) = (list.columns.iter().find(|c| !c.numbers), list.columns.iter().rfind(|c| c.numbers)) else { continue };
+        let choice = Choice { range: list.range, by: by.index, function: Function::ALL[i % 5], columns: vec![sum.index] };
+        let before = page.doc.borrow().wb().clone();
+        let sorts = subtotals::scattered(&before, &before.sheets[i], choice.range, choice.by);
+        let start = Instant::now();
+        let steps = page.doc.borrow().state().undo.len();
+        let put = page.doc.borrow_mut().put_subtotals(&choice);
+        if start.elapsed().as_millis() > 2000 {
+            println!("  LENTO {} filas: {} ms", choice.range.height(), start.elapsed().as_millis());
+        }
+        if let Err(e) = put {
+            println!("  NO SE PUEDE en {} {}: {e}", before.sheets[i].name, choice.range.a1());
+            tell("rechazar los subtotales", &differences(&before, page.doc.borrow().wb(), false), &[]);
+            continue;
+        }
+        page.grid.refresh();
+        settle();
+        totals += 1;
+        let again = subtotals::list(&page.doc.borrow());
+        // Sin ordenar y sin grupos anteriores, al quitarlos queda todo como estaba.
+        match again.filter(|l| l.now.is_some()) {
+            Some(again) if list.now.is_none() => {
+                if let Err(e) = page.doc.borrow_mut().remove_subtotals(again.range) {
+                    println!("  FALLO no se quitan: {e}");
+                } else if !sorts && again.range.start == choice.range.start {
+                    tell("quitar los subtotales", &differences(&before, page.doc.borrow().wb(), false), &[format!("{} {}", before.sheets[i].name, choice.range.a1())]);
+                }
+                let _ = page.doc.borrow_mut().run("edit.undo", json!({}));
+            }
+            Some(_) => {}
+            None => println!("  FALLO no se reconocen los subtotales de {} {}", before.sheets[i].name, choice.range.a1()),
+        }
+        if page.doc.borrow().state().undo.len() > steps + 1 {
+            println!("  FALLO son varios pasos");
+        }
+        let _ = page.doc.borrow_mut().run("edit.undo", json!({}));
+        tell("deshacer los subtotales", &differences(&before, page.doc.borrow().wb(), false), &[]);
+        let _ = page.doc.borrow_mut().run("edit.redo", json!({}));
+    }
+    if totals > 0 {
+        save("subtotales");
+    }
+    println!("  GRUPOS {closed} SUBTOTALES {totals}");
+    ui.pages.borrow_mut().retain(|p| !Rc::ptr_eq(p, &page));
+    ui.tabs.close_page(&page.tab);
+    settle();
 }
 
 /// Una celda vacía, lejos de los datos, en la primera hoja sin proteger.

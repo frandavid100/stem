@@ -51,6 +51,7 @@ impl Grid {
             lines: Rc::new(Lines::new(wb, si, sh)),
             z,
             head: (0.0, 0.0),
+            gutter: (0.0, 0.0),
             scroll: ((w * z - width) / 2.0, (h * z - height) / 2.0),
             frozen: (0, 0),
             size: (width, height),

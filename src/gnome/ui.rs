@@ -1,5 +1,5 @@
 //! Una ventana: pestañas con sus libros y las herramientas, que siguen a la pestaña visible.
-use super::{bar::Bar, dialogs, files, functions, grid::{Event, Grid}, limits, printing, queries, recent, rules, shapes, sidebar::Sidebar, start::{self, Backup}};
+use super::{bar::Bar, dialogs, files, functions, grid::{Event, Grid}, limits, printing, queries, recent, rules, shapes, sidebar::Sidebar, start::{self, Backup}, subtotals};
 use adw::prelude::*;
 use gtk::{gdk, gio, glib};
 use posy_ui::{FileWatch, History, LossesButton, Room, Zoom, icons};
@@ -557,6 +557,9 @@ impl Ui {
             ("link-add", |ui| dialogs::link(ui)),
             ("link-edit", |ui| dialogs::link(ui)),
             ("limits", |ui| limits::edit(ui)),
+            ("subtotals", |ui| subtotals::edit(ui)),
+            ("group", |ui| ui.group(true)),
+            ("ungroup", |ui| ui.group(false)),
             ("picture", |ui| files::insert_picture(ui)),
             ("symbols", |ui| dialogs::symbols(ui)),
             ("shape-text", |ui| {
@@ -684,6 +687,12 @@ impl Ui {
                 }
             ));
             self.window.add_action(&action);
+        }
+    }
+
+    fn group(&self, on: bool) {
+        if let Some(page) = self.page().filter(|p| p.grid.commit(false)) {
+            page.grid.group_selection(on);
         }
     }
 
@@ -1282,12 +1291,18 @@ impl Ui {
         let Some(page) = self.page() else { return };
         let menu = gio::Menu::new();
         let object = page.grid.selected_object();
-        let (cols, rows, note, link) = {
+        let (cols, rows, grouped, list, note, link) = {
             let doc = page.doc.borrow();
             let s = doc.selection();
             (
                 s.ranges.iter().all(|r| r.is_full_cols()),
                 s.ranges.iter().all(|r| r.is_full_rows()),
+                // Filas y columnas que ya están en un grupo.
+                (
+                    s.ranges.iter().any(|r| doc.sheet().rows.range(r.start.row..=r.end.row).any(|(_, l)| l.outline > 0)),
+                    s.ranges.iter().any(|r| doc.sheet().cols.range(r.start.col..=r.end.col).any(|(_, l)| l.outline > 0)),
+                ),
+                stem::subtotals::list(&doc).is_some(),
                 doc.sheet().comments.contains_key(&s.active),
                 doc.sheet().hyperlinks.contains_key(&s.active),
             )
@@ -1358,10 +1373,24 @@ impl Ui {
                 ],
             );
         }
+        if cols != rows {
+            let (group, ungroup, grouped) =
+                if cols { (t!("Group Columns"), t!("Ungroup Columns"), grouped.1) } else { (t!("Group Rows"), t!("Ungroup Rows"), grouped.0) };
+            let mut items = vec![item(group, "win.group")];
+            if grouped {
+                items.push(item(ungroup, "win.ungroup"));
+            }
+            section(&menu, items);
+        }
         let sort = gio::Menu::new();
         sort.append_item(&run_item(t!("Ascending"), "run", "data.sortAscending", json!({})));
         sort.append_item(&run_item(t!("Descending"), "run", "data.sortDescending", json!({})));
-        section(&menu, [gio::MenuItem::new_submenu(Some(&t!("Sort")), &sort), item(t!("Filter"), "win.filter"), item(t!("Allowed Values…"), "win.limits")]);
+        let mut data = vec![gio::MenuItem::new_submenu(Some(&t!("Sort")), &sort), item(t!("Filter"), "win.filter")];
+        if list {
+            data.push(item(t!("Subtotals…"), "win.subtotals"));
+        }
+        data.push(item(t!("Allowed Values…"), "win.limits"));
+        section(&menu, data);
         let mut extra = vec![item(if note { t!("Edit Note…") } else { t!("Insert Note…") }, "win.note")];
         if note {
             extra.push(run_item(t!("Delete Note"), "run-note", "review.deleteComment", json!({})));
