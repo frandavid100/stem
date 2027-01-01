@@ -498,6 +498,16 @@ impl Document {
         let _ = self.run("selection.set", json!({"range": list, "active": active.a1()}));
     }
 
+    /// Hace algo como si la celda activa fuera A1, y vuelve a lo que estaba seleccionado.
+    pub(crate) fn from_first_cell<T>(&mut self, run: impl FnOnce(&mut Document) -> T) -> T {
+        let before = self.session.active_mut().map(|s| std::mem::replace(&mut s.selection, Selection::at(CellRef::default())));
+        let done = run(self);
+        if let (Some(state), Some(before)) = (self.session.active_mut(), before) {
+            state.selection = before;
+        }
+        done
+    }
+
     /// Lo que se edita de una celda, en el idioma y la región de quien escribe.
     pub fn edit_text(&self, cell: CellRef) -> String {
         edit_text(self.wb(), self.sheet_index(), cell)
