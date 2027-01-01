@@ -106,7 +106,7 @@ pub fn run() -> glib::ExitCode {
         // Al imprimir y en los PDF, la letra del libro o una de sus mismos anchos.
         stem::engine::cmd::print::use_installed_fonts(true);
         // La prueba con muchos archivos no deja copias por recuperar.
-        if ["STEM_CHECK", "STEM_CHECK_BOOKS"].iter().all(|v| std::env::var_os(v).is_none()) || std::env::var_os("STEM_CHECK_KILL").is_some() {
+        if ["STEM_CHECK", "STEM_CHECK_BOOKS"].iter().all(|v| std::env::var_os(v).is_none()) || ["STEM_CHECK_KILL", "STEM_CHECK_SESSION"].iter().any(|v| std::env::var_os(v).is_some()) {
             start::watch();
         }
         gtk::Window::set_default_icon_name(app_id());
