@@ -349,7 +349,9 @@ mod imp {
             let grid = self.obj();
             grid.update_adjustments();
             grid.place_editor();
-            self.completion.present();
+            // GTK deja a la cuadrícula dar su tamaño a los menús que cuelgan de ella. Sin esto se quedan
+            // con el primero, que es corto, y no se ve la última opción.
+            std::iter::successors(grid.first_child(), |w| w.next_sibling()).filter_map(|w| w.downcast::<gtk::Popover>().ok()).for_each(|p| p.present());
         }
         fn snapshot(&self, snapshot: &gtk::Snapshot) {
             let grid = self.obj();

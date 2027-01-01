@@ -656,18 +656,17 @@ fn rest(sheet: &Sheet, other: &Sheet) -> Json {
     for skip in ["cells", "name", "view_active", "view_top_left"] {
         map.remove(skip);
     }
-    // El orden de un solo objeto no dice nada.
-    if map.get("stacking").and_then(Json::as_array).is_some_and(|l| l.len() < 2) {
-        map.remove("stacking");
-    }
+    // El orden en que se tapan, sin los números de cada objeto, que cambian al volver a abrirlo.
+    map.insert("stacking".into(), json!(sheet.stacked().iter().map(|at| format!("{at:?}")).collect::<Vec<_>>()));
     let plain = LineInfo::default();
     for (key, lines, others) in [("rows", &sheet.rows, &other.rows), ("cols", &sheet.cols, &other.cols)] {
+        let hidden = |i: u32| if key == "rows" { sheet.is_row_hidden(i) } else { sheet.is_col_hidden(i) };
         let list: BTreeMap<String, Json> = lines
             .keys()
             .chain(others.keys())
             .map(|i| {
                 let line = lines.get(i).unwrap_or(&plain);
-                (i.to_string(), json!({"hidden": line.hidden, "outline": line.outline, "collapsed": line.collapsed}))
+                (i.to_string(), json!({"hidden": hidden(*i), "outline": line.outline, "collapsed": line.collapsed}))
             })
             .collect();
         map.insert(key.into(), json!(list));
