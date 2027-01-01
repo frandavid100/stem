@@ -2,7 +2,7 @@
 //! celda y la barra de fórmulas.
 use super::paint::REFERENCE_COLORS;
 use super::*;
-use stem::{core::addr::quote_sheet, engine::formula, formula_text, function_help};
+use stem::{core::addr::quote_sheet, engine::formula, formula_text, function_help, names, protect};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Mode {
@@ -140,7 +140,7 @@ impl Grid {
             move |_, row| {
                 let completion = &grid.imp().completion;
                 let name = row.and_then(|r| completion.names.borrow().get(r.index() as usize).cloned());
-                completion.explain(name.and_then(|n| function_help::about(&n, Document::locale())));
+                completion.explain(name.and_then(|n| function_help::about(n.strip_suffix('(')?, Document::locale())));
             }
         ));
         for (label, class) in [(&imp.completion.signature, "signature"), (&imp.completion.about, "dim-label")] {
@@ -241,6 +241,9 @@ impl Grid {
 
     /// Empieza a escribir. `clear` quita lo que había, como al teclear sobre una celda.
     pub fn start_edit(&self, mode: Mode, clear: bool) {
+        if self.read(|d| protect::is_locked(d.wb(), d.sheet(), d.selection().active)) == Some(true) {
+            return self.emit(Event::Error(protect::refusal()));
+        }
         self.begin(mode, clear);
         let imp = self.imp();
         imp.editor.grab_focus();
@@ -640,7 +643,7 @@ impl Grid {
         imp.completion.close();
     }
 
-    /// Ofrece funciones que empiecen por lo que se está escribiendo.
+    /// Ofrece nombres y funciones que empiecen por lo que se está escribiendo.
     fn suggest(&self) {
         let completion = &self.imp().completion;
         let text = self.text();
@@ -655,7 +658,10 @@ impl Grid {
         if !text.starts_with('=') || quoted || next_is_word || after_sheet || !prefix.starts_with(char::is_alphabetic) {
             return self.explain();
         }
-        let found = formula_text::completions(&prefix, Document::locale());
+        // Primero los nombres y las tablas del libro, que son menos y los ha puesto alguien.
+        let mut found = self.read(|d| names::starting_with(d, &prefix)).unwrap_or_default();
+        found.extend(formula_text::completions(&prefix, Document::locale()).into_iter().map(|f| f + "("));
+        found.truncate(8);
         if found.is_empty() {
             return self.explain();
         }
@@ -663,7 +669,7 @@ impl Grid {
             completion.list.remove(&row);
         }
         for name in &found {
-            let label = gtk::Label::builder().label(name).xalign(0.0).margin_start(6).margin_end(18).build();
+            let label = gtk::Label::builder().label(name.trim_end_matches('(')).xalign(0.0).margin_start(6).margin_end(18).build();
             completion.list.append(&label);
         }
         completion.names.replace(found);
@@ -733,7 +739,7 @@ impl Grid {
         let mut start = buffer.iter_at_offset(imp.completion.start.get());
         let mut end = buffer.iter_at_offset(buffer.cursor_position());
         buffer.delete(&mut start, &mut end);
-        buffer.insert(&mut start, &format!("{name}("));
+        buffer.insert(&mut start, &name);
         buffer.place_cursor(&start);
         self.explain();
     }

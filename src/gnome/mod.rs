@@ -10,6 +10,7 @@ mod limits;
 mod printing;
 mod recent;
 mod review;
+mod rules;
 mod sidebar;
 mod start;
 mod ui;
@@ -76,6 +77,10 @@ textview.cell-editor { padding: 1px 3px; }
 .tool-bar { padding: 6px; }
 .tool-bar separator { margin: 6px 3px; }
 .swatch { padding: 2px; min-width: 24px; min-height: 24px; border-radius: 6px; }
+.menu-row { padding: 6px 10px; min-height: 24px; font-weight: normal; border-radius: 6px; }
+.rule-sample { border-radius: 4px; }
+.rule-choice { padding: 3px; min-height: 24px; min-width: 24px; }
+.rule-choice:checked { background: none; box-shadow: inset 0 0 0 2px @accent_color; }
 .completion row { padding: 5px 6px; }
 .completion label.signature { padding: 5px 10px 0 10px; }
 .completion label.dim-label { padding: 5px 10px; }

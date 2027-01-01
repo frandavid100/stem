@@ -242,7 +242,9 @@ impl Bar {
         // Celda.
         let fill_color = Self::palette(ui, t!("No Fill"), "home.fillColor");
         let fill = menu_button(icons::FILL, t!("Fill Color"));
-        fill.set_popover(Some(&popover(&[fill_color.root.upcast_ref()])));
+        let rules = gtk::Button::builder().label(t!("Color Rules…")).action_name("win.color-rules").css_classes(["flat", "menu-row"]).build();
+        rules.connect_clicked(close);
+        fill.set_popover(Some(&popover(&[fill_color.root.upcast_ref(), gtk::Separator::new(gtk::Orientation::Horizontal).upcast_ref(), rules.upcast_ref()])));
 
         let borders = menu_button("stem-borders-symbolic", t!("Borders"));
         let border_menu = gio::Menu::new();
