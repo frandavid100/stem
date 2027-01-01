@@ -2708,3 +2708,9 @@ msgstr "Estos datos se prepararon en Excel con algo que Stem todavía no sabe ha
 
 msgid "One of the steps this data was prepared with does not work with what the files have now ({detail})"
 msgstr "Uno de los pasos con los que se prepararon estos datos no funciona con lo que tienen ahora los archivos ({detail})"
+
+msgid "Move the Sheet Selected in the Sidebar"
+msgstr "Mover la hoja elegida en el panel lateral"
+
+msgid "{n} of {all}"
+msgstr "{n} de {all}"

@@ -9,6 +9,7 @@ mod dialogs;
 mod files;
 mod functions;
 mod grid;
+mod hear;
 mod limits;
 mod places;
 mod printing;

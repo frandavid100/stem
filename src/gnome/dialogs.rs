@@ -1,5 +1,8 @@
 //! Ventanitas: filtro de una columna, notas, enlaces, atajos y «Acerca de».
-use super::ui::{Ui, close};
+use super::{
+    hear,
+    ui::{Ui, close},
+};
 use adw::prelude::*;
 use gtk::{gdk, glib};
 use serde_json::json;
@@ -43,6 +46,7 @@ pub fn filter(ui: &Rc<Ui>, cell: CellRef, at: gdk::Rectangle) {
     }
     content.append(&gtk::Separator::new(gtk::Orientation::Horizontal));
     let search = gtk::SearchEntry::builder().placeholder_text(t!("Find")).build();
+    search.update_property(&[gtk::accessible::Property::Label(&t!("Find"))]);
     content.append(&search);
     let all = gtk::CheckButton::builder().label(t!("Select All")).build();
     content.append(&all);
@@ -58,8 +62,8 @@ pub fn filter(ui: &Rc<Ui>, cell: CellRef, at: gdk::Rectangle) {
             };
             let label = value.as_ref().and_then(stem::local::value).map_or_else(|| c.label.clone(), str::to_string);
             let label = if c.value.is_none() { t!("(Blank)") } else { label };
-            let check = gtk::CheckButton::builder().label(label).active(c.checked).build();
-            list.append(&check);
+            let check = gtk::CheckButton::builder().label(&label).active(c.checked).build();
+            list.append(&hear::row(&check, &label, ""));
             check
         })
         .collect();
@@ -220,7 +224,11 @@ pub fn number_format(ui: &Rc<Ui>) {
         for (code, value) in formats {
             let code = numbers::shown(&code, region);
             let row = adw::ActionRow::builder().title(glib::markup_escape_text(&code)).activatable(true).build();
-            row.add_suffix(&gtk::Label::builder().label(text(&numbers::typed(&code, region).unwrap_or_default(), &value)).ellipsize(gtk::pango::EllipsizeMode::End).css_classes(["dim-label", "numeric"]).build());
+            let shown = text(&numbers::typed(&code, region).unwrap_or_default(), &value);
+            // Por su cuenta, la fila se describe con su subtítulo, que no tiene.
+            row.reset_relation(gtk::AccessibleRelation::DescribedBy);
+            row.update_property(&[gtk::accessible::Property::Description(&shown)]);
+            row.add_suffix(&gtk::Label::builder().label(shown).ellipsize(gtk::pango::EllipsizeMode::End).css_classes(["dim-label", "numeric"]).build());
             row.connect_activated(glib::clone!(
                 #[weak]
                 entry,
@@ -255,8 +263,12 @@ pub fn number_format(ui: &Rc<Ui>) {
         move |entry: &adw::EntryRow| {
             let code = numbers::typed(&entry.text(), region);
             dialog.set_response_enabled("save", code.is_some());
-            if code.is_some() || entry.text().is_empty() { entry.remove_css_class("error") } else { entry.add_css_class("error") }
-            sample.set_label(&code.map_or_else(|| "–".to_string(), |code| text(&code, &value)));
+            hear::set_wrong(entry, code.is_none() && !entry.text().is_empty());
+            let shown = code.map_or_else(|| "–".to_string(), |code| text(&code, &value));
+            if let Some(field) = entry.delegate() {
+                field.update_property(&[gtk::accessible::Property::Description(&format!("{}: {shown}", t!("Result")))]);
+            }
+            sample.set_label(&shown);
         }
     );
     check(&entry);
@@ -359,7 +371,7 @@ pub fn name(ui: &Rc<Ui>, index: usize) {
             move |_| {
                 let right = [names::can_be(&wb, index, title_row.text().trim()), names::parse(&wb, Some(0), &place_row.text()).is_some()];
                 for (row, right) in [&title_row, &place_row].into_iter().zip(right) {
-                    mark(row, right);
+                    hear::set_wrong(row, !right);
                 }
                 dialog.set_response_enabled("save", right == [true; 2]);
             }
@@ -390,6 +402,8 @@ pub fn protect_sheet(ui: &Rc<Ui>, sheet: usize) {
             move |take| {
                 cells.set_text(&selected);
                 take.set_visible(false);
+                // El botón tenía el teclado.
+                cells.grab_focus();
             }
         ));
         cells.add_suffix(&take);
@@ -430,8 +444,8 @@ pub fn protect_sheet(ui: &Rc<Ui>, sheet: usize) {
                 let text = cells_row.text();
                 let right = text.trim().is_empty() || names::parse(&wb, Some(sheet), &text).is_some_and(|(on, _)| on == sheet);
                 let same = password_row.text() == again_row.text() || password_row.text().is_empty();
-                mark(&cells_row, right);
-                mark(&again_row, same || again_row.text().is_empty());
+                hear::set_wrong(&cells_row, !right);
+                hear::set_wrong(&again_row, !same && !again_row.text().is_empty());
                 dialog.set_response_enabled("save", right && same);
             }
         ));
@@ -470,10 +484,6 @@ fn ask_to_unprotect(ui: &Rc<Ui>, sheet: usize, wrong: bool) {
         dialog.set_body(&said);
     }
     dialog.set_response_label("save", &t!("Unprotect"));
-}
-
-fn mark(row: &impl IsA<gtk::Widget>, right: bool) {
-    if right { row.remove_css_class("error") } else { row.add_css_class("error") }
 }
 
 /// Al soltar unas celdas sobre otras con datos.
@@ -541,6 +551,7 @@ pub fn chart_errors(ui: &Rc<Ui>) {
     let which = combo(t!("Series"), &std::iter::once(t!("All")).chain(names).collect::<Vec<_>>());
     let kind = combo(t!("Type"), &[t!("None"), t!("Standard Error"), t!("Standard Deviation"), t!("Percentage"), t!("Fixed Value"), t!("From Cells")]);
     let value = adw::SpinRow::with_range(0.0, 1e9, 1.0);
+    hear::name_number(&value);
     value.set_digits(2);
     let plus = adw::EntryRow::builder().title(t!("Error Above, Such as D2:D9")).activates_default(true).build();
     let minus = adw::EntryRow::builder().title(t!("Error Below, if Different")).activates_default(true).build();
@@ -664,8 +675,10 @@ pub fn chart_trendline(ui: &Rc<Ui>) {
     let which = combo(t!("Series"), &std::iter::once(t!("All")).chain(names).collect::<Vec<_>>());
     let kind = combo(t!("Type"), &[t!("None"), t!("Linear"), t!("Exponential"), t!("Logarithmic"), t!("Polynomial"), t!("Power"), t!("Moving Average")]);
     let order = adw::SpinRow::with_range(2.0, 6.0, 1.0);
+    hear::name_number(&order);
     order.set_title(&t!("Degree"));
     let period = adw::SpinRow::with_range(2.0, 255.0, 1.0);
+    hear::name_number(&period);
     period.set_title(&t!("Points to Average"));
     let equation = adw::SwitchRow::builder().title(t!("Show Equation")).build();
     let squared = adw::SwitchRow::builder().title(t!("Show R²")).build();
@@ -804,6 +817,7 @@ pub fn shortcuts(ui: &Rc<Ui>) {
                 (t!("Replace"), "<Control>h"),
                 (t!("Spelling"), "F7"),
                 (t!("Previous or Next Sheet"), "<Control>Page_Up <Control>Page_Down"),
+                (t!("Move the Sheet Selected in the Sidebar"), "<Alt>Up <Alt>Down"),
             ],
         ),
         (

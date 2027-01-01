@@ -1,5 +1,5 @@
 //! La lista de todas las funciones, por temas, con lo que hace cada una.
-use super::ui::Ui;
+use super::{hear, ui::Ui};
 use adw::prelude::*;
 use gtk::{gdk, glib};
 use std::{cell::RefCell, rc::Rc};
@@ -13,7 +13,9 @@ fn row(index: usize, entry: &function_help::Entry) -> gtk::ListBoxRow {
         content.append(&gtk::Label::builder().label(text).use_markup(true).wrap(true).xalign(0.0).css_classes([class]).build());
     }
     // La lista se ordena al buscar: cada fila recuerda cuál es.
-    gtk::ListBoxRow::builder().child(&content).name(index.to_string()).build()
+    let row = hear::row(&content, &entry.signature, entry.text);
+    row.set_widget_name(&index.to_string());
+    row
 }
 
 fn index(row: &gtk::ListBoxRow) -> usize {
@@ -27,12 +29,14 @@ pub fn show(ui: &Rc<Ui>) {
     // Lo que se parece cada una a lo que se busca; sin búsqueda, todas igual.
     let ranks: Rc<RefCell<Vec<Option<u8>>>> = Rc::new(RefCell::new(vec![Some(0); entries.len()]));
     let list = gtk::ListBox::builder().selection_mode(gtk::SelectionMode::Browse).css_classes(["navigation-sidebar"]).build();
+    posy_ui::access::one_stop(&list);
     for (i, entry) in entries.iter().enumerate() {
         list.append(&row(i, entry));
     }
     let empty = adw::StatusPage::builder().icon_name("edit-find-symbolic").title(t!("No Results Found")).css_classes(["compact"]).build();
     list.set_placeholder(Some(&empty));
     let search = gtk::SearchEntry::builder().placeholder_text(t!("Search Functions")).width_request(300).build();
+    search.update_property(&[gtk::accessible::Property::Label(&t!("Search Functions"))]);
     let scroller = gtk::ScrolledWindow::builder().hscrollbar_policy(gtk::PolicyType::Never).child(&list).build();
 
     list.set_filter_func(glib::clone!(

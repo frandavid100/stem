@@ -1,5 +1,5 @@
 //! Diálogos para ordenar por varias columnas, quitar filas repetidas y separar un texto.
-use super::ui::Ui;
+use super::{hear, ui::Ui};
 use adw::prelude::*;
 use gtk::glib;
 use std::{
@@ -139,7 +139,7 @@ impl Levels {
                     self,
                     move |_| {
                         levels.by.borrow_mut().remove(i);
-                        levels.fill_soon();
+                        levels.fill_soon(i.saturating_sub(1));
                     }
                 ));
                 row.add_suffix(&remove);
@@ -155,18 +155,27 @@ impl Levels {
                 #[weak(rename_to = levels)]
                 self,
                 move |_| {
-                    levels.by.borrow_mut().push((next, false));
-                    levels.fill_soon();
+                    let mut by = levels.by.borrow_mut();
+                    by.push((next, false));
+                    levels.fill_soon(by.len() - 1);
                 }
             ));
-            self.list.append(&add);
+            // El teclado va al botón, no también a su fila.
+            self.list.append(&gtk::ListBoxRow::builder().child(&add).activatable(false).focusable(false).build());
         }
     }
 
-    /// Las filas no se pueden quitar mientras una de ellas atiende el clic.
-    fn fill_soon(self: &Rc<Self>) {
+    /// Las filas no se pueden quitar mientras una de ellas atiende el clic. Después, el teclado sigue
+    /// en la columna `at`.
+    fn fill_soon(self: &Rc<Self>, at: usize) {
         let levels = self.clone();
-        glib::idle_add_local_once(move || levels.fill());
+        glib::idle_add_local_once(move || {
+            hear::leave(&levels.ui.window);
+            levels.fill();
+            if let Some(row) = levels.list.row_at_index(at as i32) {
+                row.grab_focus();
+            }
+        });
     }
 }
 
@@ -317,7 +326,8 @@ pub fn split(ui: &Rc<Ui>) {
     options.append(&kind);
     options.append(&other);
     let sample = gtk::Grid::builder().column_spacing(18).row_spacing(6).margin_top(9).margin_bottom(9).margin_start(12).margin_end(12).build();
-    let card = gtk::ScrolledWindow::builder().child(&sample).vscrollbar_policy(gtk::PolicyType::Never).css_classes(["card"]).build();
+    let card = gtk::ScrolledWindow::builder().child(&sample).vscrollbar_policy(gtk::PolicyType::Never).css_classes(["card"]).accessible_role(gtk::AccessibleRole::Group).build();
+    card.update_property(&[gtk::accessible::Property::Label(&t!("Preview"))]);
     let content = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(12).width_request(360).build();
     content.append(&options);
     content.append(&card);
