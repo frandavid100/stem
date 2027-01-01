@@ -311,7 +311,7 @@ impl Document {
             "chart.trendline" => self.trendline(&params)?,
             "home.insertSheet" => {
                 // En el mismo papel que la hoja en la que se estaba.
-                let paper = self.sheet().print.paper.clone();
+                let paper = Some(self.sheet().print.paper.clone()).filter(|p| !p.is_empty()).unwrap_or_else(|| printing::usual_paper().into());
                 let insert = |s: &mut Session| {
                     let done = s.execute(id, params)?;
                     s.execute("pageLayout.size", json!({"paper": paper}))?;
