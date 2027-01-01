@@ -1110,7 +1110,7 @@ dependencies = [
 [[package]]
 name = "gridcraft-calc"
 version = "0.20.0"
-source = "git+https://github.com/frandavid100/gridcraft?rev=514de80ead6b0d65225d089a549be896d3bae224#514de80ead6b0d65225d089a549be896d3bae224"
+source = "git+https://github.com/frandavid100/gridcraft?rev=d530f8836e0facc19c3a0295caebb68074d1a066#d530f8836e0facc19c3a0295caebb68074d1a066"
 dependencies = [
  "gridcraft-core",
  "gridcraft-formula",
@@ -1123,7 +1123,7 @@ dependencies = [
 [[package]]
 name = "gridcraft-chart"
 version = "0.20.0"
-source = "git+https://github.com/frandavid100/gridcraft?rev=514de80ead6b0d65225d089a549be896d3bae224#514de80ead6b0d65225d089a549be896d3bae224"
+source = "git+https://github.com/frandavid100/gridcraft?rev=d530f8836e0facc19c3a0295caebb68074d1a066#d530f8836e0facc19c3a0295caebb68074d1a066"
 dependencies = [
  "gridcraft-calc",
  "gridcraft-core",
@@ -1136,7 +1136,7 @@ dependencies = [
 [[package]]
 name = "gridcraft-core"
 version = "0.20.0"
-source = "git+https://github.com/frandavid100/gridcraft?rev=514de80ead6b0d65225d089a549be896d3bae224#514de80ead6b0d65225d089a549be896d3bae224"
+source = "git+https://github.com/frandavid100/gridcraft?rev=d530f8836e0facc19c3a0295caebb68074d1a066#d530f8836e0facc19c3a0295caebb68074d1a066"
 dependencies = [
  "chrono",
  "js-sys",
@@ -1147,7 +1147,7 @@ dependencies = [
 [[package]]
 name = "gridcraft-engine"
 version = "0.20.0"
-source = "git+https://github.com/frandavid100/gridcraft?rev=514de80ead6b0d65225d089a549be896d3bae224#514de80ead6b0d65225d089a549be896d3bae224"
+source = "git+https://github.com/frandavid100/gridcraft?rev=d530f8836e0facc19c3a0295caebb68074d1a066#d530f8836e0facc19c3a0295caebb68074d1a066"
 dependencies = [
  "cap-std",
  "craft-csv",
@@ -1179,7 +1179,7 @@ dependencies = [
 [[package]]
 name = "gridcraft-formula"
 version = "0.20.0"
-source = "git+https://github.com/frandavid100/gridcraft?rev=514de80ead6b0d65225d089a549be896d3bae224#514de80ead6b0d65225d089a549be896d3bae224"
+source = "git+https://github.com/frandavid100/gridcraft?rev=d530f8836e0facc19c3a0295caebb68074d1a066#d530f8836e0facc19c3a0295caebb68074d1a066"
 dependencies = [
  "gridcraft-core",
  "serde",
@@ -1190,7 +1190,7 @@ dependencies = [
 [[package]]
 name = "gridcraft-functions"
 version = "0.20.0"
-source = "git+https://github.com/frandavid100/gridcraft?rev=514de80ead6b0d65225d089a549be896d3bae224#514de80ead6b0d65225d089a549be896d3bae224"
+source = "git+https://github.com/frandavid100/gridcraft?rev=d530f8836e0facc19c3a0295caebb68074d1a066#d530f8836e0facc19c3a0295caebb68074d1a066"
 dependencies = [
  "gridcraft-core",
  "regex",
@@ -1199,7 +1199,7 @@ dependencies = [
 [[package]]
 name = "gridcraft-math"
 version = "0.20.0"
-source = "git+https://github.com/frandavid100/gridcraft?rev=514de80ead6b0d65225d089a549be896d3bae224#514de80ead6b0d65225d089a549be896d3bae224"
+source = "git+https://github.com/frandavid100/gridcraft?rev=d530f8836e0facc19c3a0295caebb68074d1a066#d530f8836e0facc19c3a0295caebb68074d1a066"
 dependencies = [
  "ratex-font",
  "ratex-layout",
@@ -1210,7 +1210,7 @@ dependencies = [
 [[package]]
 name = "gridcraft-model"
 version = "0.20.0"
-source = "git+https://github.com/frandavid100/gridcraft?rev=514de80ead6b0d65225d089a549be896d3bae224#514de80ead6b0d65225d089a549be896d3bae224"
+source = "git+https://github.com/frandavid100/gridcraft?rev=d530f8836e0facc19c3a0295caebb68074d1a066#d530f8836e0facc19c3a0295caebb68074d1a066"
 dependencies = [
  "gridcraft-core",
  "gridcraft-formula",
@@ -1225,7 +1225,7 @@ dependencies = [
 [[package]]
 name = "gridcraft-numfmt"
 version = "0.20.0"
-source = "git+https://github.com/frandavid100/gridcraft?rev=514de80ead6b0d65225d089a549be896d3bae224#514de80ead6b0d65225d089a549be896d3bae224"
+source = "git+https://github.com/frandavid100/gridcraft?rev=d530f8836e0facc19c3a0295caebb68074d1a066#d530f8836e0facc19c3a0295caebb68074d1a066"
 dependencies = [
  "gridcraft-core",
 ]
@@ -1233,7 +1233,7 @@ dependencies = [
 [[package]]
 name = "gridcraft-pdf"
 version = "0.20.0"
-source = "git+https://github.com/frandavid100/gridcraft?rev=514de80ead6b0d65225d089a549be896d3bae224#514de80ead6b0d65225d089a549be896d3bae224"
+source = "git+https://github.com/frandavid100/gridcraft?rev=d530f8836e0facc19c3a0295caebb68074d1a066#d530f8836e0facc19c3a0295caebb68074d1a066"
 dependencies = [
  "craft-pdf",
  "craft-stream-codecs",
@@ -1249,7 +1249,7 @@ dependencies = [
 [[package]]
 name = "gridcraft-xlsx"
 version = "0.20.0"
-source = "git+https://github.com/frandavid100/gridcraft?rev=514de80ead6b0d65225d089a549be896d3bae224#514de80ead6b0d65225d089a549be896d3bae224"
+source = "git+https://github.com/frandavid100/gridcraft?rev=d530f8836e0facc19c3a0295caebb68074d1a066#d530f8836e0facc19c3a0295caebb68074d1a066"
 dependencies = [
  "aes-gcm",
  "argon2",
@@ -1978,6 +1978,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "posy-disk"
+version = "0.1.0"
+source = "git+https://github.com/frandavid100/posy-ui?rev=e5c7e1513fe4b0f0c46f0b1e9361e31ad2bd50a0#e5c7e1513fe4b0f0c46f0b1e9361e31ad2bd50a0"
+dependencies = [
+ "libc",
+ "windows-sys 0.61.2",
+]
+
+[[package]]
 name = "posy-ui"
 version = "0.1.0"
 source = "git+https://github.com/frandavid100/posy-ui?rev=0c4d37861f36601bfd601474bc33f8776d4e2b29#0c4d37861f36601bfd601474bc33f8776d4e2b29"
@@ -2425,6 +2434,7 @@ dependencies = [
  "libc",
  "objc2",
  "pango",
+ "posy-disk",
  "posy-ui",
  "serde_json",
  "windows-sys 0.61.2",

@@ -12,12 +12,12 @@ path = "src/bin/stem.rs"
 
 [dependencies]
 # Copia de GridCraft con las correcciones de Stem (rama stem), anclada a una revisión concreta.
-gridcraft-engine = { git = "https://github.com/frandavid100/gridcraft", rev = "514de80ead6b0d65225d089a549be896d3bae224" }
-gridcraft-calc = { git = "https://github.com/frandavid100/gridcraft", rev = "514de80ead6b0d65225d089a549be896d3bae224" }
-gridcraft-model = { git = "https://github.com/frandavid100/gridcraft", rev = "514de80ead6b0d65225d089a549be896d3bae224" }
-gridcraft-core = { git = "https://github.com/frandavid100/gridcraft", rev = "514de80ead6b0d65225d089a549be896d3bae224" }
-gridcraft-chart = { git = "https://github.com/frandavid100/gridcraft", rev = "514de80ead6b0d65225d089a549be896d3bae224" }
-gridcraft-xlsx = { git = "https://github.com/frandavid100/gridcraft", rev = "514de80ead6b0d65225d089a549be896d3bae224" }
+gridcraft-engine = { git = "https://github.com/frandavid100/gridcraft", rev = "d530f8836e0facc19c3a0295caebb68074d1a066" }
+gridcraft-calc = { git = "https://github.com/frandavid100/gridcraft", rev = "d530f8836e0facc19c3a0295caebb68074d1a066" }
+gridcraft-model = { git = "https://github.com/frandavid100/gridcraft", rev = "d530f8836e0facc19c3a0295caebb68074d1a066" }
+gridcraft-core = { git = "https://github.com/frandavid100/gridcraft", rev = "d530f8836e0facc19c3a0295caebb68074d1a066" }
+gridcraft-chart = { git = "https://github.com/frandavid100/gridcraft", rev = "d530f8836e0facc19c3a0295caebb68074d1a066" }
+gridcraft-xlsx = { git = "https://github.com/frandavid100/gridcraft", rev = "d530f8836e0facc19c3a0295caebb68074d1a066" }
 serde_json = "1"
 base64 = "0.23"
 zip = { version = "9.8.2", default-features = false, features = ["deflate"] }
@@ -26,15 +26,14 @@ gtk = { package = "gtk4", version = "0.10", features = ["v4_14"] }
 pango = { version = "0.21", features = ["v1_50"] }
 # Piezas de interfaz comunes con Leaf y Petal, en una versión fija.
 posy-ui = { git = "https://github.com/frandavid100/posy-ui", rev = "0c4d37861f36601bfd601474bc33f8776d4e2b29" }
+posy-disk = { git = "https://github.com/frandavid100/posy-ui", rev = "e5c7e1513fe4b0f0c46f0b1e9361e31ad2bd50a0" }
 adw = { package = "libadwaita", version = "0.8", features = ["v1_5"] }
 
 [target.'cfg(windows)'.dependencies]
-windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Globalization", "Win32_Storage_FileSystem", "Win32_System_SystemInformation"] }
-
-[target.'cfg(unix)'.dependencies]
-libc = "0.2"
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Globalization", "Win32_System_SystemInformation"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
+libc = "0.2"
 objc2 = "0.6"
 
 [profile.release]

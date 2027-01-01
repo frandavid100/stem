@@ -3,7 +3,8 @@
 //! Cada libro con cambios tiene su carpeta, bloqueada mientras está abierto. El sistema suelta el
 //! bloqueo cuando el programa termina, de la manera que sea: lo que queda sin bloquear es lo que
 //! hay que recuperar.
-use crate::{disk, document::{Document, OpenError}, model::Workbook};
+use crate::{document::{Document, OpenError}, model::Workbook};
+use posy_disk as disk;
 use gridcraft_engine::io;
 use serde_json::{Value as Json, json};
 use std::{

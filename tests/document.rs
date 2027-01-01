@@ -53,7 +53,7 @@ fn a_workbook_becomes_a_pdf() {
     let mut doc = Document::blank("Prueba".into());
     doc.enter(0, cell("A1"), "Hola", false, false).unwrap();
     let path = std::env::temp_dir().join(format!("stem-prueba-{}.pdf", std::process::id()));
-    doc.export_pdf(&path).unwrap();
+    stem::document::write_pdf(&path, &doc.pdf().unwrap()).unwrap();
     let bytes = std::fs::read(&path).unwrap();
     std::fs::remove_file(&path).unwrap();
     assert!(bytes.starts_with(b"%PDF"));
@@ -447,4 +447,20 @@ fn error_bars_are_put_changed_kept_and_removed() {
     back.run("chart.addElement", json!({"element": "errorBars", "on": false})).unwrap();
     assert!(bars(&back).is_empty());
     std::fs::remove_file(&path).unwrap();
+}
+
+/// Ni los libros nuevos ni las hojas que se añaden salen siempre en papel Carta.
+#[test]
+fn what_states_no_paper_goes_on_the_usual_one() {
+    let usual = stem::printing::usual_paper();
+    let mut doc = Document::blank("Prueba".into());
+    assert_eq!(doc.sheet().print.paper, usual);
+    assert!(!doc.is_dirty());
+    doc.run("home.insertSheet", serde_json::json!({})).unwrap();
+    assert_eq!(doc.sheet().print.paper, usual);
+    doc.run("pageLayout.size", serde_json::json!({"paper": "A3"})).unwrap();
+    doc.run("home.insertSheet", serde_json::json!({})).unwrap();
+    assert_eq!(doc.sheet().print.paper, "A3", "el de la hoja en la que se estaba");
+    let csv = Document::from_bytes(std::path::Path::new("datos.csv"), b"a,b\n1,2\n", None).unwrap();
+    assert_eq!(csv.sheet().print.paper, usual);
 }

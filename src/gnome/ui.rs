@@ -24,6 +24,7 @@ pub struct Page {
     pub watch: FileWatch,
     /// Ya se ha hecho algo en él, aunque después se haya deshecho.
     touched: Cell<bool>,
+    saving: Rc<Cell<bool>>,
     /// Por qué no se han podido recuperar algunas diferencias con otra versión.
     pub problems: RefCell<HashMap<String, String>>,
     /// La hoja que es solo un gráfico que se está viendo en lugar de la activa.
@@ -68,9 +69,37 @@ impl Page {
         self.stack.set_sensitive(!on);
     }
 
+    /// Hay que tenerlo mientras se escribe el libro en otro hilo. Si tarda, se dice.
+    pub fn start_saving(&self, ui: &Ui) -> SavingNow {
+        self.saving.set(true);
+        let (saving, busy) = (self.saving.clone(), ui.busy.clone());
+        glib::timeout_add_local_once(std::time::Duration::from_millis(500), move || {
+            if saving.get() {
+                busy.start();
+            }
+        });
+        SavingNow(self.saving.clone(), ui.busy.clone())
+    }
+
+    /// Espera a que acabe de escribirse, si se está escribiendo.
+    pub async fn saved(&self) {
+        while self.saving.get() {
+            glib::timeout_future(std::time::Duration::from_millis(30)).await;
+        }
+    }
+
     /// El teclado, para lo que se está viendo.
     pub fn focus(&self) -> bool {
         if self.chart.get().is_some() { self.picture.grab_focus() } else { self.grid.grab_focus() }
+    }
+}
+
+pub struct SavingNow(Rc<Cell<bool>>, gtk::Spinner);
+
+impl Drop for SavingNow {
+    fn drop(&mut self) {
+        self.0.set(false);
+        self.1.stop();
     }
 }
 
@@ -907,7 +936,7 @@ impl Ui {
             let (dirty, reload, save_copy) = watch(page);
             let watch = FileWatch::new(dirty, reload, save_copy);
             content.prepend(&watch.root);
-            Page { grid: grid.clone(), doc: doc.clone(), tab: tab.clone(), backup: Backup::new(copy), watch, touched: Cell::new(touched), problems: RefCell::default(), chart: Cell::default(), stack, picture }
+            Page { grid: grid.clone(), doc: doc.clone(), tab: tab.clone(), backup: Backup::new(copy), watch, touched: Cell::new(touched), saving: Rc::default(), problems: RefCell::default(), chart: Cell::default(), stack, picture }
         });
         self.pages.borrow_mut().push(page.clone());
         grid.set_document(doc);

@@ -214,7 +214,7 @@ pub fn package(ui: &Rc<Ui>, folder: &Path) {
     let mut doc = Document::open(&path, None).unwrap();
     assert_eq!(doc.sheet().value(CellRef::parse("B4").unwrap()).as_f64(), Some(750.0));
     let pdf = folder.join("Año.pdf");
-    doc.export_pdf(&pdf).unwrap();
+    stem::document::write_pdf(&pdf, &doc.pdf().unwrap()).unwrap();
     assert!(std::fs::read(&pdf).unwrap().starts_with(b"%PDF-"));
     println!("guarda, vuelve a abrir y exporta");
 
