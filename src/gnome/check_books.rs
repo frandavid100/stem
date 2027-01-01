@@ -47,6 +47,7 @@ pub fn run(ui: &Rc<Ui>, list: &str, out: &Path) {
             Ok(doc) if std::env::var_os("STEM_CHECK_LOOK").is_some() => look(ui, doc, Path::new(file), out),
             Ok(doc) if std::env::var_os("STEM_CHECK_CHARTS").is_some() => charts(doc, Path::new(file), out),
             Ok(doc) if std::env::var_os("STEM_CHECK_TIDY").is_some() => super::check_tidy::run(doc, Path::new(file), out),
+            Ok(doc) if std::env::var_os("STEM_CHECK_PAGE").is_some() => page_setup(doc, Path::new(file), out),
             Ok(doc) => book(ui, doc, Path::new(file), out),
             Err(e) => println!("  NO SE ABRE {e:?}"),
         }
@@ -79,6 +80,58 @@ fn keep_writing(ui: &Rc<Ui>, file: &Path) {
         }
         gtk::glib::ControlFlow::Continue
     });
+}
+
+/// Con `STEM_CHECK_PAGE` prepara la página de cada hoja, guarda y compara. Con `STEM_CHECK_KEEP` deja
+/// también el libro guardado sin tocar, para comparar los archivos.
+fn page_setup(mut doc: Document, file: &Path, out: &Path) {
+    use stem::{model::Orientation, printing::{self, Fit, What}};
+    let name = file.file_stem().unwrap_or_default().to_string_lossy().into_owned();
+    let _ = doc.save(&out.join(format!("{name}.igual.xlsx")));
+    let original = doc.wb().clone();
+    for (i, sheet) in original.sheets.iter().enumerate().take(40) {
+        if !super::printing::keeps(&sheet.print) {
+            println!("  FALLO aceptar sin tocar cambia la hoja {}: {:?}", sheet.name, sheet.print);
+        }
+        let mut new = sheet.print.clone();
+        new.orientation = if new.orientation == Orientation::Landscape { Orientation::Portrait } else { Orientation::Landscape };
+        Fit::Columns.apply(&mut new, 100);
+        new.title_rows = Some((0, 0));
+        let mut texts = printing::header_texts(&new.footer);
+        texts[1] += " Stem & 1";
+        new.footer = printing::header(&new.footer, &texts);
+        if printing::header_texts(&new.footer) != texts {
+            println!("  FALLO el pie {texts:?} queda en {:?}", new.footer);
+        }
+        let Some(mut params) = printing::changes(&sheet.print, &new) else { continue };
+        params["sheet"] = i.into();
+        match doc.run("pageLayout.pageSetup", params) {
+            Ok(_) if doc.wb().sheets[i].print == new => {}
+            Ok(_) => println!("  FALLO la hoja {} queda en {:?} y no en {new:?}", sheet.name, doc.wb().sheets[i].print),
+            Err(e) => println!("  NO SE PUEDE {}: {e}", sheet.name),
+        }
+    }
+    let start = Instant::now();
+    let pages = printing::count(doc.wb(), &doc.sheet().print);
+    println!("  PÁGINAS {pages} en {} ms", start.elapsed().as_millis());
+    for what in [What::Sheet, What::Workbook] {
+        if let Err(e) = doc.to_print(what).pdf() {
+            println!("  FALLO no se imprime: {e}");
+        }
+    }
+    let path = out.join(format!("{name}.pagina.xlsx"));
+    let changed = doc.wb().clone();
+    if let Err(e) = doc.save(&path) {
+        return println!("  FALLO no se guarda: {e}");
+    }
+    let wrong = match Document::open(&path, None) {
+        Ok(again) => differences(&changed, again.wb(), false),
+        Err(e) => vec![format!("no se vuelve a abrir: {e:?}")],
+    };
+    tell("página", &wrong, &[]);
+    let steps = doc.state().undo.len();
+    let _ = doc.run("edit.undo", json!({"steps": steps}));
+    tell("deshacer la página", &differences(&original, doc.wb(), false), &[]);
 }
 
 /// Una celda vacía, lejos de los datos, en la primera hoja sin proteger.

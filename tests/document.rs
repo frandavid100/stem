@@ -1,7 +1,16 @@
-use stem::{core::CellRef, document::Document, search};
+use stem::{
+    core::{CellRef, RangeRef},
+    document::Document,
+    printing::{self, What},
+    search,
+};
 
 fn cell(a1: &str) -> CellRef {
     CellRef::parse(a1).unwrap()
+}
+
+fn range(a1: &str) -> RangeRef {
+    RangeRef::parse(a1).unwrap()
 }
 
 #[test]
@@ -48,17 +57,67 @@ fn old_formats_ask_for_another_file() {
     assert!(!doc.import_only());
 }
 
+/// Las páginas de un PDF.
+fn pages(doc: &Document, what: What) -> usize {
+    let pdf = doc.to_print(what).pdf().unwrap();
+    assert!(pdf.bytes.starts_with(b"%PDF") && !pdf.cut);
+    let text = String::from_utf8_lossy(&pdf.bytes).replace("/Type /Pages", "");
+    text.matches("/Type /Page").count()
+}
+
 #[test]
-fn a_workbook_becomes_a_pdf() {
+fn a_sheet_some_cells_or_the_whole_workbook_become_a_pdf() {
     let mut doc = Document::blank("Prueba".into());
-    doc.enter(0, cell("A1"), "Hola", false, false).unwrap();
-    let path = std::env::temp_dir().join(format!("stem-prueba-{}.pdf", std::process::id()));
-    doc.export_pdf(&path).unwrap();
-    let bytes = std::fs::read(&path).unwrap();
+    for row in 1..=100 {
+        doc.enter(0, cell(&format!("A{row}")), "Hola", false, false).unwrap();
+    }
+    doc.run("home.insertSheet", serde_json::json!({})).unwrap();
+    doc.enter(1, cell("A1"), "Adiós", false, false).unwrap();
+    assert_eq!(pages(&doc, What::Sheet), 1);
+    assert_eq!(pages(&doc, What::Workbook), 4);
+    doc.run("sheet.activate", serde_json::json!({"sheet": 0})).unwrap();
+    assert_eq!(pages(&doc, What::Sheet), 3);
+    assert_eq!(pages(&doc, What::Cells(vec![range("A1:B3"), range("A9")])), 2);
+    assert!(doc.to_print(What::Chart("No está".into())).pdf().is_err());
+}
+
+#[test]
+fn the_page_of_a_sheet_is_changed_at_once_and_kept_in_its_file() {
+    use stem::model::{Orientation, PrintSettings};
+    let mut doc = Document::blank("Prueba".into());
+    let paper = printing::usual_paper();
+    assert_eq!(doc.sheet().print.paper, paper);
+    assert!(!doc.is_dirty());
+    let before = doc.sheet().print.clone();
+    assert_eq!(printing::changes(&before, &before), None);
+    let after = PrintSettings {
+        orientation: Orientation::Landscape,
+        paper: "A3".into(),
+        margins: [0.5, 0.6, 0.7, 0.8, 0.3, 0.3],
+        fit_to: Some((1, 0)),
+        print_area: Some(range("A1:F40")),
+        title_rows: Some((0, 1)),
+        title_cols: Some((0, 0)),
+        header: printing::header("", &["Informe".into(), String::new(), "A & B".into()]),
+        footer: "&CHola".into(),
+        ..before.clone()
+    };
+    doc.run("pageLayout.pageSetup", printing::changes(&before, &after).unwrap()).unwrap();
+    assert_eq!(doc.sheet().print, after);
+    // Una hoja nueva va en el papel de la de al lado.
+    doc.run("home.insertSheet", serde_json::json!({})).unwrap();
+    assert_eq!(doc.sheet().print.paper, "A3");
+    doc.run("edit.undo", serde_json::json!({})).unwrap();
+    assert_eq!(doc.wb().sheets.len(), 1);
+
+    let path = std::env::temp_dir().join(format!("stem-pagina-{}.xlsx", std::process::id()));
+    doc.save(&path).unwrap();
+    let again = Document::open(&path, None).unwrap();
     std::fs::remove_file(&path).unwrap();
-    assert!(bytes.starts_with(b"%PDF"));
-    // Imprimir entrega el mismo PDF en base64.
-    assert!(doc.run("file.print", serde_json::json!({"sheets": "active"})).unwrap()["base64"].is_string());
+    assert_eq!(again.sheet().print, after);
+
+    doc.run("pageLayout.pageSetup", printing::changes(&after, &before).unwrap()).unwrap();
+    assert_eq!(doc.sheet().print, before);
 }
 
 /// Un libro con «Hola mundo» en A1, con la segunda palabra en negrita y rojo.

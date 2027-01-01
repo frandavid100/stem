@@ -17,7 +17,7 @@ use stem::{
     t,
 };
 
-fn filters(list: &[(String, &[&str])]) -> gio::ListStore {
+pub(super) fn filters(list: &[(String, &[&str])]) -> gio::ListStore {
     let store = gio::ListStore::new::<gtk::FileFilter>();
     for (name, suffixes) in list {
         let filter = gtk::FileFilter::new();
@@ -372,35 +372,8 @@ pub async fn may_close_all(ui: &Rc<Ui>) -> bool {
     true
 }
 
-pub fn export_pdf(ui: &Rc<Ui>) {
-    let Some(page) = ui.page() else { return };
-    let ui = ui.clone();
-    glib::spawn_future_local(async move {
-        let name = Path::new(page.doc.borrow().title()).with_extension("pdf");
-        let dialog = gtk::FileDialog::builder().title(t!("Export as PDF")).initial_name(name.to_string_lossy()).filters(&filters(&[("PDF".into(), &["pdf"])])).build();
-        if let Some(path) = dialog.save_future(Some(&ui.window)).await.ok().and_then(|f| f.path())
-        {
-            if !page.grid.commit(false) {
-                return;
-            }
-            let result = page.doc.borrow_mut().export_pdf(&path);
-            ui.toast(&result.map_or_else(|e| e, |()| t!("PDF exported")));
-        }
-    });
-}
-
-pub fn print(ui: &Rc<Ui>) {
-    let ui = ui.clone();
-    glib::spawn_future_local(async move {
-        let Some(done) = ui.run("file.print", json!({"sheets": "active"})) else { return };
-        use base64::Engine;
-        let Some(pdf) = done["base64"].as_str().and_then(|b| base64::engine::general_purpose::STANDARD.decode(b).ok()) else { return };
-        send(&ui, &pdf).await;
-    });
-}
-
 #[cfg(not(any(windows, target_os = "macos")))]
-async fn send(ui: &Rc<Ui>, pdf: &[u8]) {
+pub(super) async fn send(ui: &Rc<Ui>, pdf: &[u8]) {
     let Ok((file, _)) = gio::File::new_tmp(Some("stem-XXXXXX.pdf")) else { return };
     if file.path().is_some_and(|p| std::fs::write(p, pdf).is_ok()) {
         let dialog = gtk::PrintDialog::builder().title(t!("Print")).build();
@@ -416,7 +389,7 @@ async fn send(ui: &Rc<Ui>, pdf: &[u8]) {
 
 /// GTK solo sabe imprimir un PDF en Linux. Aquí se abre con el programa de los PDF, que sí puede.
 #[cfg(any(windows, target_os = "macos"))]
-async fn send(ui: &Rc<Ui>, pdf: &[u8]) {
+pub(super) async fn send(ui: &Rc<Ui>, pdf: &[u8]) {
     let title = ui.page().map(|p| p.doc.borrow().title().to_string()).unwrap_or_default();
     match print_copy(&title, pdf) {
         Ok(path) => match gtk::FileLauncher::new(Some(&gio::File::for_path(path))).launch_future(Some(&ui.window)).await {
