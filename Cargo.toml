@@ -12,12 +12,12 @@ path = "src/bin/stem.rs"
 
 [dependencies]
 # Copia de GridCraft con las correcciones de Stem (rama feat/query-for-stem), anclada a una revisión concreta.
-gridcraft-engine = { git = "https://github.com/frandavid100/gridcraft", rev = "8c7c8dd71772a7193c1b7cc64d0f06c0ca486e1b" }
-gridcraft-calc = { git = "https://github.com/frandavid100/gridcraft", rev = "8c7c8dd71772a7193c1b7cc64d0f06c0ca486e1b" }
-gridcraft-model = { git = "https://github.com/frandavid100/gridcraft", rev = "8c7c8dd71772a7193c1b7cc64d0f06c0ca486e1b" }
-gridcraft-core = { git = "https://github.com/frandavid100/gridcraft", rev = "8c7c8dd71772a7193c1b7cc64d0f06c0ca486e1b" }
-gridcraft-chart = { git = "https://github.com/frandavid100/gridcraft", rev = "8c7c8dd71772a7193c1b7cc64d0f06c0ca486e1b" }
-gridcraft-xlsx = { git = "https://github.com/frandavid100/gridcraft", rev = "8c7c8dd71772a7193c1b7cc64d0f06c0ca486e1b" }
+gridcraft-engine = { git = "https://github.com/frandavid100/gridcraft", rev = "75d758f40d0cbed455bbaae6da1f11cd7257cbb3" }
+gridcraft-calc = { git = "https://github.com/frandavid100/gridcraft", rev = "75d758f40d0cbed455bbaae6da1f11cd7257cbb3" }
+gridcraft-model = { git = "https://github.com/frandavid100/gridcraft", rev = "75d758f40d0cbed455bbaae6da1f11cd7257cbb3" }
+gridcraft-core = { git = "https://github.com/frandavid100/gridcraft", rev = "75d758f40d0cbed455bbaae6da1f11cd7257cbb3" }
+gridcraft-chart = { git = "https://github.com/frandavid100/gridcraft", rev = "75d758f40d0cbed455bbaae6da1f11cd7257cbb3" }
+gridcraft-xlsx = { git = "https://github.com/frandavid100/gridcraft", rev = "75d758f40d0cbed455bbaae6da1f11cd7257cbb3" }
 serde_json = "1"
 base64 = "0.23"
 zip = { version = "9.8.2", default-features = false, features = ["deflate"] }
@@ -25,7 +25,7 @@ gtk = { package = "gtk4", version = "0.10", features = ["v4_14"] }
 # Solo para poder justificar también la última línea de un texto.
 pango = { version = "0.21", features = ["v1_50"] }
 # Piezas de interfaz comunes con Leaf y Petal, en una versión fija.
-posy-ui = { git = "https://github.com/frandavid100/posy-ui", rev = "433d032c6cadad2d9109e0008d9ee0625c95102e" }
+posy-ui = { git = "https://github.com/frandavid100/posy-ui", rev = "895337f56ebefd0e542c453626afd2074e5434b6" }
 adw = { package = "libadwaita", version = "0.8", features = ["v1_5"] }
 
 [target.'cfg(windows)'.dependencies]
