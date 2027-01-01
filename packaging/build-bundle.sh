@@ -17,6 +17,8 @@ fi
 binary=${1:-target/release/stem}
 out=${2:-dist}
 version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
+# Las versiones anteriores a esta comprobación, que `arm64.yml` también puede empaquetar, no la traen.
+[ ! -f tools/release_versions.py ] || python3 tools/release_versions.py --check
 arch=$(uname -m)
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT

@@ -42,5 +42,7 @@ jobs:
           (cd assets && sha256sum Stem-* INSTALL.md > SHA256SUMS && cat SHA256SUMS)
       - name: Publish the tested package
         run: |
+          # A final version is the latest release; the ones before it are prereleases.
+          case $VERSION in *-*) kind=--prerelease ;; *) kind=--latest ;; esac
           gh release create "v$VERSION" assets/* --repo "$GITHUB_REPOSITORY" --target "$SOURCE" \
-            --title "Stem $VERSION" --notes-file "docs/releases/v$VERSION.md" --prerelease
+            --title "Stem $VERSION" --notes-file "docs/releases/v$VERSION.md" "$kind"
