@@ -2,7 +2,7 @@
 //! aplicación de verdad. Lo abre, lo pinta, lo guarda sin cambios, vuelve a escribir lo que ya había
 //! en algunas celdas, lo edita al azar, deshace y rehace todo, lo guarda editado y lo vuelve a abrir.
 //! Cada vez que algo no sale como debía escribe una línea `FALLO`. Quita de la carpeta lo que deja,
-//! salvo con `STEM_CHECK_KEEP`. `STEM_CHECK_SEED` cambia las ediciones y `STEM_CHECK_STEPS`, cuántas.
+//! salvo con `STEM_CHECK_KEEP`. `STEM_CHECK_CHARTS` cambia solo los gráficos, cada cosa en una copia. `STEM_CHECK_SEED` cambia las ediciones y `STEM_CHECK_STEPS`, cuántas.
 use super::{check::settle, ui::{Page, Ui}};
 use adw::prelude::*;
 use serde_json::{Value as Json, json};
@@ -44,6 +44,7 @@ pub fn run(ui: &Rc<Ui>, list: &str, out: &Path) {
         match Document::open(Path::new(file), None) {
             Ok(doc) if std::env::var_os("STEM_CHECK_RECOVER").is_some() => recovered(&doc, Path::new(file)),
             Ok(doc) if std::env::var_os("STEM_CHECK_LOOK").is_some() => look(ui, doc, Path::new(file), out),
+            Ok(doc) if std::env::var_os("STEM_CHECK_CHARTS").is_some() => charts(doc, Path::new(file), out),
             Ok(doc) => book(ui, doc, Path::new(file), out),
             Err(e) => println!("  NO SE ABRE {e:?}"),
         }
@@ -106,6 +107,63 @@ fn recovered(original: &Document, file: &Path) {
             }
             Err(e) => println!("  FALLO no se recupera: {e:?}"),
         }
+    }
+}
+
+/// Con `STEM_CHECK_CHARTS`, lo que Stem deja cambiar en un gráfico, cada cosa en todos los del libro y en
+/// una copia aparte. El archivo `igual` es el libro sin cambios: lo demás tiene que seguir como en él.
+fn charts(mut doc: Document, file: &Path, out: &Path) {
+    const MOST: usize = 40;
+    let name = file.file_stem().unwrap_or_default().to_string_lossy().into_owned();
+    let all: Vec<(usize, u32)> = doc.wb().sheets.iter().enumerate().filter(|(_, s)| !s.is_protected()).flat_map(|(i, s)| s.charts.iter().map(move |c| (i, c.id))).take(MOST).collect();
+    let steps: [(&str, &str, Json); 14] = [
+        ("igual", "", json!({})),
+        ("titulo", "chart.set", json!({"title": "Un título nuevo"})),
+        ("sin-titulo", "chart.set", json!({"title": ""})),
+        ("leyenda", "chart.set", json!({"legend": "bottom"})),
+        ("sin-leyenda", "chart.set", json!({"legend": "none"})),
+        ("etiquetas", "chart.set", json!({"dataLabels": true})),
+        ("sin-etiquetas", "chart.set", json!({"dataLabels": false})),
+        ("cuadricula", "chart.set", json!({"gridlines": true})),
+        ("sin-cuadricula", "chart.set", json!({"gridlines": false})),
+        ("tipo", "chart.changeType", json!({"type": "line"})),
+        ("girar", "chart.switchRowColumn", json!({})),
+        ("tendencia", "chart.trendline", json!({"on": true, "type": "linear"})),
+        ("error", "chart.addElement", json!({"element": "errorBars", "on": true, "type": "percentage", "value": 5.0})),
+        ("mover", "object.move", json!({"kind": "chart", "dx": 20.0, "dy": 15.0})),
+    ];
+    let original = doc.wb().clone();
+    println!("  GRAFICOS {} de {}", all.len(), doc.wb().sheets.iter().map(|s| s.charts.len()).sum::<usize>());
+    for (what, id, params) in steps {
+        let had = doc.state().undo.len();
+        let mut refused = BTreeMap::new();
+        for (sheet, chart) in all.iter().filter(|_| !id.is_empty()) {
+            let _ = doc.run("sheet.activate", json!({"sheet": sheet}));
+            let mut params = params.clone();
+            params[if id == "object.move" { "id" } else { "chart" }] = (*chart).into();
+            if let Err(e) = doc.run(id, params) {
+                *refused.entry(e).or_insert(0) += 1;
+            }
+        }
+        for (e, n) in refused {
+            println!("  NO SE PUEDE {what} ×{n}: {e}");
+        }
+        let changed = doc.wb().clone();
+        let path = out.join(format!("{name}.{what}.xlsx"));
+        if let Err(e) = doc.save(&path) {
+            println!("  FALLO {what}: no se guarda: {e}");
+            continue;
+        }
+        let wrong = match Document::open(&path, None) {
+            Ok(again) => differences(&changed, again.wb(), false),
+            Err(e) => vec![format!("no se vuelve a abrir: {e:?}")],
+        };
+        tell(&format!("gráficos {what}"), &wrong, &[]);
+        let count = doc.state().undo.len().saturating_sub(had);
+        if count > 0 {
+            let _ = doc.run("edit.undo", json!({"steps": count}));
+        }
+        tell(&format!("gráficos {what}, deshacer"), &differences(&original, doc.wb(), true), &[]);
     }
 }
 
@@ -432,6 +490,12 @@ fn compare_cells(a: &Workbook, b: &Workbook, x: &Sheet, y: &Sheet, at: CellRef, 
 fn rest(sheet: &Sheet, other: &Sheet) -> Json {
     let mut bare = sheet.clone();
     bare.cells = Default::default();
+    // En un gráfico combinado, una serie sin tipo propio tiene el que le toca por su sitio.
+    for chart in &mut bare.charts {
+        for (series, kind) in chart.series_kinds().into_iter().enumerate() {
+            chart.series[series].kind = Some(kind);
+        }
+    }
     let mut json = serde_json::to_value(&bare).unwrap_or_default();
     let Some(map) = json.as_object_mut() else { return json };
     for skip in ["cells", "name", "view_active", "view_top_left"] {
