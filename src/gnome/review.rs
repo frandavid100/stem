@@ -12,6 +12,7 @@ use stem::{
     core::{CellError, CellRef, RangeRef, Value},
     document::Document,
     model::{Comment, ObjKind, ObjRef},
+    names,
     t,
 };
 
@@ -30,6 +31,7 @@ pub fn outline_kinds() -> [String; 3] {
 pub fn outline(doc: &Document) -> Vec<Item> {
     let wb = doc.wb();
     let mut items = Vec::new();
+    let named: Vec<(usize, usize)> = wb.names.iter().enumerate().filter(|(_, n)| names::is_shown(n)).filter_map(|(i, n)| Some((names::cells(wb, n)?.0, i))).collect();
     for (i, sheet) in wb.sheets.iter().enumerate() {
         items.push(Item { id: format!("sheet:{i}"), label: sheet.name.clone(), icon: None, level: 0, kind: None });
         let mut add = |id: String, label: String, icon, kind| items.push(Item { id: format!("{id}:{i}:{label}"), label, icon: Some(icon), level: 1, kind: Some(kind) });
@@ -38,14 +40,8 @@ pub fn outline(doc: &Document) -> Vec<Item> {
             let title = chart.title.as_ref().map(|t| t.replace('\n', " ")).filter(|t| !t.trim().is_empty());
             add(format!("chart:{}", chart.id), title.unwrap_or_else(|| t!("Chart")), icons::CHART, 1);
         }
-        let quoted = format!("'{}'!", sheet.name.replace('\'', "''"));
-        let plain = format!("{}!", sheet.name);
-        for name in wb.names.iter().filter(|n| !n.hidden && !n.name.starts_with("_xlnm")) {
-            let place = name.formula.strip_prefix(&quoted).or_else(|| name.formula.strip_prefix(&plain));
-            let cell = place.and_then(|p| CellRef::parse(p.replace('$', "").split([':', ',']).next()?));
-            if let Some(cell) = cell {
-                add(format!("cell:{}", cell.a1()), name.name.clone(), "user-bookmarks-symbolic", 2);
-            }
+        for (_, index) in named.iter().filter(|(on, _)| *on == i) {
+            add(format!("name:{index}"), wb.names[*index].name.clone(), "user-bookmarks-symbolic", 2);
         }
     }
     items
@@ -65,6 +61,20 @@ pub fn follow(ui: &Rc<Ui>, id: &str) {
                 go(ui, sheet, CellRef::parse(cell));
             }
         }
+        ["name", ..] => {
+            let Some(page) = ui.page() else { return };
+            let place = {
+                let doc = page.doc.borrow();
+                number(1).and_then(|i| doc.wb().names.get(i)).and_then(|n| names::cells(doc.wb(), n))
+            };
+            if let Some((sheet, ranges)) = place {
+                go(ui, sheet, None);
+                page.doc.borrow_mut().select(&ranges, ranges[0].start);
+                page.grid.refresh();
+                page.grid.show_active();
+                ui.update();
+            }
+        }
         ["chart", ..] => {
             if let Some((chart, sheet)) = number(1).zip(number(2)) {
                 go(ui, sheet, None);
@@ -75,6 +85,11 @@ pub fn follow(ui: &Rc<Ui>, id: &str) {
         }
         _ => {}
     }
+}
+
+/// El nombre que hay en una fila de Estructura, por su lugar en el libro.
+pub fn name_in(id: &str) -> Option<usize> {
+    id.strip_prefix("name:")?.split(':').next()?.parse().ok()
 }
 
 pub fn go(ui: &Rc<Ui>, sheet: usize, cell: Option<CellRef>) {

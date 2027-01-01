@@ -312,9 +312,6 @@ msgstr "Funciones"
 msgid "General"
 msgstr "General"
 
-msgid "Go To"
-msgstr "Ir a"
-
 msgid "Green"
 msgstr "Verde"
 
@@ -1557,6 +1554,102 @@ msgstr "Buscar actualizaciones…"
 msgid "Check for Updates Automatically"
 msgstr "Buscar actualizaciones automáticamente"
 
+msgid "Cells in {sheet}"
+msgstr "Celdas de {sheet}"
+
+msgid "Edit Name"
+msgstr "Editar nombre"
+
+msgid "Edit…"
+msgstr "Editar…"
+
+msgid "Go to a Cell, or Name the Selected Ones"
+msgstr "Ir a una celda, o poner nombre a las seleccionadas"
+
+msgid "Name"
+msgstr "Nombre"
+
+msgid "Names can't have spaces"
+msgstr "Los nombres no pueden llevar espacios"
+
+msgid "That name no longer exists"
+msgstr "Ese nombre ya no existe"
+
+msgid "Write cells such as B2:B9"
+msgstr "Escribe celdas, como B2:B9"
+
+msgid "“{name}” already exists, and it isn't a group of cells"
+msgstr "«{name}» ya existe, y no es un grupo de celdas"
+
+msgid "“{name}” deleted"
+msgstr "«{name}» eliminado"
+
+msgid "“{name}” is now {cells}"
+msgstr "«{name}» es ahora {cells}"
+
+msgid "Cells That Can Still Be Changed"
+msgstr "Celdas que se pueden seguir cambiando"
+
+msgid "It prevents changes made by mistake. Anyone who opens the workbook can still see the sheet."
+msgstr "Evita cambios sin querer. Quien abra el libro puede seguir viendo la hoja."
+
+msgid "Password"
+msgstr "Contraseña"
+
+msgid "Password (Optional)"
+msgstr "Contraseña (opcional)"
+
+msgid "Protect"
+msgstr "Proteger"
+
+msgid "Protect “{name}”"
+msgstr "Proteger «{name}»"
+
+msgid "Protected sheet"
+msgstr "Hoja protegida"
+
+msgid "Protect…"
+msgstr "Proteger…"
+
+msgid "Repeat Password"
+msgstr "Repetir contraseña"
+
+msgid "The selected cells"
+msgstr "Las celdas seleccionadas"
+
+msgid "This sheet is protected"
+msgstr "Esta hoja está protegida"
+
+msgid "Unprotect"
+msgstr "Desproteger"
+
+msgid "Unprotect “{name}”"
+msgstr "Desproteger «{name}»"
+
+msgid "Use {cells}"
+msgstr "Usar {cells}"
+
+msgid "“{name}” is no longer protected"
+msgstr "«{name}» ya no está protegida"
+
+msgid "Protect Sheet"
+msgstr "Proteger hoja"
+
+msgid "Unprotect Sheet"
+msgstr "Desproteger hoja"
+
+msgid "Define Name"
+msgstr "Poner nombre"
+
+msgid "Define Name…"
+msgstr "Poner nombre"
+
+msgid "Delete Name"
+msgstr "Eliminar nombre"
+
+msgid "That is not the password of “{name}”. Try again."
+msgstr "Esa no es la contraseña de «{name}». Inténtalo de nuevo."
+
 msgid "Allowed Values…"
 msgstr "Valores permitidos…"
 
@@ -1874,6 +1967,48 @@ msgstr "Total"
 
 msgid "Middle"
 msgstr "Centro"
+
+msgid "Math"
+msgstr "Matemáticas"
+
+msgid "Logic"
+msgstr "Lógica"
+
+msgid "Date and Time"
+msgstr "Fecha y hora"
+
+msgid "Lookup"
+msgstr "Búsqueda"
+
+msgid "Statistics"
+msgstr "Estadística"
+
+msgid "Finance"
+msgstr "Finanzas"
+
+msgid "Information"
+msgstr "Información"
+
+msgid "Databases"
+msgstr "Bases de datos"
+
+msgid "Engineering"
+msgstr "Ingeniería"
+
+msgid "Compatibility with Older Files"
+msgstr "Compatibilidad con archivos antiguos"
+
+msgid "All Functions"
+msgstr "Todas las funciones"
+
+msgid "All Functions…"
+msgstr "Todas las funciones…"
+
+msgid "Search Functions"
+msgstr "Buscar funciones"
+
+msgid "No Results Found"
+msgstr "Sin resultados"
 
 msgid "Above Average"
 msgstr "Por encima de la media"

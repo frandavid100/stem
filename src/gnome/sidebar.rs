@@ -1,6 +1,6 @@
 //! El panel lateral: la pieza común, con las hojas y la búsqueda de Stem.
 use super::{
-    review,
+    dialogs, review,
     spelling::{self, State},
     start,
     ui::{Page, Place, Ui, item, main_menu, run_item},
@@ -22,6 +22,7 @@ struct Entry {
     name: String,
     color: Option<[u8; 3]>,
     hidden: bool,
+    protected: bool,
 }
 
 const THUMBNAIL: (i32, i32) = (190, 118);
@@ -106,6 +107,15 @@ impl Sidebar {
                 review::follow(&ui, id);
             }
         });
+        let weak = Rc::downgrade(self);
+        self.panel.outline.connect_menu(
+            |id| review::name_in(id).is_some(),
+            move |id, x, y| {
+                if let Some((this, index)) = weak.upgrade().zip(review::name_in(id)) {
+                    this.name_menu(index, x, y);
+                }
+            },
+        );
         let ui = self.ui.clone();
         self.panel.review.connect_act(move |act| {
             if let Some(ui) = ui.upgrade() {
@@ -263,11 +273,12 @@ impl Sidebar {
                     name: s.name.clone(),
                     color: s.tab_color.as_ref().and_then(|c| c.resolve(&doc.wb().theme)),
                     hidden: s.visibility != Visibility::Visible,
+                    protected: s.is_protected(),
                 }
             }
             Place::Chart(i) => {
                 let c = &charts.list[i];
-                Entry { place, name: c.name.clone(), color: c.color, hidden: c.hidden }
+                Entry { place, name: c.name.clone(), color: c.color, hidden: c.hidden, protected: false }
             }
         };
         let entries: Vec<Entry> = page.places(doc).into_iter().map(entry).collect();
@@ -441,6 +452,9 @@ impl Sidebar {
             picture.set_opacity(0.5);
             line.append(&gtk::Image::builder().icon_name("view-conceal-symbolic").tooltip_text(t!("Hidden sheet")).css_classes(["dim-label"]).build());
         }
+        if entry.protected {
+            line.append(&gtk::Image::builder().icon_name("channel-secure-symbolic").tooltip_text(t!("Protected sheet")).css_classes(["dim-label"]).build());
+        }
         let row = gtk::ListBoxRow::builder().child(&content).build();
         // Una hoja que es solo un gráfico se ve, pero no se mueve ni cambia de nombre.
         let Place::Sheet(index) = entry.place else {
@@ -564,6 +578,7 @@ impl Sidebar {
             colors.append_item(&run_item(name, "run", "sheet.tabColor", json!({"sheet": index, "color": color})));
         }
         first.append_submenu(Some(&t!("Color")), &colors);
+        first.append_item(&item(if entry.protected { t!("Unprotect") } else { t!("Protect…") }, "sheet.protect"));
         menu.append_section(None, &first);
         let last = gio::Menu::new();
         if entry.hidden {
@@ -585,7 +600,14 @@ impl Sidebar {
                 move |_: &gio::SimpleActionGroup, _, _| this.rename(&row, index)
             ))
             .build();
-        actions.add_action_entries([rename]);
+        let protect = gio::ActionEntry::builder("protect")
+            .activate(glib::clone!(
+                #[weak(rename_to = ui)]
+                self.ui.upgrade().expect("hay ventana"),
+                move |_: &gio::SimpleActionGroup, _, _| if entry.protected { dialogs::unprotect_sheet(&ui, index) } else { dialogs::protect_sheet(&ui, index) }
+            ))
+            .build();
+        actions.add_action_entries([rename, protect]);
         popover.insert_action_group("sheet", Some(&actions));
         self.popup(&popover, row, x, y);
         let ui = self.ui.clone();
@@ -600,6 +622,29 @@ impl Sidebar {
                 }
             });
         });
+    }
+
+    /// El menú de un nombre, en Estructura.
+    fn name_menu(&self, index: usize, x: f64, y: f64) {
+        let Some(ui) = self.ui.upgrade() else { return };
+        let menu = gio::Menu::new();
+        menu.append_item(&item(t!("Edit…"), "name.edit"));
+        menu.append_item(&item(t!("Delete"), "name.delete"));
+        let popover = gtk::PopoverMenu::from_model(Some(&menu));
+        let entry = |name: &str, run: fn(&Rc<Ui>, usize)| {
+            let ui = self.ui.clone();
+            let act = move |_: &gio::SimpleActionGroup, _: &gio::SimpleAction, _: Option<&glib::Variant>| {
+                if let Some(ui) = ui.upgrade() {
+                    run(&ui, index);
+                }
+            };
+            gio::ActionEntry::builder(name).activate(act).build()
+        };
+        let actions = gio::SimpleActionGroup::new();
+        actions.add_action_entries([entry("edit", dialogs::name), entry("delete", Ui::delete_name)]);
+        popover.insert_action_group("name", Some(&actions));
+        super::ui::popup(&popover, &self.panel.outline.root, x, y);
+        drop(ui);
     }
 
     /// Abre un menú junto a una miniatura. No cuelga de ella, porque lo que se elija puede rehacer la
