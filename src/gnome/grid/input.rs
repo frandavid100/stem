@@ -1,5 +1,5 @@
 //! Ratón y teclado sobre la cuadrícula.
-use super::objects::{Contains, handles};
+use super::objects::Contains;
 use super::paint::{filter_button_rect, filter_buttons, handle_rect};
 use super::*;
 use serde_json::json;
@@ -23,7 +23,8 @@ pub(super) enum Drag {
     Move { source: RangeRef, press: CellRef, target: RangeRef },
     /// Señala un rango para una fórmula, desde la celda, columna o fila donde se empezó.
     Point(RangeRef),
-    Object { object: ObjRef, side: (i8, i8), from: (f64, f64), start: Rect, now: Rect },
+    /// `line` dice, al llevar el extremo de una línea, si se ha cruzado con el otro a lo ancho y a lo alto.
+    Object { object: ObjRef, side: (i8, i8), from: (f64, f64), start: Rect, now: Rect, line: Option<(bool, bool)> },
 }
 
 /// Hacia dónde mueve una tecla de flecha.
@@ -75,6 +76,11 @@ impl Grid {
             Drag::Object { now, .. } => Some(now),
             _ => None,
         }
+    }
+
+    /// La línea que se arrastra pasa a subir en vez de bajar, o al revés.
+    pub(super) fn turned_over(&self) -> bool {
+        matches!(*self.imp().drag.borrow(), Drag::Object { line: Some((across, down)), .. } if across != down)
     }
 
     pub(super) fn setup_input(&self) {
@@ -186,6 +192,12 @@ impl Grid {
                 if !letter || !writes {
                     return glib::Propagation::Proceed;
                 }
+                if grid.write_in_shape(None) {
+                    if grid.is_writing() {
+                        controller.forward(&grid.imp().writer);
+                    }
+                    return glib::Propagation::Stop;
+                }
                 // La primera tecla la escribe el propio editor, con su método de entrada.
                 grid.start_edit(Mode::Enter, true);
                 if !matches!(key, gdk::Key::KP_Decimal | gdk::Key::KP_Separator) || !grid.editor_key(key, state, true) {
@@ -229,7 +241,7 @@ impl Grid {
         }
         if let Some(object) = self.imp().object.get()
             && let Some(r) = self.object_rect(object)
-            && let Some((side, _)) = handles(&r).into_iter().find(|(_, h)| h.expand_contains(x, y))
+            && let Some((side, _)) = self.grips(object, &r).into_iter().find(|(_, h)| h.expand_contains(x, y))
         {
             return Some(Spot::Handle(object, side));
         }
@@ -272,6 +284,7 @@ impl Grid {
             Some(Spot::RowEdge(_)) => "row-resize",
             Some(Spot::FillHandle) => "crosshair",
             Some(Spot::Object(_) | Spot::Border(_)) => "move",
+            Some(Spot::Handle(object, _)) if self.line_slope(object).is_some() => "crosshair",
             Some(Spot::Handle(_, side)) => match side {
                 (0, _) => "ns-resize",
                 (_, 0) => "ew-resize",
@@ -308,6 +321,9 @@ impl Grid {
 
     fn press(&self, n: i32, x: f64, y: f64, state: gdk::ModifierType) {
         let imp = self.imp();
+        if self.in_writer(x, y) {
+            return;
+        }
         if imp.editor.is_visible() && imp.editor.compute_bounds(self).is_some_and(|r| r.contains_point(&gtk::graphene::Point::new(x as f32, y as f32))) {
             return;
         }
@@ -389,13 +405,17 @@ impl Grid {
             }
             Spot::Handle(object, side) => {
                 let Some(start) = self.object_rect(object) else { return };
-                Drag::Object { object, side, from: (x, y), start, now: start }
+                let line = self.line_slope(object).map(|_| (false, false));
+                Drag::Object { object, side, from: (x, y), start, now: start, line }
             }
             Spot::Object(object) => {
                 self.set_object(Some(object));
                 self.emit(Event::Changed);
+                if n == 2 && self.write_in_shape(None) {
+                    return;
+                }
                 let Some(start) = self.object_rect(object) else { return };
-                Drag::Object { object, side: (0, 0), from: (x, y), start, now: start }
+                Drag::Object { object, side: (0, 0), from: (x, y), start, now: start, line: None }
             }
             Spot::Filter(cell, r) => {
                 self.emit(Event::Filter(cell, whole(&r)));
@@ -512,9 +532,15 @@ impl Grid {
                 *target = carry(*source, *press, cell);
                 drop(drag);
             }
-            Drag::Object { object, side, from, start, now } => {
+            Drag::Object { object, side, from, start, now, line } => {
                 scrolls = false;
                 let (dx, dy) = ((x - from.0) as f32, (y - from.1) as f32);
+                if line.is_some() {
+                    let (to, crossed) = Self::stretch_line(start, *side, dx, dy);
+                    (*now, *line) = (to, Some(crossed));
+                    drop(drag);
+                    return self.queue_draw();
+                }
                 let (mut x0, mut y0, mut x1, mut y1) = (start.x(), start.y(), start.x() + start.width(), start.y() + start.height());
                 if *side == (0, 0) {
                     (x0, x1, y0, y1) = (x0 + dx, x1 + dx, y0 + dy, y1 + dy);
@@ -620,16 +646,19 @@ impl Grid {
             // Un clic en el borde sin arrastrar es un clic en la celda.
             Drag::Move { source, press, target } if source == target => self.select(|s, _| *s = Selection::at(press)),
             Drag::Move { source, target, .. } => self.move_cells(source, target.start, false),
-            Drag::Object { object, start, now, .. } if start != now => {
+            Drag::Object { object, start, now, line, .. } if start != now => {
                 let cell = g.cell_at((now.x() as f64).max(g.head.0), (now.y() as f64).max(g.head.1));
-                self.run(
-                    "object.move",
-                    json!({
-                        "kind": object.kind.name(), "id": object.id, "at": cell.a1(),
-                        "dx": (now.x() as f64 - g.x(cell.col)) / g.z, "dy": (now.y() as f64 - g.y(cell.row)) / g.z,
-                        "width": now.width() as f64 / g.z, "height": now.height() as f64 / g.z,
-                    }),
-                );
+                let place = json!({
+                    "kind": object.kind.name(), "id": object.id, "at": cell.a1(),
+                    "dx": (now.x() as f64 - g.x(cell.col)) / g.z, "dy": (now.y() as f64 - g.y(cell.row)) / g.z,
+                    "width": now.width() as f64 / g.z, "height": now.height() as f64 / g.z,
+                });
+                if let Some((crossed, doc)) = line.zip(self.doc()) {
+                    let result = doc.borrow_mut().move_line(object.id, place, crossed);
+                    self.report(result);
+                } else {
+                    self.run("object.move", place);
+                }
             }
             _ => self.queue_draw(),
         }
@@ -829,7 +858,11 @@ impl Grid {
             Key::F4 if !shift && !ctrl && !alt => {
                 let _ = WidgetExt::activate_action(self, "win.repeat", None);
             }
-            Key::F2 if !shift => self.start_edit(Mode::Edit, false),
+            Key::F2 if !shift => {
+                if !self.write_in_shape(None) {
+                    self.start_edit(Mode::Edit, false);
+                }
+            }
             Key::Delete | Key::KP_Delete if !ctrl => {
                 self.run("edit.clearContents", json!({}));
             }

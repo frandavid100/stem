@@ -10,6 +10,7 @@ mod printing;
 mod recent;
 mod review;
 mod rules;
+mod shapes;
 mod sidebar;
 mod start;
 mod ui;
@@ -69,6 +70,7 @@ const CSS: &str = "
 sheet-grid { color: @accent_color; }
 .cell-editor text { padding: 0; }
 textview.cell-editor { padding: 1px 3px; }
+.shape-writer, .shape-writer text { padding: 0; background: transparent; }
 .formula-bar { padding: 0 6px 6px 6px; }
 .formula-bar textview, .formula-bar textview text { background: transparent; }
 .formula-field { background: alpha(currentColor, 0.08); border-radius: 9px; }
