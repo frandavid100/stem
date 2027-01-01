@@ -1,9 +1,9 @@
 //! Un libro abierto: una sesión del motor, su archivo y lo que se perdería al guardarlo.
-use crate::{disk, formula_text, i18n, inherit, local, memory, paste, printing::{self, What}, reach};
+use crate::{disk, formula_text, i18n, inherit, limits::{self, Choice, Refusal}, local, memory, paste, printing::{self, What}, reach};
 use gridcraft_core::{CellRef, RangeRef, Region, Value, letters_to_col, parse, region};
 use gridcraft_engine::{DocState, EngineError, Selection, Session, Trust, compare::Compare, display, formula::FormulaLocale, io};
 use gridcraft_engine::cmd::data::{FilterChoice, filter_choices};
-use gridcraft_model::{AutoFilter, CalcMode, Chart, Color, LineDash, Sheet, Trendline, TrendlineKind, Visibility, Workbook};
+use gridcraft_model::{AutoFilter, CalcMode, Chart, Color, LineDash, Sheet, Trendline, TrendlineKind, Validation, ValidationKind, Visibility, Workbook};
 use serde_json::{Value as Json, json};
 use std::{
     collections::BTreeMap,
@@ -624,6 +624,78 @@ impl Document {
             let _ = self.session.execute("insert.link", json!({"cell": cell.a1(), "sheet": name, "target": target}));
         }
         self.forget_after_typing(true);
+        Ok(())
+    }
+
+    /// Como `enter`, pero la celda solo lo toma si su límite lo admite. Se comprueba ya escrito y
+    /// calculado, para que valga también con fórmulas; si no se admite, todo queda como estaba.
+    pub fn enter_within_limits(&mut self, sheet: usize, cell: CellRef, text: &str, fill: bool, kept: bool) -> Result<Option<Refusal>, String> {
+        let limit = self.wb().sheet(sheet).and_then(|s| limits::at(s, cell)).filter(|v| v.show_error && v.kind != ValidationKind::Any).cloned();
+        let Some(limit) = limit else { return self.enter(sheet, cell, text, fill, kept).map(|()| None) };
+        // La lista es la de antes de escribir: puede depender de esta misma celda.
+        let listed = (limit.kind == ValidationKind::List).then(|| limits::choices(self.wb(), sheet, cell, &limit));
+        let group = self.session.group_begin(if fill { "Fill Range With Input" } else { "Enter Cell" }).map_err(|e| explain(&e))?;
+        if let Err(e) = self.enter(sheet, cell, text, fill, kept) {
+            let _ = self.session.group_rollback(group);
+            return Err(e);
+        }
+        if !limits::accepts(self.wb(), sheet, cell, &limit, listed.as_ref()) {
+            self.session.group_rollback(group).map_err(|e| explain(&e))?;
+            return Ok(Some(limits::refusal(self.wb(), sheet, cell, &limit)));
+        }
+        // «sí» es «Sí» si así está en la lista: Excel distingue las mayúsculas.
+        if let Some(Value::Text(is)) = self.wb().sheet(sheet).filter(|s| !fill && s.cell(cell).is_some_and(|c| c.formula.is_none())).map(|s| s.value(cell))
+            && let Some(choice) = listed.as_ref().and_then(|l| l.find(&Value::Text(is.clone())))
+            && matches!(&choice.value, Value::Text(t) if *t != is)
+        {
+            let name = self.wb().sheet(sheet).map(|s| s.name.clone()).unwrap_or_default();
+            let _ = self.session.execute("cell.set", json!({"cell": cell.a1(), "sheet": name, "input": limits::input(self.wb(), &choice.value)}));
+        }
+        self.session.group_end(group).map_err(|e| explain(&e))?;
+        Ok(None)
+    }
+
+    /// Pone en la celda un valor de su lista, con el formato de donde sale si ella no tiene uno.
+    pub fn choose(&mut self, cell: CellRef, choice: &Choice) -> Result<(), String> {
+        let sheet = self.sheet_index();
+        let input = limits::input(self.wb(), &choice.value);
+        let group = self.session.group_begin("Enter Cell").map_err(|e| explain(&e))?;
+        if let Err(e) = self.session.execute("cell.set", json!({"cell": cell.a1(), "input": input})) {
+            let _ = self.session.group_rollback(group);
+            return Err(explain(&e));
+        }
+        if let Some(code) = choice.format.as_ref().filter(|_| matches!(choice.value, Value::Number(_)) && self.number_format(sheet, cell) == "General") {
+            let _ = self.session.execute("home.numberFormat", json!({"range": cell.a1(), "code": code}));
+        }
+        self.session.group_end(group).map_err(|e| explain(&e))?;
+        self.forget_after_typing(true);
+        Ok(())
+    }
+
+    /// Cambia el límite `was` por `new`, o lo quita si ya no limita nada. El motor pone los rangos y
+    /// quita lo que hubiera en ellos; lo demás se copia tal cual, con lo que no se elige en Stem.
+    pub fn set_limit(&mut self, was: &Validation, new: Validation) -> Result<(), String> {
+        let list = |ranges: &[RangeRef]| ranges.iter().map(RangeRef::a1).collect::<Vec<_>>().join(",");
+        let index = self.sheet_index();
+        let group = self.session.group_begin("Data Validation").map_err(|e| explain(&e))?;
+        let mut done = self.session.execute("data.validation", json!({"range": list(&was.ranges), "clear": true}));
+        if done.is_ok() && !limits::is_nothing(&new) {
+            done = self.session.execute("data.validation", json!({"range": list(&new.ranges), "type": "any"}));
+            if done.is_ok()
+                && let Some(state) = self.session.active_mut()
+                && let Some(last) = Arc::make_mut(&mut state.wb).sheet_mut(index).and_then(|s| s.validations.last_mut())
+            {
+                *last = new;
+            }
+        } else if done.is_ok() {
+            done = self.session.execute("data.validation", json!({"range": list(&new.ranges), "clear": true}));
+        }
+        if let Err(e) = done {
+            let _ = self.session.group_rollback(group);
+            return Err(explain(&e));
+        }
+        self.session.group_end(group).map_err(|e| explain(&e))?;
+        self.forget_after_typing(false);
         Ok(())
     }
 

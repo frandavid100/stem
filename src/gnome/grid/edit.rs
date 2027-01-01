@@ -335,15 +335,35 @@ impl Grid {
         let Some(doc) = self.doc() else { return true };
         self.return_to(sheet);
         if !same || fill {
-            let result = doc.borrow_mut().enter(sheet, cell, &self.text(), fill, kept);
-            if let Err(e) = result {
+            let anyway = imp.anyway.take();
+            let result = {
+                let mut doc = doc.borrow_mut();
+                if anyway { doc.enter(sheet, cell, &self.text(), fill, kept).map(|()| None) } else { doc.enter_within_limits(sheet, cell, &self.text(), fill, kept) }
+            };
+            let problem = match result {
+                Ok(None) => None,
+                Ok(Some(refusal)) => Some(Event::Refused(refusal)),
+                Err(e) => Some(Event::Error(e)),
+            };
+            if let Some(problem) = problem {
                 self.refresh();
-                self.emit(Event::Error(e));
+                self.emit(problem);
                 return false;
             }
         }
         self.finish();
         true
+    }
+
+    /// Guarda lo escrito aunque la celda no lo admita, y sigue por donde se iba.
+    pub fn commit_anyway(&self) {
+        let imp = self.imp();
+        imp.anyway.set(true);
+        if !imp.leaving.take().is_some_and(|(key, state, in_cell)| self.editor_key(key, state, in_cell)) || imp.anyway.take() {
+            imp.anyway.set(true);
+            self.commit(false);
+        }
+        imp.anyway.set(false);
     }
 
     pub fn cancel(&self) {
@@ -379,6 +399,7 @@ impl Grid {
             (state.contains(gdk::ModifierType::SHIFT_MASK), state.contains(gdk::ModifierType::CONTROL_MASK), state.contains(gdk::ModifierType::ALT_MASK));
         let choosing = imp.completion.open();
         let enter = matches!(key, Key::Return | Key::KP_Enter);
+        imp.leaving.set(Some((key, state, in_cell)));
         match key {
             Key::Escape if choosing => imp.completion.close(),
             Key::Escape => {

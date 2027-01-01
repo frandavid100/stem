@@ -7,6 +7,7 @@ pub mod graphics;
 mod functions_es;
 pub mod i18n;
 mod inherit;
+pub mod limits;
 pub mod local;
 pub mod look;
 pub mod memory;
