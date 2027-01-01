@@ -588,6 +588,18 @@ impl Document {
         Ok(())
     }
 
+    /// Varias cosas como un solo paso, o ninguna si una falla.
+    pub(crate) fn step(&mut self, label: &str, work: impl FnOnce(&mut Self) -> Result<(), EngineError>) -> Result<(), String> {
+        let group = self.session.group_begin(label).map_err(|e| explain(&e))?;
+        if let Err(e) = work(self) {
+            let _ = self.session.group_rollback(group);
+            return Err(explain(&e));
+        }
+        self.session.group_end(group).map_err(|e| explain(&e))?;
+        self.forget_after_typing(false);
+        Ok(())
+    }
+
     fn number_format(&self, sheet: usize, cell: CellRef) -> String {
         self.wb().sheet(sheet).map(|s| self.wb().styles.get(s.style_id(cell)).num_fmt.as_str().to_string()).unwrap_or_default()
     }

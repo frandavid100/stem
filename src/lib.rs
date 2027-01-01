@@ -13,6 +13,7 @@ pub mod memory;
 mod paste;
 pub mod reach;
 pub mod recovery;
+pub mod rules;
 pub mod search;
 pub mod system;
 
