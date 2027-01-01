@@ -107,19 +107,29 @@ jobs:
       - name: Pictures for the Microsoft Store
         if: matrix.os == 'windows-2022'
         run: |
-          $folder = (New-Item dist/windows/logs/store -ItemType Directory -Force).FullName
-          Copy-Item docs/screenshots/bookshop.xlsx "$env:RUNNER_TEMP/Bookshop 2026.xlsx"
-          $env:STEM_CHECK_BOOK = "$env:RUNNER_TEMP/Bookshop 2026.xlsx"
-          $env:STEM_CHECK_PICTURES = $folder
-          $env:PATH = "$env:SystemRoot\system32;$env:SystemRoot"
+          Set-DisplayResolution -Width 1600 -Height 900 -Force -ErrorAction Continue
           $exe = (Get-ChildItem "$env:RUNNER_TEMP/Stem ñ portable" -Recurse -Filter stem.exe).FullName
-          $p = Start-Process $exe -RedirectStandardOutput "$folder/out.log" -RedirectStandardError "$folder/err.log" -PassThru
-          if (!$p.WaitForExit(90000)) { $p.Kill() }
-          Get-Content "$folder/out.log", "$folder/err.log"
-          if (!(Get-Content "$folder/out.log" -Raw).Contains('CAPTURAS_BIEN')) { throw 'No pictures' }
+          $env:PATH = "$env:SystemRoot\system32;$env:SystemRoot"
+          foreach ($kind in @('en', 'en_US', 'bookshop', 'Bookshop 2026'), @('es', 'es_ES', 'libreria', 'Librería 2026')) {
+            $language, $region, $book, $name = $kind
+            $folder = (New-Item "dist/windows/logs/store/$language" -ItemType Directory -Force).FullName
+            $env:STEM_CHECK_BOOK = "$env:RUNNER_TEMP/$name.xlsx"
+            Copy-Item "docs/screenshots/$book.xlsx" $env:STEM_CHECK_BOOK
+            $env:STEM_CHECK_PICTURES = $folder
+            $env:LANGUAGE = $language
+            $env:LC_ALL = "$region.UTF-8"
+            $p = Start-Process $exe -RedirectStandardOutput "$folder/out.log" -RedirectStandardError "$folder/err.log" -PassThru
+            if (!$p.WaitForExit(90000)) { $p.Kill() }
+            Get-Content "$folder/out.log", "$folder/err.log"
+            if (!(Get-Content "$folder/out.log" -Raw).Contains('CAPTURAS_BIEN')) { throw "No pictures in $language" }
+            Get-ChildItem "$folder/*.png" | Rename-Item -NewName { "store-$language-$($_.Name)" }
+          }
       - name: Images
         if: always() && matrix.os == 'windows-2022'
-        run: ./tools/show_images.ps1 dist/windows/logs/portable/window.png dist/windows/logs/portable/typed.png dist/windows/logs/portable/print.png 'dist/windows/logs/portable/es_ES ñ/ventana.png' dist/windows/logs/store/main.png dist/windows/logs/store/formula.png dist/windows/logs/store/chart.png
+        run: |
+          $portable = 'window.png', 'typed.png', 'print.png', 'es_ES ñ/ventana.png' | ForEach-Object { "dist/windows/logs/portable/$_" }
+          $store = Get-ChildItem dist/windows/logs/store -Recurse -Filter *.png -ErrorAction SilentlyContinue | ForEach-Object FullName
+          ./tools/show_images.ps1 -Files (@($portable) + @($store))
       - uses: actions/upload-artifact@v4
         if: always()
         with:

@@ -19,6 +19,8 @@ for size in 16 24 32 48 256; do
     logo "Square44x44Logo.targetsize-$size$form" $size $size $size
   done
 done
+# El de la ficha, que se sube aparte.
+rsvg-convert -w 300 -h 300 "$icon" | convert - -strip PNG32:packaging/microsoft-store/icon-300.png
 # stem.ico, con cada tamaño en PNG.
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT

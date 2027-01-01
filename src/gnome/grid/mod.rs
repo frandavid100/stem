@@ -329,6 +329,10 @@ mod imp {
         /// La nota de la celda por la que pasa el ratón.
         fn query_tooltip(&self, x: i32, y: i32, keyboard: bool, tooltip: &gtk::Tooltip) -> bool {
             let grid = self.obj();
+            // GTK puede preguntar en mitad de un cambio: entonces no hay nada que enseñar.
+            if grid.doc().is_none_or(|doc| doc.try_borrow().is_err()) {
+                return false;
+            }
             let Some(g) = grid.geometry().filter(|g| !keyboard && x as f64 >= g.head.0 && y as f64 >= g.head.1) else { return false };
             let cell = grid.merged(g.cell_at(x as f64, y as f64));
             let note = grid.read(|d| d.sheet().comments.get(&cell.start).map(super::note_text)).flatten();

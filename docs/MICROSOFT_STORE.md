@@ -1,6 +1,6 @@
 # Stem in the Microsoft Store
 
-**Not sent yet: this is the preparation.** The Store signs MSIX packages itself, free of charge, so
+**Not sent yet: it goes with the first beta.** The Store signs MSIX packages itself, free of charge, so
 Windows shows no warning when installing them. It follows
 [the package of Leaf](https://github.com/frandavid100/leaf/blob/main/docs/MICROSOFT_STORE.md).
 
@@ -22,15 +22,36 @@ Certification Kit. It publishes nothing.
 - Settings and recovery copies are in the private folder of the package
   (`%LOCALAPPDATA%\Packages\…\LocalCache`). Windows deletes them when Stem is uninstalled.
 - `tools/store_logos.sh` draws the logos from the icon of Stem.
+- The pictures come from the [Windows build](../.github/workflows/windows.yml), in both languages.
 
-## Submission
+## Submission, step by step
 
-- **Listing**: [text in English and Spanish](../packaging/microsoft-store/listing.md).
-- **Reason for `runFullTrust`**: “Stem is a desktop spreadsheet app built with GTK. It is a Win32
-  program and needs full trust to run and to open and save the workbooks the user chooses.”
-- **Privacy policy**: [PRIVACY.md](PRIVACY.md). It is required even though Stem collects nothing.
-- **License**: GPL-3.0-or-later. Enter the address of [LICENSE](../LICENSE) as the additional license
-  terms, so that it applies instead of Microsoft's standard terms.
-- **Support contact**: https://github.com/frandavid100/stem/issues
-- **Category**: Productivity. **Price**: free.
-- The Store policies ask for a complete and stable program, so the plan is to send it with the beta.
+In [Partner Center](https://aka.ms/submitwindowsapp), open **Stem Spreadsheets** and start a
+submission. The screens come in this order. Leave as it is anything not mentioned here.
+
+1. **Pricing and availability**: all markets, free.
+2. **Properties**
+   - **Category**: Productivity.
+   - **Privacy policy URL**: https://github.com/frandavid100/stem/blob/main/docs/PRIVACY.md. It is
+     required even though Stem collects nothing.
+   - **Website**: https://frandavid100.github.io/posy/stem.html
+   - **Support contact info**: https://github.com/frandavid100/stem/issues
+3. **Age ratings**: a productivity app, with no violence, sex, drugs, gambling or purchases. Users
+   don't talk to each other, and it doesn't share the location or personal data.
+4. **Packages**: the `.msix` file. The Store signs it. Only for Windows 10 and 11 on the desktop.
+5. **Store listings**, in English and Spanish: [the texts](../packaging/microsoft-store/listing.md),
+   the four pictures of each language, in order, and `packaging/microsoft-store/icon-300.png` as the
+   300 × 300 logo.
+   - **Additional license terms**: https://github.com/frandavid100/stem/blob/main/LICENSE, so that
+     GPL-3.0-or-later applies instead of Microsoft's standard terms.
+   - **Copyright and trademark info**: David Prieto. GPL-3.0-or-later.
+6. **Submission options**
+   - **Restricted capabilities**, reason for `runFullTrust`: “Stem is a desktop spreadsheet app built
+     with GTK. It is a Win32 program and needs full trust to run and to open and save the workbooks
+     the user chooses.”
+   - **Notes for certification**: “Stem needs no account and no Internet connection. To try it, start
+     it, type =6*7 in a cell, press Enter and save with Ctrl+S. It is a beta, as the description says.”
+
+The Store asks for a complete program and a listing that tells its limits. It has no label for test
+versions: while Stem is in beta, the description says so. Search terms are seven at most, without
+other products' names.
