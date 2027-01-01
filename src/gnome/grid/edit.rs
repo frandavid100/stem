@@ -237,8 +237,12 @@ impl Grid {
         self.imp().editor.is_visible() && self.imp().editor.grab_focus()
     }
 
-    /// Lo que tiene el teclado en la hoja: la celda en la que se escribe o, si no, la hoja.
+    /// Lo que tiene el teclado en la hoja: la celda o la forma en la que se escribe o, si no, la hoja.
     pub fn keyboard_place(&self) -> gtk::Widget {
+        let writer = &self.imp().writer;
+        if writer.is_visible() {
+            return writer.clone().upcast();
+        }
         let editor = &self.imp().editor;
         if self.is_editing() && editor.is_visible() { editor.clone().upcast() } else { self.clone().upcast() }
     }

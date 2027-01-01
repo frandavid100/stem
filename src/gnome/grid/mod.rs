@@ -25,7 +25,7 @@ use stem::{
     document::Document,
     engine::cf::CfCache,
     glide::Glide,
-    model::{ObjRef, Sheet, Workbook, sheet::LineIndex},
+    model::{ObjKind, ObjRef, Sheet, Workbook, sheet::LineIndex},
     t,
 };
 
@@ -490,6 +490,7 @@ impl Grid {
     pub(super) fn set_object(&self, object: Option<ObjRef>) {
         self.imp().object.set(object);
         self.load_text();
+        self.describe();
         self.queue_draw();
     }
     pub fn set_copied(&self, on: bool) {
@@ -549,7 +550,20 @@ impl Grid {
 
     /// El nombre de la cuadrícula es lo elegido: al cambiar, el lector de pantalla lo dice.
     pub(super) fn describe(&self) {
+        let object = self.imp().object.get();
         let text = self.read(|d| {
+            if let Some(object) = object {
+                let (kind, name) = match object.kind {
+                    ObjKind::Chart => (t!("Chart"), d.sheet().charts.iter().find(|c| c.id == object.id).and_then(|c| c.title.as_deref())),
+                    ObjKind::Image => (t!("Image"), d.sheet().images.iter().find(|i| i.id == object.id).map(|i| i.alt.as_str())),
+                    ObjKind::Shape => (t!("Shape"), stem::shapes::find(d, object.id).map(|s| s.text.as_str())),
+                    _ => (t!("Object"), None),
+                };
+                let object_name = name.map(str::trim).filter(|name| !name.is_empty()).map_or(kind.to_string(), |name| format!("{kind}: {name}"));
+                // Con su sitio, dos imágenes sin título no suenan igual.
+                let cell = d.sheet().object_anchor(object).map(|a| a.cell.a1()).unwrap_or_default();
+                return t!("{object} in {cell}", object = object_name, cell = cell);
+            }
             let c = d.selection().active;
             let cell = stem::engine::display::cell_text(d.wb(), d.sheet(), c);
             let cell = if cell.trim().is_empty() { t!("{cell}, empty", cell = c.a1()) } else { format!("{}, {cell}", c.a1()) };
