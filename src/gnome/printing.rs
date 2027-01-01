@@ -104,7 +104,8 @@ pub fn export_pdf(ui: &Rc<Ui>) {
         let dialog = gtk::FileDialog::builder().title(t!("Export as PDF")).initial_name(name.to_string_lossy()).filters(&files::filters(&[("PDF".into(), &["pdf"])])).build();
         let Some(path) = dialog.save_future(Some(&ui.window)).await.ok().and_then(|f| f.path()) else { return };
         if let Some(pdf) = make(&ui, what).await {
-            ui.toast(&stem::document::write_pdf(&path, &pdf).map_or_else(|e| e, |()| t!("PDF exported")));
+            let result = gio::spawn_blocking(move || stem::document::write_pdf(&path, &pdf)).await.unwrap_or_else(|_| Err("panic".into()));
+            ui.toast(&result.map_or_else(|e| e, |()| t!("PDF exported")));
         }
     });
 }

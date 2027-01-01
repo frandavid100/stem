@@ -1,5 +1,6 @@
 //! Un libro abierto: una sesión del motor, su archivo y lo que se perdería al guardarlo.
-use crate::{disk, formula_text, i18n, inherit, limits::{self, Choice, Refusal}, live::{self, Live}, local, memory, paste, printing::{self, What}, reach};
+use crate::{formula_text, i18n, inherit, limits::{self, Choice, Refusal}, live::{self, Live}, local, memory, paste, printing::{self, What}, reach, recovery};
+use posy_disk as disk;
 use gridcraft_core::{CellRef, RangeRef, Region, Value, letters_to_col, parse, region};
 use gridcraft_engine::{DocState, EngineError, Selection, Session, Trust, compare::Compare, display, formula::FormulaLocale, io};
 use gridcraft_engine::cmd::data::{FilterChoice, filter_choices};
@@ -30,6 +31,8 @@ pub struct Document {
     recent: Vec<Repeat>,
     /// El cálculo manual que trae el archivo. Aquí se calcula siempre.
     mode: Option<CalcMode>,
+    /// La copia de lo que no se pudo guardar y dejó el archivo estropeado.
+    rescue: Option<recovery::Copy>,
 }
 
 /// Una orden de formato o de estructura, con lo que se eligió.
@@ -129,7 +132,7 @@ impl Document {
             d.undo.clear();
             d.saved = d.wb.clone();
         }
-        Document { session: session.into(), path: None, origin: None, password: None, relocked: false, lost: Vec::new(), unread: Vec::new(), cut: Vec::new(), title, recent: Vec::new(), mode: None }
+        Document { session: session.into(), path: None, origin: None, password: None, relocked: false, lost: Vec::new(), unread: Vec::new(), cut: Vec::new(), title, recent: Vec::new(), mode: None, rescue: None }
     }
 
     pub fn open(path: &Path, password: Option<&str>) -> Result<Document, OpenError> {
@@ -203,7 +206,7 @@ impl Document {
         let state = DocState::opened(wb, calc, Some(name), title.clone(), Trust::FromFile);
         session.add_document(state);
         let session = if soon { Live::calculating(session) } else { session.into() };
-        Ok(Document { session, path: Some(path.to_path_buf()), origin: None, password: password.and_then(|p| io::Password::new(p).ok()), relocked: false, lost: Vec::new(), unread: unread(&warnings), cut: cut(&warnings), title, recent: Vec::new(), mode })
+        Ok(Document { session, path: Some(path.to_path_buf()), origin: None, password: password.and_then(|p| io::Password::new(p).ok()), relocked: false, lost: Vec::new(), unread: unread(&warnings), cut: cut(&warnings), title, recent: Vec::new(), mode, rescue: None })
     }
 
     /// Los formatos de datos no guardan el ancho de las columnas: se ensanchan las que enseñarían
@@ -913,38 +916,119 @@ impl Document {
 
     /// Escribe el libro. `path` pasa a ser su archivo solo si se ha escrito entero.
     pub fn save(&mut self, path: &Path) -> Result<(), String> {
-        let name = path.to_str().ok_or_else(|| crate::t!("The file name is not valid"))?;
+        let saved = self.start_saving(path)?.write(&recovery::root(), false);
+        self.saved(saved)
+    }
+
+    /// El libro como está ahora, para escribirlo en otro hilo: una carpeta de red puede tardar. Al
+    /// acabar hay que llamar a `saved`, aunque haya fallado.
+    pub fn start_saving(&mut self, path: &Path) -> Result<Saving, String> {
+        let name = path.to_str().ok_or_else(|| crate::t!("The file name is not valid"))?.to_string();
         self.session.settle();
         let wb = self.to_write();
         if !memory::can_save(&wb) {
             return Err(crate::t!("There is not enough free memory to save it. Your changes are still here: close other apps or workbooks and try again."));
         }
-        let mut bytes = io::save_file_bytes(&wb, name).map_err(|e| e.to_string())?;
         // Los formatos de texto no admiten contraseña.
-        let password = self.password.clone().filter(|_| io::FileKind::from_path(name) == Some(io::FileKind::Xlsx));
-        if let Some(password) = &password {
-            bytes = io::encrypt(&bytes, password).map_err(|e| e.to_string())?;
+        let password = self.password.clone().filter(|_| io::FileKind::from_path(&name) == Some(io::FileKind::Xlsx));
+        Ok(Saving { path: path.to_path_buf(), name, wb, shown: self.wb().clone(), password, cut: self.cut.clone() })
+    }
+
+    /// Anota lo que se ha escrito. Lo que se haya cambiado mientras tanto sigue sin guardar.
+    pub fn saved(&mut self, written: Written) -> Result<(), String> {
+        let Written { saving, result, copy } = written;
+        if copy.is_some() || result.is_ok() {
+            // La de un intento anterior ya no hace falta.
+            if let Some(old) = std::mem::replace(&mut self.rescue, copy) {
+                old.discard();
+            }
         }
-        disk::write(path, &bytes).map_err(|e| disk_error(&e))?;
+        let lost = result?;
+        let Saving { path, name, wb, mut shown, password, .. } = saving;
+        drop(wb);
         self.title = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-        self.path = Some(path.to_path_buf());
+        self.path = Some(path);
         self.origin = None;
         self.password = password;
         self.relocked = false;
-        self.lost = gridcraft_xlsx::slicers_left_out(&wb);
+        self.lost = lost;
         self.cut.clear();
         let title = self.title.clone();
         if let Some(d) = self.session.active_mut() {
             // Como el motor: antes de anotar lo guardado, para que el libro no conste como cambiado.
-            let source = io::source_path(name);
+            let source = io::source_path(&name);
+            let same = Arc::ptr_eq(&d.wb, &shown);
             if d.wb.source_path != source {
+                if same {
+                    shown = Arc::default();
+                } else {
+                    Arc::make_mut(&mut shown).source_path = source.clone();
+                }
                 Arc::make_mut(&mut d.wb).source_path = source;
             }
-            d.saved = d.wb.clone();
-            d.path = Some(name.to_string());
+            d.saved = if same { d.wb.clone() } else { shown };
+            d.path = Some(name);
             d.title = title;
         }
         Ok(())
+    }
+}
+
+/// Un libro que se va a escribir.
+pub struct Saving {
+    path: PathBuf,
+    name: String,
+    wb: Arc<Workbook>,
+    /// El que se veía en la ventana, para saber si ha cambiado desde entonces.
+    shown: Arc<Workbook>,
+    password: Option<io::Password>,
+    cut: Vec<String>,
+}
+
+/// Lo que ha pasado al escribirlo: las segmentaciones que se han quedado fuera, o por qué no se ha
+/// podido; y la copia, si el archivo ha quedado a medias.
+pub struct Written {
+    saving: Saving,
+    result: Result<Vec<String>, String>,
+    copy: Option<recovery::Copy>,
+}
+
+impl Saving {
+    /// `copied`: este libro ya tiene su copia de recuperación en `recovery`.
+    pub fn write(self, recovery: &Path, copied: bool) -> Written {
+        let mut copy = None;
+        let result = self.try_write(recovery, copied, &mut copy);
+        Written { saving: self, result, copy }
+    }
+
+    fn try_write(&self, recovery: &Path, copied: bool, copy: &mut Option<recovery::Copy>) -> Result<Vec<String>, String> {
+        let mut bytes = io::save_file_bytes(&self.wb, &self.name).map_err(|e| e.to_string())?;
+        if let Some(password) = &self.password {
+            bytes = io::encrypt(&bytes, password).map_err(|e| e.to_string())?;
+        }
+        // Si se corta la luz mientras se escribe dentro del propio archivo, aquí queda el libro.
+        let result = disk::write_or(&self.path, &bytes, || {
+            if !copied {
+                *copy = self.copy(recovery);
+            }
+        });
+        // Con el archivo estropeado, la copia se queda aunque el libro se cierre sin guardar.
+        if result.as_ref().is_err_and(disk::is_damaged) {
+            *copy = copy.take().or_else(|| self.copy(recovery));
+        } else if let Some(copy) = copy.take() {
+            copy.discard();
+        }
+        result.map(|()| gridcraft_xlsx::slicers_left_out(&self.wb)).map_err(|e| disk_error(&e))
+    }
+
+    fn copy(&self, recovery: &Path) -> Option<recovery::Copy> {
+        let copy = recovery::Copy::new(recovery).ok()?;
+        let name = self.path.file_name().unwrap_or_default().to_string_lossy();
+        if copy.write(&self.wb, &name, Some(&self.path), self.password.as_ref(), &self.cut).is_ok() {
+            return Some(copy);
+        }
+        copy.discard();
+        None
     }
 }
 
@@ -1094,6 +1178,12 @@ pub fn write_pdf(path: &Path, bytes: &[u8]) -> Result<(), String> {
 /// Un fallo del disco, para quien no sabe qué es un «os error 13».
 pub(crate) fn disk_error(e: &std::io::Error) -> String {
     use std::io::ErrorKind::*;
+    if disk::is_damaged(e) {
+        return crate::t!("The file was only partly written and may be damaged. Your changes are still here: save them somewhere else.");
+    }
+    if disk::is_broken(e) {
+        return crate::t!("It could not be written completely. The disk or the network folder may be full or disconnected.");
+    }
     match e.kind() {
         NotFound => crate::t!("The file or its folder no longer exists."),
         PermissionDenied | ReadOnlyFilesystem => crate::t!("You do not have permission for this file or its folder."),
@@ -1110,6 +1200,47 @@ fn saves_as_opened(path: &Path) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Se puede seguir escribiendo mientras se guarda: eso queda sin guardar.
+    #[test]
+    fn what_changes_while_saving_is_still_unsaved() {
+        let path = std::env::temp_dir().join(format!("stem-mientras-{}.xlsx", std::process::id()));
+        let root = std::env::temp_dir();
+        let cell = CellRef::parse("A1").unwrap();
+        let mut doc = Document::blank("a".into());
+        doc.enter(0, cell, "1", false, false).unwrap();
+        let saving = doc.start_saving(&path).unwrap();
+        doc.enter(0, cell, "2", false, false).unwrap();
+        doc.saved(saving.write(&root, false)).unwrap();
+        assert!(doc.is_dirty());
+        assert_eq!(Document::open(&path, None).unwrap().wb().sheets[0].value(cell), Value::Number(1.0));
+        doc.save(&path).unwrap();
+        assert!(!doc.is_dirty());
+        assert_eq!(Document::open(&path, None).unwrap().wb().sheets[0].value(cell), Value::Number(2.0));
+        std::fs::remove_file(path).unwrap();
+    }
+
+    /// Con dos nombres se escribe sobre el propio archivo. Un corte ahí deja una copia que recuperar.
+    #[test]
+    fn overwriting_keeps_a_copy_only_while_it_lasts() {
+        let folder = std::env::temp_dir().join(format!("stem-encima-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&folder);
+        std::fs::create_dir_all(&folder).unwrap();
+        let (path, other, root) = (folder.join("a.xlsx"), folder.join("b.xlsx"), folder.join("copias"));
+        let mut doc = Document::blank("a".into());
+        let mut save = || {
+            let written = doc.start_saving(&path).unwrap().write(&root, false);
+            doc.saved(written).unwrap();
+        };
+        save();
+        assert!(!root.exists(), "al sustituirlo no hace falta");
+        std::fs::hard_link(&path, &other).unwrap();
+        save();
+        assert!(root.exists());
+        assert_eq!(std::fs::read_dir(&root).unwrap().count(), 0);
+        assert_eq!(std::fs::read(&path).unwrap(), std::fs::read(&other).unwrap());
+        std::fs::remove_dir_all(folder).unwrap();
+    }
 
     #[test]
     fn what_the_engine_could_not_read_is_counted() {

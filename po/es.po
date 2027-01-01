@@ -1215,6 +1215,12 @@ msgstr "El archivo o su carpeta ya no existen."
 msgid "You do not have permission for this file or its folder."
 msgstr "No tienes permiso para usar este archivo o su carpeta."
 
+msgid "The file was only partly written and may be damaged. Your changes are still here: save them somewhere else."
+msgstr "El archivo se ha escrito solo en parte y puede estar dañado. Tus cambios siguen aquí: guárdalos en otro sitio."
+
+msgid "It could not be written completely. The disk or the network folder may be full or disconnected."
+msgstr "No se ha podido escribir entero. Puede que el disco o la carpeta de red estén llenos o desconectados."
+
 msgid "There is no space left on the disk."
 msgstr "No queda espacio en el disco."
 
