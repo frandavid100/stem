@@ -1,5 +1,5 @@
 //! Una ventana: pestañas con sus libros y las herramientas, que siguen a la pestaña visible.
-use super::{bar::Bar, dialogs, files, grid::{Event, Grid}, limits, printing, recent, sidebar::Sidebar, start::{self, Backup}};
+use super::{bar::Bar, dialogs, files, grid::{Event, Grid}, limits, printing, recent, rules, sidebar::Sidebar, start::{self, Backup}};
 use adw::prelude::*;
 use gtk::{gdk, gio, glib};
 use posy_ui::{FileWatch, History, LossesButton, Room, Zoom, icons};
@@ -494,7 +494,7 @@ impl Ui {
     }
 
     fn add_actions(self: &Rc<Self>) {
-        let plain: [(&str, fn(&Rc<Ui>)); 34] = [
+        let plain: [(&str, fn(&Rc<Ui>)); 35] = [
             ("new", |ui| ui.new_document()),
             ("recoverable", |ui| {
                 ui.new_document();
@@ -543,6 +543,7 @@ impl Ui {
             ("chart-title", |ui| dialogs::chart_title(ui)),
             ("chart-trendline", |ui| dialogs::chart_trendline(ui)),
             ("chart-errors", |ui| dialogs::chart_errors(ui)),
+            ("color-rules", |ui| rules::show(ui)),
             ("note", |ui| dialogs::note(ui)),
             ("link", |ui| dialogs::link(ui)),
             ("note-add", |ui| dialogs::note(ui)),

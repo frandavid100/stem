@@ -10,7 +10,7 @@ Stem conserva lo que no sabe editar en vez de tirarlo, y avisa cuando sabe que a
 | --- | --- | --- | --- |
 | Valores, fórmulas y formatos | Sí | Sí | Sí |
 | Tablas y filtros | Sí | Sí | Sí |
-| Formatos condicionales | Sí | No | Sí |
+| Formatos condicionales | Sí | Sí, menos su orden | Sí |
 | Nombres definidos | En las fórmulas | No | Sí |
 | Valores permitidos en una celda, como las listas desplegables | Sí | Sí | Sí |
 | Notas, enlaces e imágenes | Sí | Sí | Sí |

@@ -15,6 +15,7 @@ mod paste;
 pub mod printing;
 pub mod reach;
 pub mod recovery;
+pub mod rules;
 pub mod search;
 pub mod system;
 
