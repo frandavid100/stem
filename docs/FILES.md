@@ -16,7 +16,7 @@ Stem keeps what it can't edit instead of throwing it away, and warns you when it
 | Notes, links and images | Yes | Yes | Yes |
 | Several fonts or colors in one cell | Yes | Only the text | Yes |
 | Password to open | Yes | Yes | Yes |
-| Charts | Yes | In part | Yes, unless you edit the chart: [see below](#editing-a-chart) |
+| Charts | Yes | In part | Yes, also when you edit the chart: [see below](#editing-a-chart) |
 | Sheets that are only a chart | Yes | No | Yes |
 | Pivot tables | Yes, as last updated | No | Yes |
 | Slicers and timelines | Yes | No | Yes. Stem asks before saving if one would be lost because its table changed |
@@ -33,15 +33,9 @@ Some things look different on purpose, but don't change in the file: icon sets a
 
 ### Editing a chart
 
-A chart you don't touch is saved as it came. If you change anything in it, even its title, Stem writes the whole chart again, and **loses without a warning** what it can't edit:
+A chart you don't touch is saved as it came. If you change something in it, Stem changes only that: axis limits, the gap between columns, labels, fonts, the place of each part, 3D and error bars stay as they were, on the screen and in the file.
 
-- error bars;
-- fixed limits of the axes and the space between columns;
-- the position of labels, and labels changed one by one;
-- the fonts of its texts and the place of its parts;
-- 3D: the chart becomes flat.
-
-If a chart has any of these, edit the workbook without changing the chart, or keep a copy.
+If you change the type of a chart, it loses what the new type can't have: a pie has no axes or error bars, and a 3D chart becomes flat.
 
 ## Other formats
 

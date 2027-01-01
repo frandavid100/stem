@@ -1461,6 +1461,9 @@ msgstr "Potencial"
 msgid "Moving Average"
 msgstr "Media móvil"
 
+msgid "Moving Average of {}"
+msgstr "Media móvil de {}"
+
 msgid "Degree"
 msgstr "Grado"
 
