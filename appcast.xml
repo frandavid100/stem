@@ -4,18 +4,18 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
 <channel>
 <title>Stem</title>
 <item>
-<title>0.1.0-beta.4</title>
-<pubDate>Sat, 02 Jan 2027 07:01:13 -0000</pubDate>
-<sparkle:version>100.1004.1</sparkle:version>
-<sparkle:shortVersionString>0.1.0-beta.4</sparkle:shortVersionString>
+<title>0.2.0-beta.3</title>
+<pubDate>Sat, 02 Jan 2027 12:27:16 -0000</pubDate>
+<sparkle:version>200.1003.1</sparkle:version>
+<sparkle:shortVersionString>0.2.0-beta.3</sparkle:shortVersionString>
 <sparkle:minimumSystemVersion>15.0</sparkle:minimumSystemVersion>
 <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
-<description xml:lang="en"><![CDATA[<ul><li>Adding a data bar to some sheets, or inserting and deleting cells next to merged ones, could leave a file that Excel would take for damaged.</li><li>Messages, lists of allowed values, table headers, number formats and names longer than Excel allows are no longer written that way.</li><li>Names of sheets and ranges with accents or ñ no longer tell capital letters apart, as in Excel.</li><li>Messages about allowed values show their line breaks.</li></ul>]]></description>
-<description xml:lang="es"><![CDATA[<ul><li>Añadir una barra de datos en algunas hojas, o insertar y eliminar celdas junto a otras combinadas, podía dejar un archivo que Excel daría por dañado.</li><li>Ya no se escriben mensajes, listas de valores permitidos, títulos de tablas, formatos de número ni nombres más largos de lo que Excel admite.</li><li>Los nombres de hojas y rangos con tildes o eñes ya no distinguen las mayúsculas, como en Excel.</li><li>Los mensajes de los valores permitidos muestran sus saltos de línea.</li></ul>]]></description>
-<enclosure url="https://github.com/frandavid100/stem/releases/download/v0.1.0-beta.4-macos.1/Stem-0.1.0-beta.4-macos.1-arm64.zip" length="33352954" type="application/octet-stream" sparkle:edSignature="cvgocF5yBMALuc0x96yh0hyOVrjW7dB82rz9IJB0PmFe5rciiL5QZMa+Lg9zJ70eW9+3k2s4m4DTZDG7LQ+KDA=="></enclosure>
+<description xml:lang="en"><![CDATA[<ul><li>Editing the note of a cell that had a comment with replies put a note in its place, and the replies were lost. Now the comment opens in the review panel, where you can reply.</li></ul>]]></description>
+<description xml:lang="es"><![CDATA[<ul><li>Al editar la nota de una celda que tenía un comentario con respuestas, la nota ocupaba su lugar y las respuestas se perdían. Ahora el comentario se abre en Revisión, donde se puede responder.</li></ul>]]></description>
+<enclosure url="https://github.com/frandavid100/stem/releases/download/v0.2.0-beta.3-macos.1/Stem-0.2.0-beta.3-macos.1-arm64.zip" length="36502144" type="application/octet-stream" sparkle:edSignature="LbNQ92/O2ZhcBhJcc8NO1uwKiPWGE5G2s78MhdC3kueNp7xqNMfTLgWoaNAavKSXR4xm+NPhWL7X6+6D9KT5BA=="></enclosure>
 </item>
 </channel>
 </rss><!-- sparkle-signatures:
-edSignature: zve3/CNBbUu544oJbz3KvpJGub3560FvcZRlfBQm2f4vBLU1OkrVbFZODvLK+ExYVpnsRJp6GhteVKhgMLtwDw==
-length: 2154
+edSignature: Pgmjwbc6jgCjMvIv1T9QPIsd8EtMl9rJTulorMrI+45iI3cwm0tEYmY17fgj9JnSesWw01bGINWfUv5bT6uIDQ==
+length: 1585
 -->
