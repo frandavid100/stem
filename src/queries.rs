@@ -264,7 +264,8 @@ pub(crate) fn is_amount<'a>(values: impl Iterator<Item = &'a Value>) -> bool {
         match value {
             Value::Number(n) if ((n * 100.0).round() / 100.0 - n).abs() > n.abs() * 1e-12 => return false,
             Value::Number(n) => cents |= n.fract() != 0.0,
-            Value::Empty => {}
+            // Lo que no se ha podido leer se queda vacío.
+            Value::Empty | Value::Error(_) => {}
             _ => return false,
         }
     }
