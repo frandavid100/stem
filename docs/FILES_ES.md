@@ -29,7 +29,7 @@ Stem conserva lo que no sabe editar en vez de tirarlo, y avisa cuando sabe que a
 | Textos decorativos (WordArt), dibujos a mano, iconos y ecuaciones | Sí | Solo su sitio | Sí |
 | Formas agrupadas, diagramas, controles de formulario y objetos incrustados | Sí | No | Sí |
 | Macros (`.xlsm`) | No | No | Sí, pero no se ejecutan nunca. Una copia guardada como `.xlsx` no las lleva |
-| Datos traídos de otros archivos con Stem | Sí, en su tabla | Sí: actualizarlos y cambiar de dónde salen | Sí |
+| Datos traídos de otros archivos con Stem | Sí, en su tabla | Sí: actualizarlos, cambiar de dónde salen y elegir qué filas y columnas se traen | Sí |
 | Resultados que dependen de otro libro | Sí, los últimos | No | Sí |
 
 Las consultas de Power Query hechas en Excel se pueden actualizar si Stem sabe hacer todos sus pasos, y avisa cuando no sabe. No se ven esos pasos, ni las conexiones ni el XML personalizado. En los libros que hemos comprobado se conserva todo. Las consultas que se hacen en Stem van en el libro, pero en Excel solo se ve la tabla con los datos.

@@ -29,7 +29,7 @@ Stem keeps what it can't edit instead of throwing it away, and warns you when it
 | WordArt, ink drawings, icons and equations | Yes | Only their place | Yes |
 | Grouped shapes, diagrams, form controls and embedded objects | Yes | No | Yes |
 | Macros (`.xlsm`) | No | No | Yes, but they never run. A copy saved as `.xlsx` doesn't have them |
-| Data brought from other files with Stem | Yes, in its table | Yes: updating it and changing where it comes from | Yes |
+| Data brought from other files with Stem | Yes, in its table | Yes: updating it, changing where it comes from, and the rows and columns to bring | Yes |
 | Results that depend on another workbook | Yes, the last ones | No | Yes |
 
 Power Query queries made in Excel can be updated when Stem knows all their steps, and it tells you when it doesn't. Their steps are not shown, and neither are connections and custom XML. In the workbooks we checked, all of them were kept. Queries made in Stem are saved in the workbook, but Excel only shows the table with the data.
