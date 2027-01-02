@@ -34,6 +34,11 @@ pub struct Spelling {
 }
 
 impl Spelling {
+    /// Si se está revisando ahora el libro: mientras, tiene su propia referencia a él.
+    pub fn is_reading(&self) -> bool {
+        self.running.get()
+    }
+
     /// Si el panel puede decir ya qué hay.
     pub fn is_listed(&self) -> bool {
         self.listed.get()

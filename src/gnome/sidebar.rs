@@ -11,7 +11,7 @@ use std::{
     cell::{Cell, RefCell},
     rc::{Rc, Weak},
 };
-use stem::{model::sheet::Visibility, search::{self, Found}, t};
+use stem::{core::CellRef, model::sheet::Visibility, search::{self, Found}, t};
 
 /// Lo que se ve de una hoja en la lista.
 #[derive(PartialEq, Clone)]
@@ -48,6 +48,8 @@ pub struct Sidebar {
     comparing: RefCell<Option<String>>,
     /// Ya se sabe qué faltas de ortografía hay.
     listed: Cell<bool>,
+    /// El libro, la hoja y la celda del comentario que se está empezando.
+    about: RefCell<Option<(Weak<Page>, String, CellRef)>>,
 }
 
 impl Sidebar {
@@ -88,6 +90,7 @@ impl Sidebar {
             starting: Default::default(),
             comparing: Default::default(),
             listed: Default::default(),
+            about: Default::default(),
         });
         this.connect(&add);
         this
@@ -133,7 +136,11 @@ impl Sidebar {
         let ui = self.ui.clone();
         self.panel.review.connect_act(move |act| {
             if let Some(ui) = ui.upgrade() {
-                review::act(&ui, act);
+                match act {
+                    review::Act::Comment => ui.comment(),
+                    review::Act::New(text) => ui.add_comment(&text),
+                    act => review::act(&ui, act),
+                }
             }
         });
         let weak = Rc::downgrade(self);
@@ -379,8 +386,55 @@ impl Sidebar {
                 self.set_comparison(differences.as_ref(), page.spelling.is_listed());
                 list.extend(differences.into_iter().flat_map(|d| d.list));
                 self.panel.review.set(list);
+                // Viendo un gráfico que ocupa la hoja no hay celda que comentar.
+                self.panel.review.set_can_comment(matches!(page.place(), Place::Sheet(_)));
+                // El comentario a medias de otro libro se deja: su celda no es de este.
+                if self.about.borrow().as_ref().is_some_and(|(of, ..)| !of.upgrade().is_some_and(|of| Rc::ptr_eq(&of, &page))) {
+                    self.about.take();
+                    self.panel.review.set_filter(None);
+                }
             }
             _ => {}
+        }
+    }
+
+    /// Empieza un comentario en la celda activa, o abre el que ya tiene.
+    pub fn comment(&self, page: &Rc<Page>) {
+        let (index, sheet, cell, has) = {
+            let doc = page.doc.borrow();
+            let cell = doc.selection().active;
+            (doc.sheet_index(), doc.sheet().name.clone(), cell, doc.sheet().comments.contains_key(&cell))
+        };
+        self.panel.show(View::Review);
+        if has {
+            self.panel.reveal(&review::comment_id(cell, index));
+            return;
+        }
+        // El sitio es el de ahora, aunque después se elija otra celda.
+        self.panel.review.compose(&format!("{sheet}, {}", cell.a1()), "", "");
+        self.about.replace(Some((Rc::downgrade(page), sheet, cell)));
+    }
+
+    /// Pone lo escrito en su celda y lo abre. Si no se puede, sigue en el campo.
+    pub fn add_comment(&self, ui: &Rc<Ui>, text: &str) {
+        let Some((page, sheet, cell)) = self.about.take() else { return };
+        let Some(page) = page.upgrade().filter(|p| ui.page().is_some_and(|now| Rc::ptr_eq(&now, p))) else { return };
+        let index = page.doc.borrow().wb().sheets.iter().position(|s| s.name == sheet);
+        let done = index.filter(|index| {
+            review::go(ui, *index, Some(cell));
+            // Uno puesto entretanto no se pisa.
+            let taken = page.doc.borrow().sheet().comments.contains_key(&cell);
+            !taken && ui.run("review.newComment", json!({"cell": cell.a1(), "text": text.trim(), "author": dialogs::me()})).is_some()
+        });
+        match done {
+            Some(index) => {
+                self.list();
+                self.panel.reveal(&review::comment_id(cell, index));
+            }
+            None => {
+                self.panel.review.compose(&format!("{sheet}, {}", cell.a1()), "", text);
+                self.about.replace(Some((Rc::downgrade(&page), sheet, cell)));
+            }
         }
     }
 
