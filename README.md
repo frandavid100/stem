@@ -14,13 +14,13 @@ fidelity to your files behind a simple interface, in English and Spanish.
 
 Install Stem from [FlatPark](https://flatpark.org/apps/io.github.frandavid100.stem/) to get updates
 through your software manager. You can also
-[download the Flatpak](https://github.com/frandavid100/stem/releases/tag/v0.1.0-beta.4) and open it with
+[download the Flatpak](https://github.com/frandavid100/stem/releases/tag/v0.2.0-beta.1) and open it with
 GNOME Software; you then update it by hand. There are packages for x86_64 and for ARM (aarch64).
 [Installation](packaging/INSTALL.md) ·
-[What is new and what is missing](docs/releases/v0.1.0-beta.4.md)
+[What is new and what is missing](docs/releases/v0.2.0-beta.1.md)
 
 There are also experimental builds [for Windows](docs/WINDOWS.md) and [for Mac](docs/MACOS.md), which
-nobody has tried by hand.
+nobody has tried by hand. They are still version 0.1.
 
 ## Files
 
@@ -74,7 +74,7 @@ attach confidential workbooks: a small one with made-up data is best.
 ## Development with AI
 
 Most of the code, the tests and the documentation are written by AI agents (Claude). The maintainer
-directs the design, chooses the features and tests the builds. Automated tests don't replace a full
+has devised or chosen every detail of the interface, and tests the app. Automated tests don't replace a full
 human code review.
 
 Stem is an independent project, not an official GNOME application, and has no connection with
