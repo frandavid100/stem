@@ -4,7 +4,7 @@ use gtk::glib;
 use posy_ui::{
     icons,
     outline::Item,
-    review::{Act, Finding, Kind, Reply},
+    review::{Finding, Kind, Reply},
 };
 use serde_json::{Value as Json, json};
 use std::{collections::HashMap, rc::Rc};
@@ -15,6 +15,8 @@ use stem::{
     names,
     t,
 };
+
+pub use posy_ui::review::Act;
 
 /// Más tarjetas no ayudan, y GTK tarda en ponerlas todas.
 const LIMIT: usize = 200;
@@ -113,7 +115,7 @@ pub fn go(ui: &Rc<Ui>, sheet: usize, cell: Option<CellRef>) {
 pub fn kinds(comparing: bool, listed: bool) -> Vec<Kind> {
     let mut kinds = vec![
         super::spelling::kind(listed),
-        Kind { name: t!("Comments"), icon: icons::COMMENT, none: (t!("No Comments"), t!("Notes are added from the ⋮ menu of the bottom bar")) },
+        Kind { name: t!("Comments"), icon: icons::COMMENT, none: (t!("No Comments"), String::new()) },
         Kind { name: t!("Errors"), icon: "dialog-warning-symbolic", none: (t!("No Cells with Errors"), String::new()) },
     ];
     if comparing {
@@ -320,6 +322,11 @@ fn restore_all(ui: &Rc<Ui>) {
     ui.fill_sidebar();
 }
 
+/// La tarjeta del comentario o la nota de una celda.
+pub fn comment_id(cell: CellRef, sheet: usize) -> String {
+    format!("comment:{}:{sheet}", cell.a1())
+}
+
 fn finding(sheet: usize, cell: CellRef, comment: &Comment, detail: String) -> Finding {
     let date = |i: usize| comment.dates.get(i).and_then(|d| when(d)).unwrap_or_default();
     let author = |name: &str| if name.trim().is_empty() { t!("No Author") } else { name.to_string() };
@@ -332,7 +339,7 @@ fn finding(sheet: usize, cell: CellRef, comment: &Comment, detail: String) -> Fi
     }
     more.push(("delete", t!("Delete")));
     Finding {
-        id: format!("comment:{}:{sheet}", cell.a1()),
+        id: comment_id(cell, sheet),
         kind: COMMENTS,
         title: if comment.threaded || !comment.author.trim().is_empty() { author(&comment.author) } else { t!("Note") },
         text: comment.text.trim().to_string(),
@@ -407,6 +414,8 @@ pub fn act(ui: &Rc<Ui>, act: Act) {
             ui.run("review.reject", json!({"all": true}));
             ui.fill_sidebar();
         }
+        // De empezar un comentario se ocupa el panel, y no hay asistente.
+        Act::Comment | Act::New(_) | Act::Ask | Act::Question(_) | Act::Open(_) => {}
         Act::Compare => super::files::compare(ui),
         Act::EndComparison => {
             ui.run("review.endCompare", json!({}));

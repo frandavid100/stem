@@ -1251,8 +1251,11 @@ msgstr "No hay celdas con error"
 msgid "No Comments"
 msgstr "No hay comentarios"
 
-msgid "Notes are added from the ⋮ menu of the bottom bar"
-msgstr "Las notas se añaden desde el menú ⋮ de la barra inferior"
+msgid "Open Comment"
+msgstr "Abrir comentario"
+
+msgid "Delete Comment"
+msgstr "Eliminar comentario"
 
 msgid "Recovery Copy"
 msgstr "Copia de recuperación"

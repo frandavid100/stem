@@ -283,6 +283,14 @@ pub fn me() -> String {
 
 pub fn note(ui: &Rc<Ui>) {
     let Some(page) = ui.page() else { return };
+    // Una nota sustituiría al comentario, con todas sus respuestas.
+    let threaded = {
+        let doc = page.doc.borrow();
+        doc.sheet().comments.get(&doc.selection().active).is_some_and(|c| c.threaded)
+    };
+    if threaded {
+        return ui.comment();
+    }
     let (cell, text) = {
         let doc = page.doc.borrow();
         let cell = doc.selection().active;

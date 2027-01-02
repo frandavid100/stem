@@ -1,3 +1,4 @@
+use serde_json::json;
 use stem::{
     core::{CellRef, RangeRef},
     document::Document,
@@ -883,4 +884,22 @@ fn what_states_no_paper_goes_on_the_usual_one() {
     assert_eq!(doc.sheet().print.paper, "A3", "el de la hoja en la que se estaba");
     let csv = Document::from_bytes(std::path::Path::new("datos.csv"), b"a,b\n1,2\n", None).unwrap();
     assert_eq!(csv.sheet().print.paper, usual);
+}
+
+/// Lo que hace «Comentar»: en Excel es un comentario que se puede responder, no una nota.
+#[test]
+fn a_new_comment_can_be_answered_and_stays_in_the_file() {
+    let mut doc = Document::blank("Prueba".into());
+    doc.run("review.newComment", json!({"cell": "C5", "text": "¿Incluye el agua?", "author": "Ana"})).unwrap();
+    let path = std::env::temp_dir().join(format!("stem-comentario-{}.xlsx", std::process::id()));
+    doc.save(&path).unwrap();
+    let mut doc = Document::open(&path, None).unwrap();
+    doc.run("review.replyComment", json!({"cell": "C5", "text": "Sí", "author": "Luis"})).unwrap();
+    doc.save(&path).unwrap();
+    let doc = Document::open(&path, None).unwrap();
+    std::fs::remove_file(&path).unwrap();
+    let comment = &doc.sheet().comments[&stem::core::CellRef::parse("C5").unwrap()];
+    assert!(comment.threaded && comment.dates.len() == 2 && !comment.dates[0].is_empty());
+    assert_eq!((comment.author.as_str(), comment.text.as_str()), ("Ana", "¿Incluye el agua?"));
+    assert_eq!(comment.replies, [("Luis".to_string(), "Sí".to_string())]);
 }

@@ -32,7 +32,7 @@ pub fn edit(ui: &Rc<Ui>) {
     first.append(&function);
     // Como en Excel, de entrada el último número.
     let last = list.columns.iter().rposition(|c| c.numbers).unwrap_or(list.columns.len() - 1);
-    let second = gtk::ListBox::builder().selection_mode(gtk::SelectionMode::None).show_separators(true).build();
+    let second = gtk::ListBox::builder().selection_mode(gtk::SelectionMode::None).build();
     let checks: Vec<(adw::ActionRow, gtk::CheckButton)> = list
         .columns
         .iter()
@@ -48,7 +48,7 @@ pub fn edit(ui: &Rc<Ui>) {
     let content = gtk::Box::new(gtk::Orientation::Vertical, 12);
     content.append(&first);
     content.append(&gtk::Label::builder().label(t!("Columns")).xalign(0.0).css_classes(["heading"]).build());
-    content.append(&super::tidy::scrolled_card(&second, 240));
+    content.append(&posy_ui::dialogs::scrolled_list(&second, 240));
 
     let dialog = adw::AlertDialog::new(Some(&t!("Subtotals")), None);
     dialog.set_extra_child(Some(&content));

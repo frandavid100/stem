@@ -17,7 +17,7 @@ Stem keeps what it can't edit instead of throwing it away, and warns you when it
 | Protected sheets | Yes | Protecting and unprotecting them, and choosing which cells can be changed. The ranges that Excel leaves open stay open, but are not shown when you change it | Yes |
 | Allowed values in a cell, such as drop-down lists | Yes | Yes | Yes |
 | Notes, links and images | Yes | Yes | Yes |
-| Comments with replies | In the review panel | Replying, deleting and resolving them | Yes |
+| Comments with replies | In the review panel | Writing, replying to, deleting and resolving them | Yes |
 | Several fonts or colors in one cell | Yes | Only the text: font, color, superscript and subscript change for the whole cell | Yes |
 | Page, margins, headers and print areas | When you set up the page, print or export as PDF | Yes, except the font of the headers and those only for the first or even pages | Yes |
 | Password to open | Yes | Yes | Yes |
