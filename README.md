@@ -20,7 +20,7 @@ GNOME Software; you then update it by hand. There are packages for x86_64 and fo
 [What is new and what is missing](docs/releases/v0.2.0-beta.3.md)
 
 There are also experimental builds [for Windows](docs/WINDOWS.md) and [for Mac](docs/MACOS.md), which
-nobody has tried by hand. They are still version 0.1.
+nobody has tried by hand.
 
 ## Files
 
