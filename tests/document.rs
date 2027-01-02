@@ -1019,11 +1019,11 @@ fn a_pivot_table_shows_its_own_names_and_keeps_what_it_cannot_do() {
     plan.table.rows[0].caption = Some("Zona".into());
     plan.table.rows.push(PivotField { source_col: rows.clone(), date_group: PivotDateGroup::Months, ..Default::default() });
     assert_eq!(plan.names(Area::Rows)[0], "Zona");
-    assert!(plan.names(Area::Rows)[1].starts_with(&format!("{rows} (")));
-    // Los grupos de una misma columna se mueven juntos.
+    assert_eq!(plan.names(Area::Rows)[1], rows);
+    plan.table.rows.remove(1);
     let column = plan.fields.iter().position(|f| f.name == rows).unwrap();
     plan.add(Area::Columns, column);
-    assert_eq!((plan.names(Area::Rows).len(), plan.names(Area::Columns).len()), (0, 2));
+    assert_eq!((plan.names(Area::Rows).len(), plan.names(Area::Columns).len()), (0, 1));
 
     // El filtro de una segmentación no se ve en el informe, pero se puede añadir.
     let other = plan.offered(Area::Filters).into_iter().find(|i| *i != column).unwrap();
@@ -1050,6 +1050,71 @@ fn a_pivot_table_shows_its_own_names_and_keeps_what_it_cannot_do() {
     let grouped = doc.put_pivot(&plan).unwrap_err();
     assert!(!grouped.contains("PivotTable") && grouped != error, "{grouped}");
     assert_eq!(report(&doc), before);
+}
+
+#[test]
+fn a_pivot_table_groups_its_dates() {
+    use gridcraft_model::PivotDateGroup::{Months, None as Each, Quarters, Years};
+    use stem::pivots::{Area, Plan};
+    let mut doc = Document::blank("Prueba".into());
+    let rows = [("Fecha", "Importe"), ("2025-01-07", "10"), ("2025-01-20", "20"), ("2025-06-01", "40"), ("2026-01-15", "80"), ("", "160")];
+    for (i, (date, amount)) in rows.iter().enumerate() {
+        doc.enter(0, CellRef::new(i as u32, 0), date, false, false).unwrap();
+        doc.enter(0, CellRef::new(i as u32, 1), amount, false, false).unwrap();
+    }
+    doc.select(&[range("A2:A2")], cell("A2"));
+    let mut plan = Plan::new(&doc).unwrap();
+    assert!(plan.date_groups(Area::Values, 0).is_empty());
+    while !plan.names(Area::Rows).is_empty() {
+        plan.remove(Area::Rows, 0);
+    }
+    plan.add(Area::Rows, 0);
+    assert_eq!(plan.date_groups(Area::Rows, 0), [Each, Months, Quarters, Years]);
+
+    // Lo que se elegía por sus fechas no vale para los meses, que van dentro de su año.
+    plan.table.filters.push(gridcraft_model::PivotFilter { source_col: "Fecha".into(), selected: Some(vec!["x".into()]), ..Default::default() });
+    assert_eq!(plan.set_date_group(Area::Rows, 0, Months), 1);
+    assert!(plan.table.filters.is_empty());
+    let groups = |plan: &Plan, area| (0..plan.names(area).len()).map(|i| plan.date_group(area, i)).collect::<Vec<_>>();
+    assert_eq!(groups(&plan, Area::Rows), [Years, Months]);
+    assert_eq!(plan.names(Area::Rows), ["Fecha", "Fecha"]);
+    assert_eq!(plan.date_groups(Area::Rows, 1), [Months, Quarters]);
+    doc.put_pivot(&plan).unwrap();
+    let amounts = |doc: &Document| report(doc)[1..].iter().filter_map(|r| r.last()?.parse::<f64>().ok()).collect::<Vec<_>>();
+    let nested = amounts(&doc);
+    assert!([30.0, 40.0, 70.0, 80.0, 160.0, 310.0].iter().all(|n| nested.contains(n)), "{:?}", report(&doc));
+
+    // Ordenar llega a los dos grupos.
+    doc.sort_pivot((0, 0), true).unwrap();
+    let table = &doc.sheet().pivots[0];
+    assert!(table.rows.iter().all(|f| f.sort == table.rows[0].sort));
+    doc.sort_pivot((0, 0), false).unwrap();
+
+    // Al añadirla a las columnas van los años, para ver cada mes de un año y de otro.
+    let mut plan = Plan::of(&doc, (0, 0)).unwrap();
+    plan.add(Area::Columns, 0);
+    assert_eq!((groups(&plan, Area::Rows), groups(&plan, Area::Columns)), (vec![Months], vec![Years]));
+    doc.put_pivot(&plan).unwrap();
+    let crossed = report(&doc);
+    assert!(crossed.iter().any(|r| r.contains(&"30".into()) && r.contains(&"80".into())), "{crossed:?}");
+
+    let path = std::env::temp_dir().join(format!("stem-pivot-dates-{}.xlsx", std::process::id()));
+    doc.save(&path).unwrap();
+    let mut back = Document::open(&path, None).unwrap();
+    std::fs::remove_file(&path).unwrap();
+    assert_eq!(report(&back), crossed);
+    back.refresh_pivot((0, 0)).unwrap();
+    assert_eq!(report(&back), crossed);
+    let mut plan = Plan::of(&back, (0, 0)).unwrap();
+    assert_eq!((groups(&plan, Area::Rows), groups(&plan, Area::Columns)), (vec![Months], vec![Years]));
+    assert_eq!((plan.names(Area::Rows), plan.names(Area::Columns)), (vec!["Fecha".to_string()], vec!["Fecha".to_string()]));
+
+    // Una tercera vez, los trimestres, entre los años y los meses; y ya no hay más.
+    plan.add(Area::Rows, 0);
+    assert_eq!(groups(&plan, Area::Rows), [Quarters, Months]);
+    assert!(!plan.offered(Area::Rows).contains(&0));
+    plan.add(Area::Filters, 0);
+    assert!(plan.names(Area::Rows).is_empty() && plan.names(Area::Columns).is_empty());
 }
 
 #[test]

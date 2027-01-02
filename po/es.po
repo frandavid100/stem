@@ -3084,5 +3084,11 @@ msgstr "Quitar {name}"
 msgid "Calculate"
 msgstr "Calcular"
 
+msgid "Group Dates"
+msgstr "Agrupar las fechas"
+
+msgid "Not Grouped"
+msgstr "Sin agrupar"
+
 msgid "This pivot table has groups of items. Stem can refresh it, but not change it yet"
 msgstr "Esta tabla dinámica tiene elementos agrupados. Stem puede actualizarla, pero todavía no cambiarla"

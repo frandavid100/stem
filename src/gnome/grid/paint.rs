@@ -773,7 +773,7 @@ impl Grid {
         let wrong = self.imp().wrong.borrow();
         // La hoja pequeña no lleva cabeceras, ni faltas.
         let Some(wrong) = wrong.as_ref().filter(|_| pane.g.head.1 > 0.0).and_then(|w| w.wrong.get(pane.si)).filter(|w| !w.is_empty()) else { return };
-        if pane.sh.cell(c.cell).is_none_or(|cell| cell.formula.is_some()) {
+        if pane.sh.cell(c.cell).is_none_or(|cell| cell.formula.is_some()) || stem::spelling::is_reported(pane.sh, c.cell) {
             return;
         }
         let (text, scale) = (layout.text(), pango::SCALE as f64);

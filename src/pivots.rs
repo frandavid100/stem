@@ -1,7 +1,7 @@
 //! Tablas dinámicas: crearlas a partir de una lista y elegir qué va en filas, columnas, valores y
 //! filtros. El cálculo y el dibujo del informe son del motor.
 use crate::{document::Document, t};
-use gridcraft_core::{CellRef, Value, number_to_text};
+use gridcraft_core::{CellRef, DateSystem, Value, number_to_text};
 use gridcraft_engine::{EngineError, Session, pivot};
 use gridcraft_model::{PivotDateGroup, PivotField, PivotFilter, PivotFunc, PivotLayout, PivotTable, PivotValue, PivotWords, Workbook};
 use serde_json::json;
@@ -47,6 +47,9 @@ pub fn function_name(f: PivotFunc) -> String {
     }
 }
 
+/// Cómo se ofrece juntar las fechas; los días sueltos que traiga un archivo se respetan.
+const GROUPS: [PivotDateGroup; 4] = [PivotDateGroup::None, PivotDateGroup::Months, PivotDateGroup::Quarters, PivotDateGroup::Years];
+
 /// El nombre que se pone solo a un valor.
 fn caption(f: PivotFunc, field: &str) -> String {
     match f {
@@ -73,6 +76,7 @@ pub struct Plan {
     pub table: PivotTable,
     pub fields: Vec<Field>,
     source: pivot::Source,
+    date_system: DateSystem,
 }
 
 fn same(a: &str, b: &str) -> bool {
@@ -130,7 +134,7 @@ impl Plan {
         let source = pivot::read_source(wb, &table.source, sheet).map_err(|e| refused(&e))?;
         let numbers = |i: usize| source.numeric.get(i).copied().unwrap_or(false) && !source.dates.get(i).copied().unwrap_or(false);
         let fields = source.headers.iter().enumerate().map(|(i, name)| Field { name: name.clone(), numbers: numbers(i) }).collect();
-        let mut plan = Self { at, table, fields, source };
+        let mut plan = Self { at, table, fields, source, date_system: wb.date_system };
         plan.name_numbers(wb);
         Ok(plan)
     }
@@ -175,11 +179,12 @@ impl Plan {
     /// Lo que hay en una parte, con el nombre que se enseña. Un filtro de una columna que está en
     /// filas o en columnas oculta algunas de ellas y no es un filtro aparte.
     pub fn names(&self, area: Area) -> Vec<String> {
-        let on_axis = |f: &PivotField| match f.date_group {
-            PivotDateGroup::None => f.header().to_string(),
-            group if f.caption.is_none() => format!("{} ({})", f.source_col, group_name(group)),
-            _ => f.header().to_string(),
+        // Un archivo llama «Years» a los años de una fecha; aquí se dice al lado, en su menú.
+        let automatic = |f: &PivotField, name: &str| {
+            let name = name.trim_end_matches(|c: char| c.is_ascii_digit());
+            f.date_group != PivotDateGroup::None && (same(name, f.date_group.caption()) || name == group_name(f.date_group))
         };
+        let on_axis = |f: &PivotField| f.caption.as_ref().filter(|c| !automatic(f, c)).unwrap_or(&f.source_col).clone();
         match area {
             Area::Rows => self.table.rows.iter().map(on_axis).collect(),
             Area::Columns => self.table.columns.iter().map(on_axis).collect(),
@@ -212,10 +217,139 @@ impl Plan {
         self.filters().nth(index).map(|(i, _)| i)
     }
 
-    /// Las columnas que se pueden añadir a una parte. A los valores, cualquiera y las veces que se quiera.
+    /// Las columnas que se pueden añadir a una parte. A los valores, cualquiera y las veces que se
+    /// quiera; una fecha agrupada, mientras le queden grupos.
     pub fn offered(&self, area: Area) -> Vec<usize> {
         let names = self.sources(area);
-        (0..self.fields.len()).filter(|i| area == Area::Values || !names.iter().any(|n| same(n, &self.fields[*i].name))).collect()
+        let again = |name: &str| matches!(area, Area::Rows | Area::Columns) && self.next_group(name).is_some();
+        (0..self.fields.len()).map(|i| (i, &self.fields[i].name)).filter(|(_, name)| area == Area::Values || !names.iter().any(|n| same(n, name)) || again(name)).map(|(i, _)| i).collect()
+    }
+
+    /// Cómo se junta una columna en las filas y en las columnas del informe.
+    fn groups_of(&self, name: &str) -> Vec<PivotDateGroup> {
+        self.table.rows.iter().chain(&self.table.columns).filter(|f| same(&f.source_col, name)).map(|f| f.date_group).collect()
+    }
+
+    /// Lo que se añade a una fecha que ya está agrupada.
+    fn next_group(&self, name: &str) -> Option<PivotDateGroup> {
+        let used = self.groups_of(name);
+        if used.is_empty() || used.contains(&PivotDateGroup::None) {
+            return None;
+        }
+        [PivotDateGroup::Years, PivotDateGroup::Months, PivotDateGroup::Quarters].into_iter().find(|g| !used.contains(g))
+    }
+
+    fn axis(&self, area: Area) -> &[PivotField] {
+        match area {
+            Area::Rows => &self.table.rows,
+            Area::Columns => &self.table.columns,
+            _ => &[],
+        }
+    }
+
+    fn axis_mut(&mut self, area: Area) -> Option<&mut Vec<PivotField>> {
+        match area {
+            Area::Rows => Some(&mut self.table.rows),
+            Area::Columns => Some(&mut self.table.columns),
+            _ => None,
+        }
+    }
+
+    /// Cómo está agrupada una fecha de las filas o de las columnas.
+    pub fn date_group(&self, area: Area, index: usize) -> PivotDateGroup {
+        self.axis(area).get(index).map(|f| f.date_group).unwrap_or_default()
+    }
+
+    /// Cómo se puede agrupar; nada si no es una fecha. No se ofrece lo que ya está en otro sitio.
+    pub fn date_groups(&self, area: Area, index: usize) -> Vec<PivotDateGroup> {
+        let Some(field) = self.axis(area).get(index) else { return Vec::new() };
+        let date = self.source.col(&field.source_col).is_some_and(|c| self.source.dates.get(c).copied().unwrap_or(false));
+        if !date && field.date_group == PivotDateGroup::None {
+            return Vec::new();
+        }
+        let used = self.groups_of(&field.source_col);
+        let mut groups: Vec<_> = GROUPS.into_iter().filter(|g| *g == field.date_group || !used.contains(g) && (*g != PivotDateGroup::None || used.len() == 1)).collect();
+        if !groups.contains(&field.date_group) {
+            groups.insert(0, field.date_group);
+        }
+        groups
+    }
+
+    /// Agrupa una fecha. Si hay varios años, los meses y los trimestres van dentro de cada uno: si
+    /// no, enero de un año se sumaría con el de otro. Devuelve dónde queda.
+    pub fn set_date_group(&mut self, area: Area, index: usize, group: PivotDateGroup) -> usize {
+        let Some(field) = self.axis(area).get(index).filter(|f| f.date_group != group) else { return index };
+        let (name, before) = (field.source_col.clone(), self.groups_of(&field.source_col));
+        let years = matches!(group, PivotDateGroup::Months | PivotDateGroup::Quarters) && before == [PivotDateGroup::None] && self.many_years(&name);
+        let Some(list) = self.axis_mut(area) else { return index };
+        // Lo que se decía de cada fecha no vale para los meses.
+        list[index] = PivotField { source_col: name.clone(), date_group: group, sort: list[index].sort, sort_by: list[index].sort_by.take(), subtotal: list[index].subtotal, ..Default::default() };
+        if years {
+            list.insert(index, PivotField { source_col: name.clone(), date_group: PivotDateGroup::Years, ..Default::default() });
+            self.grown(area);
+        }
+        self.regrouped(&name, &before);
+        index + usize::from(years)
+    }
+
+    fn many_years(&self, name: &str) -> bool {
+        let Some(column) = self.source.col(name) else { return false };
+        let (mut first, mut last) = (f64::MAX, f64::MIN);
+        for row in &self.source.rows {
+            if let Some(Value::Number(n)) = row.get(column) {
+                (first, last) = (first.min(*n), last.max(*n));
+            }
+        }
+        let year = |n: f64| gridcraft_core::date::datetime_from_serial(self.date_system, n).map(|d| d.year);
+        first <= last && year(first) != year(last)
+    }
+
+    /// Un filtro elige por los nombres que se ven: los de las fechas no sirven para los meses.
+    fn regrouped(&mut self, name: &str, before: &[PivotDateGroup]) {
+        let now = self.groups_of(name);
+        if before.first().copied().unwrap_or_default() == now.first().copied().unwrap_or_default() {
+            return;
+        }
+        if now.is_empty() {
+            self.table.filters.iter_mut().filter(|f| same(&f.source_col, name)).for_each(|f| f.selected = None);
+        } else {
+            self.table.filters.retain(|f| !same(&f.source_col, name));
+        }
+    }
+
+    /// Con otro número de campos, los valores vuelven a ir al final.
+    fn grown(&mut self, area: Area) {
+        if (area == Area::Rows) == self.table.values_on_rows {
+            self.table.values_position = None;
+        }
+    }
+
+    /// Otro grupo de una fecha que ya está agrupada: el que falte o, si en la otra parte hay
+    /// varios, el mayor de ellos, para ver los años frente a los meses.
+    fn add_group(&mut self, area: Area, name: &str) -> bool {
+        let other = if area == Area::Rows { Area::Columns } else { Area::Rows };
+        let before = self.groups_of(name);
+        if before.is_empty() || before.contains(&PivotDateGroup::None) {
+            return false;
+        }
+        let there: Vec<usize> = self.axis(other).iter().enumerate().filter(|(_, f)| same(&f.source_col, name)).map(|(i, _)| i).collect();
+        let here = self.axis(area).iter().any(|f| same(&f.source_col, name));
+        let largest = there.iter().copied().max_by_key(|i| self.axis(other)[*i].date_group.fineness()).filter(|_| !here && there.len() > 1);
+        let field = match (largest, self.next_group(name)) {
+            (Some(i), _) => {
+                self.grown(other);
+                self.axis_mut(other).map(|list| list.remove(i))
+            }
+            (None, Some(date_group)) => Some(PivotField { source_col: name.to_string(), date_group, ..Default::default() }),
+            _ => None,
+        };
+        let (Some(field), Some(list)) = (field, self.axis_mut(area)) else { return false };
+        // Los años, delante de los meses.
+        let place = list.iter().position(|f| same(&f.source_col, name) && f.date_group.fineness() < field.date_group.fineness()).unwrap_or(list.len());
+        list.insert(place, field);
+        self.grown(area);
+        self.regrouped(name, &before);
+        true
     }
 
     /// Añade una columna al final de una parte; si estaba en otra que no sean los valores, sale de ella.
@@ -228,6 +362,10 @@ impl Plan {
             self.table.values.push(PivotValue { source_col: name, func, name: caption, ..Default::default() });
             return;
         }
+        if area != Area::Filters && self.add_group(area, &name) {
+            return;
+        }
+        let before = self.groups_of(&name);
         // Al cambiar de filas a columnas conserva su orden y lo que tuviera oculto. Una fecha
         // agrupada puede estar varias veces: años, meses…
         let mut kept = Vec::new();
@@ -242,8 +380,9 @@ impl Plan {
         if area == Area::Filters {
             match self.table.filters.iter_mut().find(|f| same(&f.source_col, &name)) {
                 Some(filter) => filter.off_report = false,
-                None => self.table.filters.push(PivotFilter { source_col: name, ..Default::default() }),
+                None => self.table.filters.push(PivotFilter { source_col: name.clone(), ..Default::default() }),
             }
+            self.regrouped(&name, &before);
             return;
         }
         self.table.filters.retain(|f| !same(&f.source_col, &name) || f.selected.is_some());
@@ -256,6 +395,7 @@ impl Plan {
     }
 
     pub fn remove(&mut self, area: Area, index: usize) {
+        let before = self.axis(area).get(index).map(|f| self.groups_of(&f.source_col)).unwrap_or_default();
         let gone = match area {
             Area::Rows if index < self.table.rows.len() => self.table.rows.remove(index).source_col,
             Area::Columns if index < self.table.columns.len() => self.table.columns.remove(index).source_col,
@@ -274,10 +414,10 @@ impl Plan {
             }
             _ => return,
         };
-        if (area == Area::Rows) == self.table.values_on_rows {
-            self.table.values_position = None;
-        }
-        if !self.on_axes(&gone) {
+        self.grown(area);
+        if self.on_axes(&gone) {
+            self.regrouped(&gone, &before);
+        } else {
             self.table.filters.retain(|f| !same(&f.source_col, &gone));
         }
     }
@@ -364,14 +504,14 @@ fn shown(filter: &PivotFilter, label: &str) -> String {
     }
 }
 
-fn group_name(group: PivotDateGroup) -> String {
+pub fn group_name(group: PivotDateGroup) -> String {
     let [years, quarters, months, days] = words().groups;
     match group {
         PivotDateGroup::Years => years,
         PivotDateGroup::Quarters => quarters,
         PivotDateGroup::Months => months,
         PivotDateGroup::Days => days,
-        PivotDateGroup::None => String::new(),
+        PivotDateGroup::None => t!("Not Grouped"),
     }
 }
 
@@ -471,6 +611,23 @@ impl Document {
         self.on_pivot("Sort", at, |s, id| {
             for field in fields {
                 s.execute("pivot.sort", json!({"pivot": id, "field": field, "order": if descending { "desc" } else { "asc" }, "by": by}))?;
+            }
+            // El motor solo cambia el primero de los grupos de una fecha.
+            let doc = s.doc_mut()?;
+            let table = std::sync::Arc::make_mut(&mut doc.wb).sheet_mut(at.0).and_then(|s| s.pivots.get_mut(at.1));
+            let Some(list) = table.map(|t| if t.rows.is_empty() { &mut t.columns } else { &mut t.rows }) else { return Ok(()) };
+            let mut again = false;
+            for i in 1..list.len() {
+                if let Some(first) = list[..i].iter().find(|f| same(&f.source_col, &list[i].source_col)) {
+                    let (sort, sort_by) = (first.sort, first.sort_by.clone());
+                    list[i].sort = sort;
+                    list[i].sort_by = sort_by;
+                    list[i].sort_scope.clear();
+                    again = true;
+                }
+            }
+            if again {
+                s.execute("pivot.refresh", json!({"pivot": id}))?;
             }
             Ok(())
         })

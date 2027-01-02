@@ -2,7 +2,7 @@
 //! programa; los de otros idiomas son los del sistema.
 use crate::document::{self, Document};
 use gridcraft_core::CellRef;
-use gridcraft_model::{Workbook, sheet::Visibility};
+use gridcraft_model::{Sheet, Workbook, sheet::Visibility};
 use spellbook::Dictionary;
 use std::{
     collections::{HashMap, HashSet},
@@ -274,7 +274,7 @@ impl Checker {
                     return Vec::new();
                 }
                 // Por filas, que es como están.
-                sheet.cells.iter().filter_map(|(c, cell)| Some((c, text(cell)?))).collect()
+                sheet.cells.iter().filter_map(|(c, cell)| Some((c, text(sheet, c, cell)?))).collect()
             })
             .collect();
         let (mut whole, mut samples) = (Sample::default(), Vec::new());
@@ -379,10 +379,15 @@ impl Checker {
     }
 }
 
+/// Una tabla dinámica escribe sus celdas: lo que esté mal se corrige en sus datos.
+pub fn is_reported(sheet: &Sheet, cell: CellRef) -> bool {
+    sheet.pivots.iter().any(|p| p.last_range.is_some_and(|r| r.contains(cell)))
+}
+
 /// Lo que dice una celda escrita a mano.
-fn text(cell: &gridcraft_model::Cell) -> Option<&str> {
+fn text<'a>(sheet: &Sheet, at: CellRef, cell: &'a gridcraft_model::Cell) -> Option<&'a str> {
     match &cell.value {
-        gridcraft_core::Value::Text(t) if cell.formula.is_none() => Some(t.as_ref()),
+        gridcraft_core::Value::Text(t) if cell.formula.is_none() && !is_reported(sheet, at) => Some(t.as_ref()),
         _ => None,
     }
 }
@@ -394,7 +399,7 @@ pub fn mistakes<'a>(text: &'a str, wrong: &'a HashSet<String>) -> impl Iterator<
 
 /// Las faltas de una celda.
 pub fn mistakes_in(wb: &Workbook, checked: &Checked, sheet: usize, cell: CellRef) -> Vec<String> {
-    let Some((wrong, text)) = checked.wrong.get(sheet).zip(wb.sheet(sheet).and_then(|s| s.cells.get(cell)).and_then(text)) else { return Vec::new() };
+    let Some((wrong, text)) = checked.wrong.get(sheet).zip(wb.sheet(sheet).and_then(|s| text(s, cell, s.cells.get(cell)?))) else { return Vec::new() };
     let mut out: Vec<String> = Vec::new();
     for at in mistakes(text, wrong) {
         if !out.iter().any(|w| *w == text[at.clone()]) {
@@ -465,7 +470,7 @@ pub fn replace(doc: &mut Document, word: &str, with: &str, only: Option<(usize, 
     let mut found = Vec::new();
     for (i, sheet) in doc.wb().sheets.iter().enumerate().filter(|(_, s)| s.visibility == Visibility::Visible) {
         for (cell, content) in sheet.cells.iter() {
-            if only.is_none_or(|o| o == (i, cell)) && text(content).is_some_and(|t| t.contains(word)) {
+            if only.is_none_or(|o| o == (i, cell)) && text(sheet, cell, content).is_some_and(|t| t.contains(word)) {
                 let text = document::edit_text(doc.wb(), i, cell);
                 let places: Vec<_> = words(&text).into_iter().filter(|at| &text[at.clone()] == word).collect();
                 let mut new = text.clone();
@@ -527,6 +532,11 @@ mod tests {
         let doc = book(&[&["Monthly sales report", "Office expences", "Total amount of units sold", "Delivery date"]]);
         let checked = check(&doc);
         assert_eq!(checked.words.iter().map(|w| w.word.as_str()).collect::<Vec<_>>(), ["expences"]);
+        // Lo que escribe una tabla dinámica no se corrige en ella.
+        let mut wb = Workbook::clone(doc.wb());
+        let range = gridcraft_core::RangeRef::new(CellRef::new(0, 0), CellRef::new(9, 0));
+        wb.sheet_mut(0).unwrap().pivots.push(gridcraft_model::PivotTable { last_range: Some(range), ..Default::default() });
+        assert!(Checker::default().check(&wb, &HashSet::new(), true).words.is_empty());
     }
 
     #[test]

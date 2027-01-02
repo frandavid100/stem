@@ -11,7 +11,7 @@ use std::{
 };
 use stem::{
     document::Document,
-    pivots::{self, Area, FUNCTIONS, Plan, function_name},
+    pivots::{self, Area, FUNCTIONS, Plan, function_name, group_name},
     t,
 };
 
@@ -203,7 +203,11 @@ impl Form {
         match area {
             Area::Values => row.add_suffix(&self.function(index)),
             Area::Filters => row.add_suffix(&self.filter(index)),
-            _ => {}
+            Area::Rows | Area::Columns => {
+                if let Some(choice) = self.dates(area, index) {
+                    row.add_suffix(&choice);
+                }
+            }
         }
         let remove = gtk::Button::builder().icon_name("window-close-symbolic").tooltip_text(t!("Remove")).valign(gtk::Align::Center).css_classes(["flat", "circular"]).build();
         remove.update_property(&[gtk::accessible::Property::Label(&t!("Remove {name}", name = name))]);
@@ -241,11 +245,7 @@ impl Form {
         }
         let names: Vec<String> = functions.iter().map(|f| function_name(*f)).collect();
         let names: Vec<&str> = names.iter().map(String::as_str).collect();
-        let choice = gtk::DropDown::from_strings(&names);
-        choice.set_valign(gtk::Align::Center);
-        choice.add_css_class("flat");
-        choice.set_selected(functions.iter().position(|f| *f == now).unwrap_or(0) as u32);
-        choice.update_property(&[gtk::accessible::Property::Label(&t!("Calculate"))]);
+        let choice = drop_down(&names, functions.iter().position(|f| *f == now), &t!("Calculate"));
         choice.connect_selected_notify(glib::clone!(
             #[weak(rename_to = form)]
             self,
@@ -256,6 +256,30 @@ impl Form {
             }
         ));
         choice
+    }
+
+    /// Cómo se agrupa una fecha; en lo demás no hay nada que elegir.
+    fn dates(self: &Rc<Self>, area: Area, index: usize) -> Option<gtk::DropDown> {
+        let plan = self.plan.borrow();
+        let (groups, now) = (plan.date_groups(area, index), plan.date_group(area, index));
+        if groups.is_empty() {
+            return None;
+        }
+        let names: Vec<String> = groups.iter().map(|g| group_name(*g)).collect();
+        let names: Vec<&str> = names.iter().map(String::as_str).collect();
+        let choice = drop_down(&names, groups.iter().position(|g| *g == now), &t!("Group Dates"));
+        choice.connect_selected_notify(glib::clone!(
+            #[weak(rename_to = form)]
+            self,
+            move |choice| {
+                if let Some(group) = groups.get(choice.selected() as usize) {
+                    // Puede haber entrado antes otra fila, la de los años.
+                    let index = form.plan.borrow_mut().set_date_group(area, index, *group);
+                    form.fill_later(area, index);
+                }
+            }
+        ));
+        Some(choice)
     }
 
     /// Lo que deja pasar un filtro: todo, o lo que se marque.
@@ -443,4 +467,13 @@ impl Form {
         drag.connect_cancel(move |_, _| clear());
         handle.add_controller(drag);
     }
+}
+
+fn drop_down(names: &[&str], now: Option<usize>, label: &str) -> gtk::DropDown {
+    let choice = gtk::DropDown::from_strings(names);
+    choice.set_valign(gtk::Align::Center);
+    choice.add_css_class("flat");
+    choice.set_selected(now.unwrap_or(0) as u32);
+    choice.update_property(&[gtk::accessible::Property::Label(label)]);
+    choice
 }
