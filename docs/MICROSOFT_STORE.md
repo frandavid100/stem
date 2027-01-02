@@ -1,6 +1,6 @@
 # Stem in the Microsoft Store
 
-**Not sent yet: it goes with the first beta.** The Store signs MSIX packages itself, free of charge, so
+[Published](https://apps.microsoft.com/detail/9n2dw8qbrzzl) since 2 January 2027. The Store signs MSIX packages itself, free of charge, so
 Windows shows no warning when installing them. It follows
 [the package of Leaf](https://github.com/frandavid100/leaf/blob/main/docs/MICROSOFT_STORE.md).
 
@@ -10,7 +10,7 @@ Windows shows no warning when installing them. It follows
 [Windows build](WINDOWS.md) without rebuilding it. [test_msix.ps1](../tools/test_msix.ps1) installs
 the result with a throwaway certificate, opens a workbook as Windows does, types, saves, prints and
 uninstalls. [The workflow](../.github/workflows/microsoft-store.yml) also runs the Windows App
-Certification Kit. It publishes nothing.
+Certification Kit.
 
 - `packaging/microsoft-store/identity.json` holds the values of **Product identity** in Partner
   Center. They are public and must match exactly. The publisher is the one of Leaf.
@@ -26,7 +26,22 @@ Certification Kit. It publishes nothing.
 - `tools/store_logos.sh` draws the logos from the icon of Stem.
 - The pictures come from the [Windows build](../.github/workflows/windows.yml), in both languages.
 
-## Submission, step by step
+## Updates
+
+Run the workflow on main with the `run_id` of the new Windows build and `send`. When every check
+passes, [send_to_store.py](../tools/send_to_store.py) sends the package to certification, and the
+Store publishes it when Microsoft approves it. Without `run_id` it only checks the access.
+
+- First write "What's new in this version" in `packaging/microsoft-store/news.json`, and review
+  [the listing](../packaging/microsoft-store/listing.md): its description and features are sent
+  too. The pictures stay as they are.
+- It stops if an update is already in progress. An update started this way must not be edited in
+  Partner Center: delete it there and send it again.
+- The secrets `AZURE_AD_TENANT_ID`, `AZURE_AD_APPLICATION_CLIENT_ID` and
+  `AZURE_AD_APPLICATION_SECRET` belong to the application with the role Manager (Windows) in
+  Partner Center, the same one as Leaf. The last one expires: create another key there.
+
+## First submission, step by step
 
 In [Partner Center](https://aka.ms/submitwindowsapp), open **Stem Spreadsheets** and start a
 submission. The screens come in this order. Leave as it is anything not mentioned here.

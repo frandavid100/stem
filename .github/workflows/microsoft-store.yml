@@ -1,18 +1,23 @@
 name: Stem for the Microsoft Store
-# Wraps an already tested Windows build in an MSIX and tries it. It publishes nothing.
+# Wraps an already tested Windows build in an MSIX and tries it. It sends it to the Store only
+# when run by hand on main with `send`.
 on:
   workflow_dispatch:
     inputs:
       run_id:
-        description: Successful "Stem for Windows" run to wrap
-        required: true
+        description: Successful "Stem for Windows" run to wrap. Empty, only check the access to the Store
         type: string
+      send:
+        description: Send it to the Store when every check passes
+        type: boolean
+        default: false
   pull_request:
     branches: [main]
     paths:
       - '.github/workflows/microsoft-store.yml'
       - 'packaging/microsoft-store/**'
       - 'tools/package_msix.ps1'
+      - 'tools/send_to_store.py'
       - 'tools/test_msix.ps1'
 
 permissions:
@@ -21,10 +26,24 @@ permissions:
 
 concurrency:
   group: microsoft-store-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  access:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    env:
+      AZURE_AD_TENANT_ID: ${{ secrets.AZURE_AD_TENANT_ID }}
+      AZURE_AD_APPLICATION_CLIENT_ID: ${{ secrets.AZURE_AD_APPLICATION_CLIENT_ID }}
+      AZURE_AD_APPLICATION_SECRET: ${{ secrets.AZURE_AD_APPLICATION_SECRET }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Sign in to the Store without changing anything
+        run: python3 -I tools/send_to_store.py check
+
   package:
+    if: inputs.run_id || github.event_name == 'pull_request'
     runs-on: windows-2022
     timeout-minutes: 15
     defaults:
@@ -126,3 +145,21 @@ jobs:
         with:
           name: certification-logs
           path: dist/store/logs/**
+
+  send:
+    if: inputs.send && github.ref == 'refs/heads/main'
+    needs: [access, use, certify]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    env:
+      AZURE_AD_TENANT_ID: ${{ secrets.AZURE_AD_TENANT_ID }}
+      AZURE_AD_APPLICATION_CLIENT_ID: ${{ secrets.AZURE_AD_APPLICATION_CLIENT_ID }}
+      AZURE_AD_APPLICATION_SECRET: ${{ secrets.AZURE_AD_APPLICATION_SECRET }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: Stem-Microsoft-Store
+          path: dist/store
+      - name: Send the update to the Store
+        run: python3 -I tools/send_to_store.py send dist/store
