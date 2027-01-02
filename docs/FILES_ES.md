@@ -1,6 +1,6 @@
 # Qué conserva Stem y qué no se puede editar todavía
 
-[In English](FILES.md) · Escrito para la versión 0.2.0-beta.3.
+[In English](FILES.md) · Escrito para la versión 0.2.0-beta.4.
 
 Stem conserva lo que no sabe editar en vez de tirarlo, y avisa cuando sabe que algo se va a perder. Mientras Stem esté en fase beta, trabaja con copias de los archivos importantes.
 
@@ -17,7 +17,7 @@ Stem conserva lo que no sabe editar en vez de tirarlo, y avisa cuando sabe que a
 | Hojas protegidas | Sí | Ponerles o quitarles la protección, y elegir qué celdas se pueden cambiar. Los rangos que Excel deja abiertos siguen abiertos, pero no se enseñan al cambiarla | Sí |
 | Valores permitidos en una celda, como las listas desplegables | Sí | Sí | Sí |
 | Notas, enlaces e imágenes | Sí | Sí | Sí |
-| Comentarios con respuestas | En el panel de revisión | Responder, eliminarlos y darlos por resueltos | Sí |
+| Comentarios con respuestas | En el panel de revisión | Escribirlos, responder, eliminarlos y darlos por resueltos | Sí |
 | Varias letras o colores en una celda | Sí | Solo el texto: la letra, el color, el superíndice y el subíndice se cambian en toda la celda | Sí |
 | Página, márgenes, encabezados y zonas de impresión | Al preparar la página, imprimir y exportar a PDF | Sí, menos la letra de los encabezados y los que solo van en la primera página o en las pares | Sí |
 | Contraseña para abrir | Sí | Sí | Sí |
