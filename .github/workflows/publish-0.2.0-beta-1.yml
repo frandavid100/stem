@@ -16,8 +16,8 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       VERSION: 0.2.0-beta.1
-      TESTED_SOURCE: 43933f6069ae0674a77f42712b880a3673bfd444
-      TESTED_SHA256: a216cf8f89b61afd40779a13f9513668031eea7134462e6e3708f573f705178f
+      TESTED_SOURCE: e45169a96818a66711c609f78434c708e54a25cf
+      TESTED_SHA256: fae67965f20216a0b78520c6b87a9c4c15466095f4c6a94b6625e463b57788ad
     steps:
       - uses: actions/checkout@v4
         with:
