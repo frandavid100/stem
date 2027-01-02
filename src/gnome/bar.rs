@@ -1,10 +1,14 @@
 //! La barra inferior: el formato de la celda y un menú por cada cosa que puede haber en la hoja.
 use super::{
+    hear,
     ui::{Ui, close, item, run_item, section},
 };
 use adw::prelude::*;
 use gtk::{gio, glib};
-use posy_ui::{Color, ElementMenu, Group, Page, Palette, Placement, Tool, Toolbar, icons};
+use posy_ui::{
+    Color, ElementMenu, Group, LazyMenu, Page, Palette, Placement, Tool, Toolbar, icons,
+    menu::{fill_when_opened, set_lazy_menu_model},
+};
 use serde_json::{Value as Json, json};
 use std::{
     cell::Cell,
@@ -14,7 +18,8 @@ use stem::{
     core::Value,
     document::Document,
     engine::display,
-    model::{HAlign, ObjKind, ObjRef, PatternType, Underline, VAlign},
+    model::{HAlign, ObjKind, ObjRef, PatternType, Underline, VAlign, VertAlign},
+    shapes,
     t,
 };
 
@@ -27,22 +32,29 @@ pub struct Bar {
     italic: gtk::ToggleButton,
     underline: gtk::ToggleButton,
     strike: gtk::ToggleButton,
+    superscript: gtk::ToggleButton,
+    subscript: gtk::ToggleButton,
     font: gtk::DropDown,
     fonts: Vec<String>,
     size: gtk::SpinButton,
-    /// Las que no hacen nada con un gráfico o una imagen.
+    /// Las que no hacen nada con un gráfico, una imagen o una forma.
     cells: Vec<gtk::Widget>,
+    /// Las que cambian las celdas o la forma elegida.
+    looks: Vec<gtk::Widget>,
     palettes: Vec<Palette>,
     align_h: [gtk::ToggleButton; 3],
     align_v: [gtk::ToggleButton; 3],
     wrap: gtk::ToggleButton,
+    /// Hacia arriba y hacia abajo.
+    turns: [gtk::ToggleButton; 2],
+    angle: gtk::SpinButton,
     merge: gtk::ToggleButton,
     stat: gtk::Label,
     stat_rows: [(gtk::CheckButton, gtk::Label); 5],
 }
 
 /// Nombre, código y ejemplo de cada formato de número.
-fn formats() -> Vec<(String, String)> {
+pub fn formats() -> Vec<(String, String)> {
     let euro = stem::i18n::region_tag().starts_with("es-ES") || !stem::i18n::region_tag().contains('-') && stem::i18n::is_spanish();
     let (currency, accounting) = if euro {
         ("#,##0.00\\ \"€\"", "_-* #,##0.00\\ \"€\"_-;\\-* #,##0.00\\ \"€\"_-;_-* \"-\"??\\ \"€\"_-;_-@_-")
@@ -116,6 +128,10 @@ fn with_merge(saved: &str) -> String {
     entries.collect::<Vec<_>>().join(";")
 }
 
+/// Los ángulos de los dos botones, en grados, y el número con que Excel apunta las letras apiladas.
+const TURNS: [i16; 2] = [90, -90];
+const STACKED: i16 = 255;
+
 fn toggle(icon: &str, tooltip: String) -> gtk::ToggleButton {
     let button = gtk::ToggleButton::builder().icon_name(icon).tooltip_text(tooltip).build();
     button.add_css_class("flat");
@@ -145,12 +161,16 @@ fn menu_button(icon: &str, tooltip: String) -> gtk::MenuButton {
 }
 
 fn popover(rows: &[&gtk::Widget]) -> gtk::Popover {
+    gtk::Popover::builder().child(&padded(rows)).build()
+}
+
+fn padded(rows: &[&gtk::Widget]) -> gtk::Box {
     let content = gtk::Box::new(gtk::Orientation::Vertical, 9);
     for m in [gtk::Box::set_margin_top, gtk::Box::set_margin_bottom, gtk::Box::set_margin_start, gtk::Box::set_margin_end] {
         m(&content, 6);
     }
     rows.iter().for_each(|w| content.append(*w));
-    gtk::Popover::builder().child(&content).build()
+    content
 }
 
 fn row(widgets: &[&gtk::Widget]) -> gtk::Box {
@@ -184,12 +204,14 @@ impl Bar {
         formats.add_css_class("navigation-sidebar");
         for (name, _) in self::formats() {
             let line = gtk::Box::new(gtk::Orientation::Horizontal, 18);
-            line.append(&gtk::Label::builder().label(name).xalign(0.0).hexpand(true).build());
+            line.append(&gtk::Label::builder().label(&name).xalign(0.0).hexpand(true).build());
             line.append(&gtk::Label::builder().css_classes(["dim-label", "numeric"]).build());
             line.set_margin_top(6);
             line.set_margin_bottom(6);
-            formats.append(&line);
+            formats.append(&hear::row(&line, &name, ""));
         }
+        let custom = gtk::Label::builder().label(t!("Custom…")).xalign(0.0).margin_top(6).margin_bottom(6).build();
+        formats.append(&hear::row(&custom, &t!("Custom…"), ""));
         let decimals = row(&[
             push("stem-decimal-less-symbolic", t!("Fewer Decimals"), ui, "home.decreaseDecimal", json!({})).upcast_ref(),
             push("stem-decimal-more-symbolic", t!("More Decimals"), ui, "home.increaseDecimal", json!({})).upcast_ref(),
@@ -206,6 +228,8 @@ impl Bar {
         let italic = toggle("format-text-italic-symbolic", t!("Italic"));
         let underline = toggle("format-text-underline-symbolic", t!("Underline"));
         let strike = toggle("format-text-strikethrough-symbolic", t!("Strikethrough"));
+        let superscript = toggle("stem-superscript-symbolic", t!("Superscript"));
+        let subscript = toggle("stem-subscript-symbolic", t!("Subscript"));
         let mut fonts: Vec<String> = ui.window.pango_context().list_families().iter().map(|f| f.name().to_string()).collect();
         fonts.sort_by_key(|f| f.to_lowercase());
         fonts.dedup();
@@ -220,6 +244,8 @@ impl Bar {
             .build();
         let size = gtk::SpinButton::with_range(1.0, 409.0, 1.0);
         size.set_digits(1);
+        size.update_property(&[gtk::accessible::Property::Label(&t!("Font Size"))]);
+        font.update_property(&[gtk::accessible::Property::Label(&t!("Font"))]);
         size.connect_input(|s| Some(s.text().trim().replace(',', ".").parse().map_err(|_| ())));
         size.connect_output(|s| {
             // Los decimales solo se ven cuando los hay.
@@ -231,7 +257,7 @@ impl Bar {
         let font_row = gtk::Box::new(gtk::Orientation::Horizontal, 6);
         font.set_hexpand(true);
         font_row.append(&font);
-        font_row.append(&strike);
+        [&strike, &superscript, &subscript].into_iter().for_each(|b| font_row.append(b));
         let text = menu_button(icons::TEXT, t!("Text"));
         text.set_popover(Some(&popover(&[
             font_row.upcast_ref(),
@@ -242,7 +268,9 @@ impl Bar {
         // Celda.
         let fill_color = Self::palette(ui, t!("No Fill"), "home.fillColor");
         let fill = menu_button(icons::FILL, t!("Fill Color"));
-        fill.set_popover(Some(&popover(&[fill_color.root.upcast_ref()])));
+        let rules = gtk::Button::builder().label(t!("Color Rules…")).action_name("win.color-rules").css_classes(["flat", "menu-row"]).build();
+        rules.connect_clicked(close);
+        fill.set_popover(Some(&popover(&[fill_color.root.upcast_ref(), gtk::Separator::new(gtk::Orientation::Horizontal).upcast_ref(), rules.upcast_ref()])));
 
         let borders = menu_button("stem-borders-symbolic", t!("Borders"));
         let border_menu = gio::Menu::new();
@@ -251,7 +279,7 @@ impl Bar {
         section(&border_menu, [border(t!("Top"), "top"), border(t!("Bottom"), "bottom"), border(t!("Left"), "left"), border(t!("Right"), "right")]);
         section(&border_menu, [border(t!("Double at Bottom"), "doubleBottom")]);
         section(&border_menu, [border(t!("No Borders"), "none")]);
-        borders.set_menu_model(Some(&border_menu));
+        set_lazy_menu_model(&borders, &border_menu);
 
         let align_h = [
             toggle("format-justify-left-symbolic", t!("Align Left")),
@@ -265,18 +293,32 @@ impl Bar {
         ];
         let wrap = toggle("stem-wrap-symbolic", t!("Wrap Text"));
         let merge = toggle(icons::MERGE, t!("Merge Cells"));
+        let turns = [toggle("stem-text-up-symbolic", t!("Rotate Text Up")), toggle("stem-text-down-symbolic", t!("Rotate Text Down"))];
+        let angle = gtk::SpinButton::with_range(-90.0, 90.0, 15.0);
+        angle.set_tooltip_text(Some(&t!("Text Angle")));
+        angle.set_width_chars(4);
+        // Si no, no dejaría escribir el signo de grado.
+        angle.set_numeric(false);
+        angle.connect_input(|s| Some(s.text().trim().trim_end_matches('°').trim().parse().map_err(|_| ())));
+        angle.connect_output(|s| {
+            s.set_text(&format!("{}°", s.value()));
+            glib::Propagation::Stop
+        });
+        angle.update();
         let align = menu_button("format-justify-left-symbolic", t!("Alignment"));
         let as_widgets = |b: &[gtk::ToggleButton; 3]| b.clone().map(|b| b.upcast::<gtk::Widget>());
         let (h, v) = (as_widgets(&align_h), as_widgets(&align_v));
+        let indents = row(&[
+            push("format-indent-less-symbolic", t!("Decrease Indent"), ui, "home.decreaseIndent", json!({})).upcast_ref(),
+            push("format-indent-more-symbolic", t!("Increase Indent"), ui, "home.increaseIndent", json!({})).upcast_ref(),
+            wrap.upcast_ref(),
+        ]);
+        let turning = row(&[turns[0].upcast_ref(), turns[1].upcast_ref(), angle.upcast_ref()]);
         align.set_popover(Some(&popover(&[
             row(&[&h[0], &h[1], &h[2]]).upcast_ref(),
             row(&[&v[0], &v[1], &v[2]]).upcast_ref(),
-            row(&[
-                push("format-indent-less-symbolic", t!("Decrease Indent"), ui, "home.decreaseIndent", json!({})).upcast_ref(),
-                push("format-indent-more-symbolic", t!("Increase Indent"), ui, "home.increaseIndent", json!({})).upcast_ref(),
-                wrap.upcast_ref(),
-            ])
-            .upcast_ref(),
+            indents.upcast_ref(),
+            turning.upcast_ref(),
         ])));
 
         // Una función sobre lo seleccionado.
@@ -287,7 +329,8 @@ impl Bar {
             [(t!("Sum"), "SUM"), (t!("Average"), "AVERAGE"), (t!("Count Numbers"), "COUNT"), (t!("Maximum"), "MAX"), (t!("Minimum"), "MIN")]
                 .map(|(label, f)| run_item(label, "run", "formulas.autoSum", json!({"function": f}))),
         );
-        sum.set_menu_model(Some(&sum_menu));
+        section(&sum_menu, [gio::MenuItem::new(Some(&t!("All Functions…")), Some("win.functions"))]);
+        set_lazy_menu_model(&sum, &sum_menu);
 
         // Resumen de la selección.
         let stat = gtk::Label::builder().css_classes(["stats"]).build();
@@ -311,11 +354,8 @@ impl Bar {
         stats.set_width_request(120);
 
         let always = |id, icon, label: String, widget: &gtk::ToggleButton| Tool::new(id, icon, &label, widget).placed(Placement::Always);
-        let cells = [format_button.upcast_ref::<gtk::Widget>(), bold.upcast_ref(), italic.upcast_ref(), underline.upcast_ref(), size.upcast_ref()]
-            .into_iter()
-            .chain([&text, &fill, &borders, &align, &sum].map(|b| b.upcast_ref()))
-            .cloned()
-            .collect();
+        let cells = [format_button.upcast_ref::<gtk::Widget>(), borders.upcast_ref(), sum.upcast_ref(), indents.upcast_ref(), turning.upcast_ref(), superscript.upcast_ref(), subscript.upcast_ref()].map(Clone::clone).into();
+        let looks = [bold.upcast_ref::<gtk::Widget>(), italic.upcast_ref(), underline.upcast_ref(), size.upcast_ref(), text.upcast_ref(), fill.upcast_ref(), align.upcast_ref()].map(Clone::clone).into();
         let toolbar = Toolbar::new(
             vec![
                 Group::new(
@@ -355,14 +395,19 @@ impl Bar {
             italic,
             underline,
             strike,
+            superscript,
+            subscript,
             font,
             fonts,
             size,
             cells,
+            looks,
             palettes: vec![text_color, fill_color],
             align_h,
             align_v,
             wrap,
+            turns,
+            angle,
             merge,
             stat,
             stat_rows,
@@ -415,7 +460,7 @@ impl Bar {
             ));
         };
         for (button, id) in
-            [(&self.bold, "home.bold"), (&self.italic, "home.italic"), (&self.underline, "home.underline"), (&self.strike, "home.strikethrough"), (&self.wrap, "home.wrapText")]
+            [(&self.bold, "home.bold"), (&self.italic, "home.italic"), (&self.underline, "home.underline"), (&self.strike, "home.strikethrough"), (&self.superscript, "home.superscript"), (&self.subscript, "home.subscript"), (&self.wrap, "home.wrapText")]
         {
             on_toggle(
                 button,
@@ -439,6 +484,25 @@ impl Bar {
                 }),
             );
         }
+        for (button, angle) in self.turns.iter().zip(TURNS) {
+            on_toggle(
+                button,
+                Box::new(move |ui, on| {
+                    ui.run("home.orientation", json!({"angle": if on { angle } else { 0 }}));
+                }),
+            );
+        }
+        self.angle.connect_value_changed(glib::clone!(
+            #[weak(rename_to = bar)]
+            self,
+            #[weak]
+            ui,
+            move |s| {
+                if !bar.updating.get() {
+                    ui.run("home.orientation", json!({"angle": s.value()}));
+                }
+            }
+        ));
         self.font.connect_selected_notify(glib::clone!(
             #[weak(rename_to = bar)]
             self,
@@ -485,6 +549,8 @@ impl Bar {
                 close(list);
                 if let Some((_, code)) = formats().get(row.index() as usize) {
                     ui.run("home.numberFormat", json!({"code": code}));
+                } else {
+                    super::dialogs::number_format(&ui);
                 }
             }
         ));
@@ -501,20 +567,26 @@ impl Bar {
         self.updating.set(true);
         let (wb, sheet, selection) = (doc.wb(), doc.sheet(), doc.selection());
         let c = selection.active;
-        let style = wb.styles.get(sheet.style_id(c));
+        let shape = object.filter(|o| o.kind == ObjKind::Shape).and_then(|o| shapes::find(doc, o.id)).filter(|s| shapes::has_inside(s));
+        let drawn = shape.map(shapes::style);
+        let style = drawn.as_ref().unwrap_or_else(|| wb.styles.get(sheet.style_id(c)));
         let value = sheet.value(c);
         self.format.set_label(&format_name(style.num_fmt.as_str()));
         for (i, (_, code)) in formats().iter().enumerate() {
             let sample = if matches!(value, Value::Number(_)) { value.clone() } else { Value::Number(1234.5) };
-            let label = self.formats.row_at_index(i as i32).and_then(|r| r.child()).and_then(|b| b.last_child()).and_downcast::<gtk::Label>();
-            if let Some(label) = label {
-                label.set_label(display::format(&sample, code, wb).text.trim());
+            let Some(row) = self.formats.row_at_index(i as i32) else { continue };
+            if let Some(label) = row.child().and_then(|b| b.last_child()).and_downcast::<gtk::Label>() {
+                let shown = display::format(&sample, code, wb).text;
+                label.set_label(shown.trim());
+                row.update_property(&[gtk::accessible::Property::Description(shown.trim())]);
             }
         }
         self.bold.set_active(style.font.bold);
         self.italic.set_active(style.font.italic);
         self.underline.set_active(style.font.underline != Underline::None);
         self.strike.set_active(style.font.strike);
+        self.superscript.set_active(style.font.vert == VertAlign::Superscript);
+        self.subscript.set_active(style.font.vert == VertAlign::Subscript);
         let index = self.fonts.iter().position(|f| f.eq_ignore_ascii_case(&style.font.name)).map_or(0, |i| i + 1);
         if index == 0
             && let Some(model) = self.font.model().and_downcast::<gtk::StringList>()
@@ -524,7 +596,10 @@ impl Bar {
             model.splice(0, 1, &[&style.font.name]);
         }
         self.font.set_selected(index as u32);
-        self.size.set_value(style.font.size as f64);
+        // Aunque sea el mismo, ponerlo vuelve a escribir el número.
+        if self.size.value() != style.font.size as f64 {
+            self.size.set_value(style.font.size as f64);
+        }
         let theme = std::array::from_fn(|i| {
             let [r, g, b] = stem::model::Color::Theme(i as u8, 0).resolve(&wb.theme).unwrap_or([0; 3]).map(|v| v as f32 / 255.0);
             gtk::gdk::RGBA::new(r, g, b, 1.0)
@@ -558,6 +633,9 @@ impl Bar {
         self.align_h.iter().enumerate().for_each(|(i, b)| b.set_active(h == Some(i)));
         self.align_v.iter().enumerate().for_each(|(i, b)| b.set_active(v == Some(i)));
         self.wrap.set_active(style.align.wrap);
+        self.turns.iter().zip(TURNS).for_each(|(b, angle)| b.set_active(style.align.rotation == angle));
+        // Las letras una debajo de otra no son un ángulo.
+        self.angle.set_value(if style.align.rotation == STACKED { 0.0 } else { style.align.rotation.into() });
         let merged = sheet.merge_at(c).is_some();
         self.merge.set_active(merged);
         self.merge.set_sensitive(object.is_none() && (merged || !selection.is_single_cell()));
@@ -578,10 +656,12 @@ impl Bar {
         let name = self.stat_rows[picked].0.label().unwrap_or_default();
         self.stat.set_label(&format!("{name}: {}", values[picked]));
         self.cells.iter().for_each(|w| w.set_sensitive(object.is_none()));
+        self.looks.iter().for_each(|w| w.set_sensitive(object.is_none() || shape.is_some()));
         self.toolbar.show_end(object.is_none() && stats.count > 1);
         self.toolbar.follow(match object.map(|o| o.kind) {
             Some(ObjKind::Chart) => Some("chart"),
             Some(ObjKind::Image) => Some("image"),
+            Some(ObjKind::Shape) => Some("shape"),
             Some(_) => None,
             None => sheet.table_at(c).map(|_| "table"),
         });
@@ -599,7 +679,7 @@ fn elements(ui: &Rc<Ui>) -> Vec<Tool> {
     let menu = |id, icon, label: String, items: Vec<gio::MenuItem>| {
         let (button, model) = (menu_button(icon, label.clone()), gio::Menu::new());
         section(&model, items);
-        button.set_menu_model(Some(&model));
+        set_lazy_menu_model(&button, &model);
         Tool::new(id, icon, &label, &button)
     };
     let engine = |id, icon, label: String, action: &str, command: &str| {
@@ -609,38 +689,60 @@ fn elements(ui: &Rc<Ui>) -> Vec<Tool> {
         Tool::new(id, icon, &label, &button)
     };
     let style = menu_button("stem-table-style-symbolic", t!("Table Style"));
-    style.set_popover(Some(&popover(&[table_styles(ui).upcast_ref()])));
+    let (styles, weak) = (gtk::Popover::new(), Rc::downgrade(ui));
+    fill_when_opened(&styles, move |styles| {
+        if let Some(ui) = weak.upgrade() {
+            styles.set_child(Some(&padded(&[table_styles(&ui).upcast_ref()])));
+        }
+    });
+    style.set_popover(Some(&styles));
     let types = chart_types().map(|(label, kind)| run_item(label, "run-chart", "chart.changeType", json!({"type": kind}))).collect();
     let parts = std::iter::once(item(t!("Title…"), "win.chart-title")).chain(chart_elements().map(|(label, action)| item(label, action))).chain([item(t!("Trendline…"), "win.chart-trendline"), item(t!("Error Bars…"), "win.chart-errors")]).collect();
     let positions = image_positions().map(|(label, mode)| run_item(label, "run-image", "object.setAnchorMode", json!({"mode": mode}))).into();
 
-    let note = ElementMenu::new(&t!("Note"));
-    note.home().command(&t!("Edit Note…"), "win.note-edit");
-    command(note.home(), t!("Delete Note"), "run-note", "review.deleteComment", json!({}));
-    note.insert().command(&t!("Insert Note…"), "win.note-add");
-    let link = ElementMenu::new(&t!("Link"));
-    link.home().command(&t!("Edit Link…"), "win.link-edit");
-    command(link.home(), t!("Remove Link"), "run-link", "edit.clearHyperlinks", json!({}));
-    link.insert().command(&t!("Insert Link…"), "win.link-add");
+    let options = gtk::Button::builder().icon_name("document-properties-symbolic").css_classes(["flat"]).action_name("win.shape-options").build();
+
+    // Se crean al abrirlos: son más de la mitad de lo que cuesta la barra al arrancar.
+    let weak = Rc::downgrade(ui);
+    let table = LazyMenu::new(&t!("Table"), move |menu| {
+        if let Some(ui) = weak.upgrade() {
+            fill_table_menu(menu, &ui);
+        }
+    });
+    let note = LazyMenu::new(&t!("Note"), |note| {
+        note.home().command(&t!("Edit Note…"), "win.note-edit");
+        command(note.home(), t!("Delete Note"), "run-note", "review.deleteComment", json!({}));
+        note.insert().command(&t!("Insert Note…"), "win.note-add");
+    });
+    let link = LazyMenu::new(&t!("Link"), |link| {
+        link.home().command(&t!("Edit Link…"), "win.link-edit");
+        command(link.home(), t!("Remove Link"), "run-link", "edit.clearHyperlinks", json!({}));
+        link.insert().command(&t!("Insert Link…"), "win.link-add");
+    });
+
+    let symbol = gtk::Button::builder().icon_name("face-smile-symbolic").action_name("win.symbols").css_classes(["flat"]).build();
 
     vec![
-        Tool::menu("table", icons::TABLE, &table_menu(ui)).of("table"),
+        Tool::lazy_menu("table", icons::TABLE, &table).of("table"),
         Tool::new("table-style", "stem-table-style-symbolic", &t!("Table Style"), &style).only_of("table"),
         Tool::toggle("table-total", "stem-table-total-symbolic", &t!("Total Row"), "win.table-total").only_of("table"),
-        Tool::menu("chart", icons::CHART, &chart_menu()).of("chart"),
+        Tool::lazy_menu("chart", icons::CHART, &LazyMenu::new(&t!("Chart"), fill_chart_menu)).of("chart"),
         menu("chart-type", "stem-chart-type-symbolic", t!("Chart Type"), types).only_of("chart"),
         menu("chart-elements", "stem-chart-elements-symbolic", t!("Chart Elements"), parts).only_of("chart"),
         engine("chart-swap", "stem-swap-symbolic", t!("Swap Rows and Columns"), "win.run-chart", "chart.switchRowColumn").only_of("chart"),
-        Tool::menu("image", icons::IMAGE, &image_menu()).of("image"),
+        Tool::lazy_menu("image", icons::IMAGE, &LazyMenu::new(&t!("Image"), fill_image_menu)).of("image"),
         menu("image-position", icons::IMAGE_POSITION, t!("Image Position"), positions).only_of("image"),
         engine("image-delete", "user-trash-symbolic", t!("Delete Image"), "win.run-image", "object.delete").only_of("image"),
-        Tool::menu("note", icons::COMMENT, &note).placed(Placement::More),
-        Tool::menu("link", icons::LINK, &link).placed(Placement::More),
+        Tool::lazy_menu("shape", icons::SHAPE, &LazyMenu::new(&t!("Text Box or Shape"), fill_shape_menu)).of("shape"),
+        Tool::new("shape-options", "document-properties-symbolic", &t!("Shape Options…"), &options).only_of("shape"),
+        engine("shape-delete", "user-trash-symbolic", t!("Delete Shape"), "win.run-object", "object.delete").only_of("shape"),
+        Tool::lazy_menu("note", icons::COMMENT, &note).placed(Placement::More),
+        Tool::lazy_menu("link", icons::LINK, &link).placed(Placement::More),
+        Tool::new("symbol", "face-smile-symbolic", &t!("Symbols and Emoji…"), &symbol).placed(Placement::More),
     ]
 }
 
-fn table_menu(ui: &Rc<Ui>) -> ElementMenu {
-    let menu = ElementMenu::new(&t!("Table"));
+fn fill_table_menu(menu: &ElementMenu, ui: &Rc<Ui>) {
     menu.submenu(&t!("Style")).widget(&table_styles(ui));
     let rows = menu.submenu(&t!("Rows and Columns"));
     for (label, action) in [
@@ -653,9 +755,16 @@ fn table_menu(ui: &Rc<Ui>) -> ElementMenu {
     ] {
         rows.switch(&label, action);
     }
+    // Solo en una tabla con datos de otros archivos.
+    for (label, action) in [(t!("Update Data"), "data-refresh"), (t!("Change the Source of the Data…"), "data-change")] {
+        let entry = menu.home().command(&label, &format!("win.{action}"));
+        if let Some(action) = ui.window.lookup_action(action) {
+            action.bind_property("enabled", &entry, "visible").sync_create().build();
+        }
+    }
     command(menu.home(), t!("Convert to Normal Cells"), "run-table", "table.convertToRange", json!({}));
     command(menu.insert(), t!("Insert Table"), "run-no-table", "insert.table", json!({}));
-    menu
+    menu.insert().command(&t!("Data from Other Files…"), "win.data-insert");
 }
 
 /// Muestras de los estilos de tabla de Excel: claros, medios y oscuros, uno por color del tema.
@@ -729,8 +838,7 @@ fn chart_elements() -> [(String, &'static str); 3] {
     [(t!("Legend"), "win.chart-legend"), (t!("Data Labels"), "win.chart-labels"), (t!("Grid Lines"), "win.chart-grid")]
 }
 
-fn chart_menu() -> ElementMenu {
-    let menu = ElementMenu::new(&t!("Chart"));
+fn fill_chart_menu(menu: &ElementMenu) {
     let types = menu.submenu(&t!("Type"));
     chart_types().for_each(|(label, kind)| command(&types, label, "run-chart", "chart.changeType", json!({"type": kind})));
     let elements = menu.submenu(&t!("Elements"));
@@ -743,22 +851,36 @@ fn chart_menu() -> ElementMenu {
     command(menu.home(), t!("Swap Rows and Columns"), "run-chart", "chart.switchRowColumn", json!({}));
     command(menu.home(), t!("Delete Chart"), "run-chart", "object.delete", json!({}));
     command(menu.insert(), t!("Insert Chart"), "run-cells", "insert.recommendedCharts", json!({}));
-    menu
 }
 
 fn image_positions() -> [(String, &'static str); 3] {
     [(t!("Move and Resize with Cells"), "moveAndSize"), (t!("Move with Cells"), "moveOnly"), (t!("Fixed"), "absolute")]
 }
 
-fn image_menu() -> ElementMenu {
-    let menu = ElementMenu::new(&t!("Image"));
+fn fill_image_menu(menu: &ElementMenu) {
     let position = menu.submenu(&t!("Position"));
     for (label, mode) in image_positions() {
         command(&position, label, "run-image", "object.setAnchorMode", json!({"mode": mode}));
     }
     command(menu.home(), t!("Delete Image"), "run-image", "object.delete", json!({}));
     menu.insert().command(&t!("Insert Image…"), "win.picture");
-    menu
+}
+
+pub fn shape_flips() -> [(String, &'static str); 2] {
+    [(t!("Flip Horizontally"), "horizontal"), (t!("Flip Vertically"), "vertical")]
+}
+
+fn fill_shape_menu(menu: &ElementMenu) {
+    menu.home().command(&t!("Edit Text"), "win.shape-text");
+    menu.home().command(&t!("Shape Options…"), "win.shape-options");
+    for (label, way) in shape_flips() {
+        command(menu.home(), label, "run-shape", "shape.edit", json!({"flip": way}));
+    }
+    command(menu.home(), t!("Delete Shape"), "run-object", "object.delete", json!({}));
+    let names = [t!("Arrow"), t!("Straight Line"), t!("Rectangle"), t!("Rounded Rectangle"), t!("Ellipse"), t!("Block Arrow")];
+    for (label, kind) in std::iter::once((t!("Text Box"), "textBox")).chain(names.into_iter().zip(shapes::KINDS)) {
+        menu.insert().command_with(&label, "win.insert-shape", Some(&kind.to_variant()));
+    }
 }
 
 #[cfg(test)]

@@ -1,6 +1,6 @@
 # Qué conserva Stem y qué no se puede editar todavía
 
-[In English](FILES.md) · Escrito para la versión 0.2.0-beta.2, en Linux. En Windows y Mac, mira [la página de la 0.1](https://github.com/frandavid100/stem/blob/v0.1.0-beta.4/docs/FILES_ES.md).
+[In English](FILES.md) · Escrito para la versión 0.2.0-beta.3.
 
 Stem conserva lo que no sabe editar en vez de tirarlo, y avisa cuando sabe que algo se va a perder. Mientras Stem esté en fase beta, trabaja con copias de los archivos importantes.
 

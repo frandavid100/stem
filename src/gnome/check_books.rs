@@ -2,7 +2,10 @@
 //! aplicación de verdad. Lo abre, lo pinta, lo guarda sin cambios, vuelve a escribir lo que ya había
 //! en algunas celdas, lo edita al azar, deshace y rehace todo, lo guarda editado y lo vuelve a abrir.
 //! Cada vez que algo no sale como debía escribe una línea `FALLO`. Quita de la carpeta lo que deja,
-//! salvo con `STEM_CHECK_KEEP`. `STEM_CHECK_CHARTS` cambia solo los gráficos, cada cosa en una copia. `STEM_CHECK_SEED` cambia las ediciones y `STEM_CHECK_STEPS`, cuántas.
+//! salvo con `STEM_CHECK_KEEP`. `STEM_CHECK_PDF` exporta el libro entero y dice cómo se reparte. `STEM_CHECK_CHARTS` cambia solo los gráficos, cada cosa en una copia, y
+//! `STEM_CHECK_TIDY` solo ordena, quita duplicados y separa textos. `STEM_CHECK_TELL` escribe siempre
+//! las ediciones y `STEM_CHECK_STEPS_LOG`, lo que tarda cada una. `STEM_CHECK_SEED` las cambia y
+//! `STEM_CHECK_STEPS`, cuántas.
 //! `STEM_CHECK_SESSION=minutos` trabaja sin parar con los libros de la lista, varios abiertos a la vez,
 //! y dice lo que ocupa la aplicación cada vez que los ha cerrado todos.
 use super::{check::settle, ui::{Page, Ui}};
@@ -17,20 +20,20 @@ use std::{
 use stem::{
     core::{CellRef, CellError, RangeRef, Value},
     document::Document,
-    model::{Cell, LineInfo, Sheet, Style, StyleId, Workbook},
+    model::{Cell, CfRule, CfValueKind, Color, LineInfo, Sheet, Style, StyleId, Workbook},
 };
 
 /// Números al azar que se pueden repetir.
-struct Dice(u64);
+pub(super) struct Dice(u64);
 
 impl Dice {
-    fn below(&mut self, n: usize) -> usize {
+    pub(super) fn below(&mut self, n: usize) -> usize {
         self.0 ^= self.0 << 13;
         self.0 ^= self.0 >> 7;
         self.0 ^= self.0 << 17;
         (self.0 % n.max(1) as u64) as usize
     }
-    fn of<'a, T>(&mut self, list: &'a [T]) -> &'a T {
+    pub(super) fn of<'a, T>(&mut self, list: &'a [T]) -> &'a T {
         &list[self.below(list.len())]
     }
 }
@@ -52,6 +55,10 @@ pub fn run(ui: &Rc<Ui>, list: &str, out: &Path) {
             Ok(doc) if std::env::var_os("STEM_CHECK_RECOVER").is_some() => recovered(&doc, Path::new(file)),
             Ok(doc) if std::env::var_os("STEM_CHECK_LOOK").is_some() => look(ui, doc, Path::new(file), out),
             Ok(doc) if std::env::var_os("STEM_CHECK_CHARTS").is_some() => charts(doc, Path::new(file), out),
+            Ok(doc) if std::env::var_os("STEM_CHECK_TIDY").is_some() => super::check_tidy::run(doc, Path::new(file), out),
+            Ok(doc) if std::env::var_os("STEM_CHECK_PAGE").is_some() => page_setup(doc, Path::new(file), out),
+            Ok(doc) if std::env::var_os("STEM_CHECK_PDF").is_some() => pdf(doc, Path::new(file), out),
+            Ok(doc) if std::env::var_os("STEM_CHECK_OUTLINE").is_some() => outlines(ui, doc, Path::new(file), out),
             Ok(doc) => book(ui, doc, Path::new(file), out),
             Err(e) => println!("  NO SE ABRE {e:?}"),
         }
@@ -100,6 +107,11 @@ fn session(ui: &Rc<Ui>, files: &[PathBuf], out: &Path, minutes: f64) {
                 ui.tabs.set_selected_page(&page.tab);
                 let what = edit(ui, &page, &mut dice);
                 edits += 1;
+                // Nadie contesta a los avisos, como el de un valor que no se admite, y mientras tanto retienen su libro.
+                if let Some(dialog) = ui.window.visible_dialog() {
+                    dialog.force_close();
+                    settle();
+                }
                 match dice.below(20) {
                     0..=2 => drop(ui.run("edit.undo", json!({"steps": 1 + dice.below(6)}))),
                     3 => drop(ui.run("edit.redo", json!({"steps": 1 + dice.below(6)}))),
@@ -234,6 +246,193 @@ fn keep_writing(ui: &Rc<Ui>, file: &Path) {
     });
 }
 
+/// Con `STEM_CHECK_PDF` deja el PDF del libro entero y una línea por cada zona: en qué páginas se parte,
+/// para compararlo con otro programa.
+fn pdf(mut doc: Document, file: &Path, out: &Path) {
+    use stem::{engine::cmd::print::{PrintOptions, layouts, printed_workbook}, printing::What};
+    super::ui::prepare(&mut doc);
+    let options = PrintOptions { all_sheets: true, ..Default::default() };
+    let wb = printed_workbook(doc.wb(), &options);
+    for l in layouts(&wb, &options) {
+        let bands = |list: &[(u32, u32)]| json!(list);
+        let name = &wb.sheets[l.sheet].name;
+        println!("  ZONA {}", json!({"sheet": name, "area": l.area.a1(), "scale": l.scale, "stretch": l.stretch, "page": [l.page_w, l.page_h], "margins": l.margins, "rows": bands(&l.row_bands), "cols": bands(&l.col_bands), "pages": l.pages.len(), "manual": l.manual_breaks, "fit": l.settings.fit_to}));
+    }
+    match doc.to_print(What::Workbook).pdf() {
+        Ok(made) => std::fs::write(out.join(format!("{}.pdf", file.file_stem().unwrap_or_default().to_string_lossy())), made.bytes).expect("se escribe el PDF"),
+        Err(e) => println!("  NO SE IMPRIME {e}"),
+    }
+}
+
+/// Con `STEM_CHECK_PAGE` prepara la página de cada hoja, guarda y compara. Con `STEM_CHECK_KEEP` deja
+/// también el libro guardado sin tocar, para comparar los archivos.
+fn page_setup(mut doc: Document, file: &Path, out: &Path) {
+    use stem::{model::Orientation, printing::{self, Fit, What}};
+    let name = file.file_stem().unwrap_or_default().to_string_lossy().into_owned();
+    let _ = doc.save(&out.join(format!("{name}.igual.xlsx")));
+    let original = doc.wb().clone();
+    for (i, sheet) in original.sheets.iter().enumerate().take(40) {
+        if !super::printing::keeps(&sheet.print, printing::kept_area(&original, i)) {
+            println!("  FALLO aceptar sin tocar cambia la hoja {}: {:?}", sheet.name, sheet.print);
+        }
+        let mut new = sheet.print.clone();
+        new.orientation = if new.orientation == Orientation::Landscape { Orientation::Portrait } else { Orientation::Landscape };
+        Fit::Columns.apply(&mut new, 100);
+        new.title_rows = Some((0, 0));
+        let mut texts = printing::header_texts(&new.footer);
+        texts[1] += " Stem & 1";
+        new.footer = printing::header(&new.footer, &texts);
+        if printing::header_texts(&new.footer) != texts {
+            println!("  FALLO el pie {texts:?} queda en {:?}", new.footer);
+        }
+        let Some(mut params) = printing::changes(&sheet.print, &new, false) else { continue };
+        params["sheet"] = i.into();
+        match doc.run("pageLayout.pageSetup", params) {
+            Ok(_) if doc.wb().sheets[i].print == new => {}
+            Ok(_) => println!("  FALLO la hoja {} queda en {:?} y no en {new:?}", sheet.name, doc.wb().sheets[i].print),
+            Err(e) => println!("  NO SE PUEDE {}: {e}", sheet.name),
+        }
+    }
+    let start = Instant::now();
+    let pages = printing::count(doc.wb(), &doc.sheet().print, false);
+    println!("  PÁGINAS {pages} en {} ms", start.elapsed().as_millis());
+    for what in [What::Sheet, What::Workbook] {
+        if let Err(e) = doc.to_print(what).pdf() {
+            println!("  FALLO no se imprime: {e}");
+        }
+    }
+    let path = out.join(format!("{name}.pagina.xlsx"));
+    let changed = doc.wb().clone();
+    if let Err(e) = doc.save(&path) {
+        return println!("  FALLO no se guarda: {e}");
+    }
+    let wrong = match Document::open(&path, None) {
+        Ok(again) => differences(&changed, again.wb(), false),
+        Err(e) => vec![format!("no se vuelve a abrir: {e:?}")],
+    };
+    tell("página", &wrong, &[]);
+    let steps = doc.state().undo.len();
+    let _ = doc.run("edit.undo", json!({"steps": steps}));
+    tell("deshacer la página", &differences(&original, doc.wb(), false), &[]);
+}
+
+/// Con `STEM_CHECK_OUTLINE` cierra y abre los grupos de cada hoja, pone subtotales donde se puede, los
+/// quita, guarda y compara.
+fn outlines(ui: &Rc<Ui>, doc: Document, file: &Path, out: &Path) {
+    use stem::{engine::outline::{groups_with, max_level, summary_before}, subtotals::{self, Choice, Function}};
+    let name = file.file_stem().unwrap_or_default().to_string_lossy().into_owned();
+    ui.add_page(doc);
+    let Some(page) = ui.page() else { return };
+    settle();
+    let original = page.doc.borrow().wb().clone();
+    let (mut closed, mut totals) = (0, 0);
+    let save = |what: &str| {
+        let wb = page.doc.borrow().wb().clone();
+        let path = out.join(format!("{name}.{what}.xlsx"));
+        let mut copy = page.doc.borrow_mut();
+        let place = copy.path.clone();
+        let wrong = match copy.save(&path) {
+            Ok(()) => Document::open(&path, None).map_or_else(|e| vec![format!("no se vuelve a abrir: {e:?}")], |again| differences(&wb, again.wb(), false)),
+            Err(e) => vec![format!("no se guarda: {e}")],
+        };
+        copy.path = place;
+        tell(what, &wrong, &[]);
+        let _ = std::fs::remove_file(&path);
+    };
+    for i in 0..original.sheets.len().min(12) {
+        ui.run("sheet.activate", json!({"sheet": i}));
+        let sheet = &original.sheets[i];
+        if sheet.is_protected() {
+            continue;
+        }
+        let (was, before) = (page.doc.borrow().wb().clone(), page.doc.borrow().state().undo.len());
+        for rows in [true, false] {
+            let (lines, key) = if rows { (&sheet.rows, "rows") } else { (&sheet.cols, "cols") };
+            for group in groups_with(lines, summary_before(sheet, rows)).iter().take(20) {
+                let all = if rows { RangeRef::rows(group.start, group.end) } else { RangeRef::cols(group.start, group.end) };
+                for id in ["data.hideDetail", "data.showDetail"] {
+                    if let Err(e) = ui.try_run(id, json!({key: all.a1(), "level": group.level})) {
+                        println!("  NO SE PUEDE {id} {}: {e}", all.a1());
+                    }
+                    let doc = page.doc.borrow();
+                    let lines = if rows { &doc.sheet().rows } else { &doc.sheet().cols };
+                    let hidden = (group.start..=group.end).all(|l| lines.get(&l).is_some_and(|l| l.hidden));
+                    if hidden != (id == "data.hideDetail") && group.level == lines[&group.start].outline {
+                        println!("  FALLO {id} no hace nada en {} de {}", all.a1(), sheet.name);
+                    }
+                    closed += 1;
+                }
+            }
+            for level in 1..=max_level(lines) {
+                ui.run("data.showLevels", json!({key: level}));
+            }
+        }
+        let steps = page.doc.borrow().state().undo.len() - before;
+        // El motor guarda 100 pasos.
+        if steps > 0 && before + steps < 100 {
+            let _ = page.doc.borrow_mut().run("edit.undo", json!({"steps": steps}));
+            tell("deshacer los grupos", &differences(&was, page.doc.borrow().wb(), false), &[]);
+            let _ = page.doc.borrow_mut().run("edit.redo", json!({"steps": steps}));
+        }
+        let _ = page.doc.borrow_mut().session.active_mut().map(|d| d.undo.clear());
+        settle();
+    }
+    if closed > 0 {
+        save("grupos");
+    }
+    for i in 0..original.sheets.len().min(12) {
+        ui.run("sheet.activate", json!({"sheet": i}));
+        let Some(at) = original.sheets[i].used_range().map(|r| CellRef::new((r.start.row + r.end.row) / 2, r.start.col)) else { continue };
+        page.grid.select_cell(at);
+        let Some(list) = subtotals::list(&page.doc.borrow()) else { continue };
+        let (Some(by), Some(sum)) = (list.columns.iter().find(|c| !c.numbers), list.columns.iter().rfind(|c| c.numbers)) else { continue };
+        let choice = Choice { range: list.range, by: by.index, function: Function::ALL[i % 5], columns: vec![sum.index] };
+        let before = page.doc.borrow().wb().clone();
+        let sorts = subtotals::scattered(&before, &before.sheets[i], choice.range, choice.by);
+        let start = Instant::now();
+        let steps = page.doc.borrow().state().undo.len();
+        let put = page.doc.borrow_mut().put_subtotals(&choice);
+        if start.elapsed().as_millis() > 2000 {
+            println!("  LENTO {} filas: {} ms", choice.range.height(), start.elapsed().as_millis());
+        }
+        if let Err(e) = put {
+            println!("  NO SE PUEDE en {} {}: {e}", before.sheets[i].name, choice.range.a1());
+            tell("rechazar los subtotales", &differences(&before, page.doc.borrow().wb(), false), &[]);
+            continue;
+        }
+        page.grid.refresh();
+        settle();
+        totals += 1;
+        let again = subtotals::list(&page.doc.borrow());
+        // Sin ordenar y sin grupos anteriores, al quitarlos queda todo como estaba.
+        match again.filter(|l| l.now.is_some()) {
+            Some(again) if list.now.is_none() => {
+                if let Err(e) = page.doc.borrow_mut().remove_subtotals(again.range) {
+                    println!("  FALLO no se quitan: {e}");
+                } else if !sorts && again.range.start == choice.range.start {
+                    tell("quitar los subtotales", &differences(&before, page.doc.borrow().wb(), false), &[format!("{} {}", before.sheets[i].name, choice.range.a1())]);
+                }
+                let _ = page.doc.borrow_mut().run("edit.undo", json!({}));
+            }
+            Some(_) => {}
+            None => println!("  FALLO no se reconocen los subtotales de {} {}", before.sheets[i].name, choice.range.a1()),
+        }
+        if page.doc.borrow().state().undo.len() > steps + 1 {
+            println!("  FALLO son varios pasos");
+        }
+        let _ = page.doc.borrow_mut().run("edit.undo", json!({}));
+        tell("deshacer los subtotales", &differences(&before, page.doc.borrow().wb(), false), &[]);
+        let _ = page.doc.borrow_mut().run("edit.redo", json!({}));
+    }
+    if totals > 0 {
+        save("subtotales");
+    }
+    println!("  GRUPOS {closed} SUBTOTALES {totals}");
+    ui.pages.borrow_mut().retain(|p| !Rc::ptr_eq(p, &page));
+    ui.tabs.close_page(&page.tab);
+    settle();
+}
+
 /// Una celda vacía, lejos de los datos, en la primera hoja sin proteger.
 fn mark(doc: &Document) -> (usize, CellRef) {
     let index = doc.wb().sheets.iter().position(|s| !s.is_protected()).unwrap_or(0);
@@ -323,8 +522,8 @@ fn charts(mut doc: Document, file: &Path, out: &Path) {
 }
 
 /// Con `STEM_CHECK_LOOK` solo deja una imagen del principio de la hoja que se ve al abrir cada libro,
-/// para compararla con la de otro programa. Un número elige la hoja; `chart` y `shape`, el primer gráfico
-/// o la primera forma del libro.
+/// para compararla con la de otro programa. Un número elige la hoja; `chart`, `shape`, `slicer` y `note`,
+/// el primer gráfico del libro, la primera forma, el primer segmentador o la primera nota a la vista.
 fn look(ui: &Rc<Ui>, doc: Document, file: &Path, out: &Path) {
     ui.window.set_default_size(1360, 860);
     ui.add_page(doc);
@@ -336,6 +535,8 @@ fn look(ui: &Rc<Ui>, doc: Document, file: &Path, out: &Path) {
         let at = match which.as_str() {
             "chart" => s.charts.first()?.anchor.cell,
             "shape" => s.shapes.first()?.anchor.cell,
+            "slicer" => s.kept_objects.iter().find(|o| o.slicer.is_some())?.anchor.cell,
+            "note" => *s.comments.iter().find(|(_, c)| c.visible && !c.threaded)?.0,
             _ => return None,
         };
         (s.visibility == stem::model::Visibility::Visible).then_some((i, at))
@@ -405,10 +606,21 @@ fn book(ui: &Rc<Ui>, doc: Document, file: &Path, out: &Path) {
     let mut forgotten = false;
     for _ in 0..steps {
         let start = Instant::now();
-        let (wb, had) = (page.doc.borrow().wb().clone(), page.doc.borrow().state().undo.len());
+        let (wb, had, at) = (page.doc.borrow().wb().clone(), page.doc.borrow().state().undo.len(), page.doc.borrow().sheet_index());
         let what = edit(ui, &page, &mut dice);
         forgotten |= page.doc.borrow().state().undo.len() <= had && had > 0 && !std::sync::Arc::ptr_eq(&wb, page.doc.borrow().wb());
         slow(start, &what);
+        if std::env::var_os("STEM_CHECK_STEPS_LOG").is_some() {
+            println!("  paso {} ms: {what}", start.elapsed().as_millis());
+        }
+        if what.contains("(no") && !std::sync::Arc::ptr_eq(&wb, page.doc.borrow().wb()) {
+            tell("no se hace, pero cambia", &differences(&wb, page.doc.borrow().wb(), true), &[what.clone()]);
+        }
+        // En una hoja protegida solo se cambian las celdas libres.
+        let locked = wb.sheets.get(at).filter(|s| s.is_protected()).is_some();
+        if locked && std::env::var_os("STEM_CHECK_TELL").is_some() && !std::sync::Arc::ptr_eq(&wb, page.doc.borrow().wb()) {
+            println!("  PROTEGIDA {what}: {}", differences(&wb, page.doc.borrow().wb(), true).join(" ; "));
+        }
         done.push(what);
         // Sin tocar lo que había antes: la comparación parte de ahí.
         if dice.below(8) == 0 && page.doc.borrow().state().undo.len() > had {
@@ -432,7 +644,7 @@ fn book(ui: &Rc<Ui>, doc: Document, file: &Path, out: &Path) {
     ui.run("edit.redo", json!({"steps": count}));
     settle();
     tell("rehacer todo", &differences(&after, page.doc.borrow().wb(), true), &done);
-    if round(&page, &copy("editado"), "guardado con cambios") {
+    if round(&page, &copy("editado"), "guardado con cambios") || std::env::var_os("STEM_CHECK_TELL").is_some() {
         println!("    ediciones: {}", done.join(" | "));
     }
     ui.pages.borrow_mut().retain(|p| !Rc::ptr_eq(p, &page));
@@ -446,7 +658,7 @@ fn slow(start: Instant, what: &str) {
     }
 }
 
-fn tell(what: &str, wrong: &[String], done: &[String]) {
+pub(super) fn tell(what: &str, wrong: &[String], done: &[String]) {
     if !wrong.is_empty() {
         println!("  FALLO {what}: {}", wrong.join(" ; "));
         println!("    ediciones: {}", done.join(" | "));
@@ -553,7 +765,7 @@ fn volatile(wb: &Workbook) -> bool {
 
 /// Lo que no es igual en dos libros, lo primero de cada clase. Con `exact` han de ser el mismo; si no,
 /// uno viene del archivo del otro y sus estilos pueden tener otros números.
-fn differences(a: &Workbook, b: &Workbook, exact: bool) -> Vec<String> {
+pub(super) fn differences(a: &Workbook, b: &Workbook, exact: bool) -> Vec<String> {
     let mut found: BTreeMap<String, (usize, String)> = BTreeMap::new();
     let mut hit = |kind: &str, what: String| {
         let entry = found.entry(kind.to_string()).or_insert((0, String::new()));
@@ -592,7 +804,7 @@ fn differences(a: &Workbook, b: &Workbook, exact: bool) -> Vec<String> {
                 }
             }
         }
-        let (left, right) = (rest(x, y), rest(y, x));
+        let (left, right) = (rest(a, x, y), rest(b, y, x));
         compare_json(&left, &right, "", &mut |path, l, r| hit(&format!("hoja {}", kind(path)), format!("{}{path}: {l} -> {r}", x.name)));
     }
     let bare = |wb: &Workbook| {
@@ -642,9 +854,27 @@ fn compare_cells(a: &Workbook, b: &Workbook, x: &Sheet, y: &Sheet, at: CellRef, 
 }
 
 /// Una hoja sin sus celdas ni los estilos de sus filas y columnas, que se comparan aparte.
-fn rest(sheet: &Sheet, other: &Sheet) -> Json {
+fn rest(wb: &Workbook, sheet: &Sheet, other: &Sheet) -> Json {
     let mut bare = sheet.clone();
     bare.cells = Default::default();
+    // Los colores del tema se guardan en las formas como el color que se ve, y el tamaño de la letra
+    // solo si hay letras.
+    for shape in &mut bare.shapes {
+        for color in [&mut shape.fill, &mut shape.line] {
+            if let Some([r, g, b]) = color.resolve(&wb.theme) {
+                *color = Color::Rgb(u32::from_be_bytes([0, r, g, b]));
+            }
+        }
+        if shape.text.is_empty() {
+            shape.format.font_size = None;
+        }
+    }
+    // Unos iconos sin límites propios tienen los de siempre.
+    for format in &mut bare.cond_formats {
+        if let CfRule::IconSet { thresholds, .. } = &mut format.rule && thresholds.is_empty() {
+            *thresholds = vec![CfValueKind::Percent(0.0), CfValueKind::Percent(33.0), CfValueKind::Percent(67.0)];
+        }
+    }
     // En un gráfico combinado, una serie sin tipo propio tiene el que le toca por su sitio.
     for chart in &mut bare.charts {
         for (series, kind) in chart.series_kinds().into_iter().enumerate() {
@@ -656,17 +886,18 @@ fn rest(sheet: &Sheet, other: &Sheet) -> Json {
     for skip in ["cells", "name", "view_active", "view_top_left"] {
         map.remove(skip);
     }
-    // El orden en que se tapan, sin los números de cada objeto, que cambian al volver a abrirlo.
-    map.insert("stacking".into(), json!(sheet.stacked().iter().map(|at| format!("{at:?}")).collect::<Vec<_>>()));
+    // Al guardar, los objetos se numeran de nuevo: cuenta cuál es de su hoja, no su número.
+    map.insert("stacking".into(), json!(sheet.stacked().iter().map(|o| format!("{o:?}")).collect::<Vec<_>>()));
     let plain = LineInfo::default();
     for (key, lines, others) in [("rows", &sheet.rows, &other.rows), ("cols", &sheet.cols, &other.cols)] {
-        let hidden = |i: u32| if key == "rows" { sheet.is_row_hidden(i) } else { sheet.is_col_hidden(i) };
+        // En una hoja que oculta las filas que no dicen nada, una sin alto está oculta aunque no lo diga.
+        let unseen = |i: u32| key == "rows" && sheet.row_height(i) == 0.0;
         let list: BTreeMap<String, Json> = lines
             .keys()
             .chain(others.keys())
             .map(|i| {
                 let line = lines.get(i).unwrap_or(&plain);
-                (i.to_string(), json!({"hidden": hidden(*i), "outline": line.outline, "collapsed": line.collapsed}))
+                (i.to_string(), json!({"hidden": line.hidden || unseen(*i), "outline": line.outline, "collapsed": line.collapsed}))
             })
             .collect();
         map.insert(key.into(), json!(list));
@@ -715,8 +946,12 @@ fn edit(ui: &Rc<Ui>, page: &Rc<Page>, dice: &mut Dice) -> String {
     page.doc.borrow_mut().select(&[range], start);
     let run = |id: &str, params: Json| {
         let result = ui.try_run(id, params.clone());
-        format!("{} {id} {params}{}", range.a1(), if result.is_err() { " (no)" } else { "" })
+        let no = result.err().map(|e| format!(" (no: {})", e.chars().take(60).collect::<String>()));
+        format!("{} {id} {params}{}", range.a1(), no.unwrap_or_default())
     };
+    if dice.below(2) == 0 {
+        return super::check_mix::edit(ui, page, dice, range, used);
+    }
     let color = |dice: &mut Dice| dice.of(&["#c01c28", "#26a269", "#1c71d8"]).to_string();
     match dice.below(44) {
         0..=9 => {

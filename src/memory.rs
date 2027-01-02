@@ -106,6 +106,41 @@ pub fn release_unused() {
     }
 }
 
+/// Un bloque de la zona de memoria de este hilo. Al soltarlo, desde cualquier otro, glibc devuelve lo
+/// que quede libre al final de esa zona. `malloc_trim` devuelve los huecos del medio, pero ese final
+/// solo lo recorta en la zona del hilo principal: tras calcular un libro grande quedaban ahí 40 MB.
+pub struct Anchor {
+    _block: Vec<u8>,
+}
+
+impl Anchor {
+    pub fn here() -> Anchor {
+        // Por debajo de 64 KB glibc no mira si sobra memoria; desde `LARGE`, el bloque va aparte.
+        Anchor { _block: Vec::with_capacity(128 << 10) }
+    }
+}
+
+/// Devuelve al sistema las páginas de unos datos que van dentro del programa y ya no se usan.
+pub fn forget(data: &'static [u8]) {
+    #[cfg(target_os = "linux")]
+    {
+        unsafe extern "C" {
+            fn madvise(from: *mut std::ffi::c_void, size: usize, advice: i32) -> i32;
+        }
+        const DONT_NEED: i32 = 4;
+        // Solo páginas enteras, de hasta 64 KB: en las de los bordes hay otros datos.
+        const PAGE: usize = 1 << 16;
+        let (from, to) = (data.as_ptr() as usize, data.as_ptr() as usize + data.len());
+        let (from, to) = (from.next_multiple_of(PAGE), to / PAGE * PAGE);
+        if from < to {
+            // SAFETY: son datos constantes del ejecutable: al volver a leerlos salen de su archivo.
+            unsafe { madvise(from as *mut _, to - from, DONT_NEED) };
+        }
+    }
+    #[cfg(not(target_os = "linux"))]
+    let _ = data;
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

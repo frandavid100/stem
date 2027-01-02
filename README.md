@@ -14,10 +14,10 @@ fidelity to your files behind a simple interface, in English and Spanish.
 
 Install Stem from [FlatPark](https://flatpark.org/apps/io.github.frandavid100.stem/) to get updates
 through your software manager. You can also
-[download the Flatpak](https://github.com/frandavid100/stem/releases/tag/v0.2.0-beta.2) and open it with
+[download the Flatpak](https://github.com/frandavid100/stem/releases/tag/v0.2.0-beta.3) and open it with
 GNOME Software; you then update it by hand. There are packages for x86_64 and for ARM (aarch64).
 [Installation](packaging/INSTALL.md) ·
-[What is new and what is missing](docs/releases/v0.2.0-beta.2.md)
+[What is new and what is missing](docs/releases/v0.2.0-beta.3.md)
 
 There are also experimental builds [for Windows](docs/WINDOWS.md) and [for Mac](docs/MACOS.md), which
 nobody has tried by hand. They are still version 0.1.
@@ -51,6 +51,8 @@ cargo test --release
 ./target/release/stem
 ```
 
+- `packaging/link_start.py` builds Stem as it is published for Linux x86_64: like
+  `cargo build --release`, with the code used at the start put together, which saves 8 MB of memory.
 - `packaging/build-bundle.sh` makes a test Flatpak in `dist/` from the built executable.
 - `STEM_CHECK=list.txt stem` opens, draws and edits every workbook of a list, one path per line, to look for crashes.
 - `STEM_CHECK_BOOKS=list.txt STEM_CHECK_OUT=folder stem` takes each workbook through the whole app: it draws it, retypes some cells, makes random edits, undoes and redoes them, saves, opens the result and compares. A line starting with `FALLO` means something changed that should not have. `STEM_CHECK_LOOK` only leaves a picture of the grid, and `STEM_CHECK_KILL` and `STEM_CHECK_RECOVER` test recovery after killing the app (see `src/gnome/check_books.rs`).

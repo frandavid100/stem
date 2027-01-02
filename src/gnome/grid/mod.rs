@@ -3,8 +3,11 @@
 mod chart_sheets;
 mod edit;
 mod input;
+mod limits;
 mod objects;
+mod outline;
 mod paint;
+mod shapes;
 
 pub use edit::Mode;
 pub use paint::{HASHES, text_width};
@@ -33,6 +36,10 @@ pub enum Event {
     Error(String),
     Context(f64, f64),
     Filter(CellRef, gdk::Rectangle),
+    /// Desplegar la lista de esta celda.
+    List(CellRef, gdk::Rectangle),
+    /// La celda no admite lo que se ha escrito.
+    Refused(stem::limits::Refusal),
     OpenLink(String),
     /// Donde se quieren soltar estas celdas ya hay datos.
     Overwrite(RangeRef, CellRef),
@@ -54,6 +61,7 @@ pub(super) struct Lines {
     sheet: usize,
     pub cols: LineIndex,
     pub rows: LineIndex,
+    pub outline: outline::Outline,
 }
 
 impl Lines {
@@ -63,6 +71,7 @@ impl Lines {
             sheet: si,
             cols: LineIndex::new(&sheet.cols, sheet.default_col_width, MAX_COLS),
             rows: LineIndex::new(&sheet.rows, sheet.default_row_height, MAX_ROWS),
+            outline: outline::Outline::new(sheet),
         }
     }
 
@@ -86,8 +95,10 @@ impl Lines {
 pub(super) struct Geometry {
     pub lines: Rc<Lines>,
     pub z: f64,
-    /// Ancho de los números de fila y alto de las letras de columna.
+    /// Ancho de los números de fila y alto de las letras de columna, con las franjas de los grupos.
     pub head: (f64, f64),
+    /// Ancho y alto de esas franjas, que van por fuera.
+    pub gutter: (f64, f64),
     pub scroll: (f64, f64),
     /// Filas y columnas inmovilizadas.
     pub frozen: (u32, u32),
@@ -182,6 +193,9 @@ mod imp {
         pub lines: RefCell<Option<Rc<Lines>>>,
         pub cf: RefCell<CfCache>,
         pub layouts: RefCell<HashMap<paint::TextKey, pango::Layout>>,
+        /// Las faltas de ortografía que se subrayan, y dónde se han pintado.
+        pub wrong: RefCell<Option<Rc<stem::spelling::Checked>>>,
+        pub underlined: RefCell<Vec<(Rect, String)>>,
         /// Por dónde están los datos de cada imagen. La referencia débil evita que otra ocupe ese sitio.
         pub textures: RefCell<HashMap<usize, (std::sync::Weak<Vec<u8>>, Option<gdk::Texture>)>>,
         /// Las imágenes grandes ya reducidas al tamaño en que se ven, cuando dibuja GTK por sí mismo.
@@ -213,11 +227,26 @@ mod imp {
         pub object: Cell<Option<ObjRef>>,
         /// Rango copiado, con su hoja, hasta que se escriba o se cancele.
         pub copied: RefCell<Option<(u64, Vec<RangeRef>)>>,
+        /// Las próximas celdas que se elijan toman el formato copiado.
+        pub painting: Cell<bool>,
+        /// El aviso de que se está copiando un formato.
+        pub notice: RefCell<Option<adw::Toast>>,
         pub editor: gtk::TextView,
         pub buffer: gtk::TextBuffer,
         pub edit: RefCell<Option<edit::Edit>>,
+        /// Donde se escribe el texto de una forma.
+        pub writer: gtk::TextView,
+        pub writing: RefCell<Option<shapes::Writing>>,
+        /// Pinta la forma sin su texto.
+        pub bare: Cell<bool>,
         pub loading: Cell<bool>,
         pub completion: edit::Completion,
+        /// El mensaje que trae el límite de la celda activa.
+        pub hint: gtk::Label,
+        /// Escribir aunque el límite no lo admita: se ha preguntado.
+        pub anyway: Cell<bool>,
+        /// La tecla con la que se quiso guardar lo escrito.
+        pub leaving: Cell<Option<(gdk::Key, gdk::ModifierType, bool)>>,
     }
 
     impl Default for Grid {
@@ -233,6 +262,8 @@ mod imp {
                 lines: Default::default(),
                 cf: RefCell::new(CfCache::new()),
                 layouts: Default::default(),
+                wrong: Default::default(),
+                underlined: Default::default(),
                 textures: Default::default(),
                 reduced: Default::default(),
                 drawings: Default::default(),
@@ -253,11 +284,19 @@ mod imp {
                 autoscroll: Default::default(),
                 object: Default::default(),
                 copied: Default::default(),
+                painting: Default::default(),
+                notice: Default::default(),
                 editor,
                 buffer,
                 edit: Default::default(),
+                writer: Default::default(),
+                writing: Default::default(),
+                bare: Default::default(),
                 loading: Default::default(),
                 completion: Default::default(),
+                hint: Default::default(),
+                anyway: Default::default(),
+                leaving: Default::default(),
             }
         }
     }
@@ -310,7 +349,9 @@ mod imp {
             grid.set_hexpand(true);
             grid.set_vexpand(true);
             grid.set_overflow(gtk::Overflow::Hidden);
+            grid.setup_hint();
             grid.setup_editor();
+            grid.setup_writer();
             grid.setup_input();
             grid.set_has_tooltip(true);
         }
@@ -323,6 +364,8 @@ mod imp {
             }
             self.completion.dispose();
             self.editor.unparent();
+            self.writer.unparent();
+            self.hint.unparent();
         }
     }
 
@@ -353,20 +396,30 @@ mod imp {
             let grid = self.obj();
             grid.update_adjustments();
             grid.place_editor();
-            // GTK deja a la cuadrícula dar su tamaño a los menús que cuelgan de ella. Sin esto se quedan
-            // con el primero, que es corto, y no se ve la última opción.
+            grid.place_writer();
+            grid.place_hint();
+            // Al menú que se abre sobre la hoja le toca su tamaño aquí: sin esto se quedaría con el primero,
+            // que es corto, y no se vería la última opción.
             std::iter::successors(grid.first_child(), |w| w.next_sibling()).filter_map(|w| w.downcast::<gtk::Popover>().ok()).for_each(|p| p.present());
         }
         fn snapshot(&self, snapshot: &gtk::Snapshot) {
             let grid = self.obj();
             grid.paint(snapshot);
-            if self.editor.is_visible() {
+            if self.editor.is_visible() || self.writer.is_visible() {
                 // El editor no debe tapar las cabeceras cuando su celda queda detrás de ellas.
                 let head = grid.geometry().map_or((0.0, 0.0), |g| g.head);
                 snapshot.push_clip(&rect(head.0, head.1, grid.width() as f64 - head.0, grid.height() as f64 - head.1));
-                grid.snapshot_child(&self.editor, snapshot);
-                grid.paint_editor_border(snapshot);
+                if self.editor.is_visible() {
+                    grid.snapshot_child(&self.editor, snapshot);
+                    grid.paint_editor_border(snapshot);
+                } else {
+                    grid.snapshot_child(&self.writer, snapshot);
+                    grid.paint_bullets(snapshot);
+                }
                 snapshot.pop();
+            }
+            if self.hint.is_visible() {
+                grid.snapshot_child(&self.hint, snapshot);
             }
         }
     }
@@ -424,6 +477,8 @@ impl Grid {
         if state(&doc.borrow()) {
             return false;
         }
+        // Con una forma elegida, el formato es para ella.
+        let (id, params) = self.for_shape(id, &params).map_or((id, params), |change| ("shape.edit", change));
         let result = doc.borrow_mut().run(id, params);
         self.report(result.map(|_| ()))
     }
@@ -453,6 +508,50 @@ impl Grid {
         let copied = on.then(|| self.read(|d| (d.sheet().uid.get(), d.selection().ranges.clone()))).flatten();
         self.imp().copied.replace(copied);
         self.queue_draw();
+    }
+
+    /// Toma el formato de la selección: se lo llevan las próximas celdas que se elijan.
+    pub fn take_format(&self) -> bool {
+        if self.is_editing() && !self.commit(false) {
+            return false;
+        }
+        let Some(doc) = self.doc() else { return false };
+        let taken = doc.borrow_mut().take_format();
+        if let Err(e) = taken {
+            self.emit(Event::Error(e));
+            return false;
+        }
+        self.set_copied(true);
+        self.imp().painting.set(true);
+        self.set_cursor_from_name(Some("crosshair"));
+        true
+    }
+
+    /// El aviso se quita al aplicar el formato o al cancelar.
+    pub fn set_notice(&self, toast: Option<adw::Toast>) {
+        if let Some(old) = self.imp().notice.replace(toast) {
+            old.dismiss();
+        }
+    }
+
+    /// Lo seleccionado toma el formato copiado.
+    pub(super) fn paint_format(&self) {
+        if self.imp().painting.replace(false) {
+            self.set_notice(None);
+            self.set_copied(false);
+            self.run("edit.formatPainter", serde_json::json!({"apply": true}));
+        }
+    }
+
+    pub(super) fn cancel_format(&self) {
+        if self.imp().painting.replace(false) {
+            self.set_notice(None);
+            self.set_copied(false);
+            self.set_cursor_from_name(None);
+            if let Some(doc) = self.doc() {
+                doc.borrow_mut().forget_format(true);
+            }
+        }
     }
 
     /// Vuelve a leer el libro después de un cambio.
@@ -491,10 +590,16 @@ impl Grid {
                 v.set_value(y);
             }
         }
+        if imp.object.get().is_none() {
+            // Se ha deshecho o borrado la forma en la que se escribía.
+            imp.writing.replace(None);
+            imp.writer.set_visible(false);
+        }
         self.update_adjustments();
         self.load_text();
         self.queue_allocate();
         self.describe();
+        self.show_hint();
         self.queue_draw();
     }
 
@@ -506,6 +611,7 @@ impl Grid {
                 let (kind, name) = match object.kind {
                     ObjKind::Chart => (t!("Chart"), d.sheet().charts.iter().find(|c| c.id == object.id).and_then(|c| c.title.as_deref())),
                     ObjKind::Image => (t!("Image"), d.sheet().images.iter().find(|i| i.id == object.id).map(|i| i.alt.as_str())),
+                    ObjKind::Shape => (t!("Shape"), stem::shapes::find(d, object.id).map(|s| s.text.as_str())),
                     _ => (t!("Object"), None),
                 };
                 let object_name = name.map(str::trim).filter(|name| !name.is_empty()).map_or(kind.to_string(), |name| format!("{kind}: {name}"));
@@ -515,7 +621,16 @@ impl Grid {
             }
             let c = d.selection().active;
             let cell = stem::engine::display::cell_text(d.wb(), d.sheet(), c);
-            let cell = if cell.trim().is_empty() { t!("{cell}, empty", cell = c.a1()) } else { format!("{}, {cell}", c.a1()) };
+            let mut cell = if cell.trim().is_empty() { t!("{cell}, empty", cell = c.a1()) } else { format!("{}, {cell}", c.a1()) };
+            // Lo que se ve en la celda sin estar en su texto: el triángulo de la nota y el subrayado.
+            let sheet = d.sheet_index();
+            if let Some(comment) = d.sheet().comments.get(&c) {
+                cell = format!("{cell}. {}", if comment.threaded { t!("It has a comment") } else { t!("It has a note") });
+            }
+            let wrong = self.imp().wrong.borrow().as_ref().map(|w| stem::spelling::mistakes_in(d.wb(), w, sheet, c)).unwrap_or_default();
+            if !wrong.is_empty() {
+                cell = format!("{cell}. {}: {}", t!("Possible spelling mistake"), wrong.join(", "));
+            }
             match d.selection().ranges.last() {
                 // Lo elegido crece sin que cambie la celda activa.
                 Some(range) if range.start != range.end && !d.selection().is_one_merged_cell(d.sheet()) => t!("{from} to {to} selected. {cell}", from = range.start.a1(), to = range.end.a1(), cell = cell),
@@ -551,6 +666,12 @@ impl Grid {
         }
     }
 
+    /// Suelta el libro del que guarda medidas, que va a dejar su sitio a otro.
+    pub fn forget_book(&self) {
+        self.imp().lines.take();
+        self.imp().chart_sheets.take();
+    }
+
     fn lines(&self, wb: &Arc<Workbook>, si: usize, sheet: &Sheet) -> Rc<Lines> {
         let mut cache = self.imp().lines.borrow_mut();
         if let Some(lines) = cache.as_ref().filter(|l| Arc::ptr_eq(&l.wb, wb) && l.sheet == si) {
@@ -575,10 +696,11 @@ impl Grid {
         let scroll = (self.hadj().map_or(0.0, |a| a.value().round()), self.vadj().map_or(0.0, |a| a.value().round()));
         let frozen = sheet.freeze.unwrap_or_default();
         let size = (self.width() as f64, self.height() as f64);
-        let mut g = Geometry { lines, z, head: (0.0, 0.0), scroll, frozen, size };
+        let gutter = lines.outline.size();
+        let mut g = Geometry { lines, z, head: gutter, gutter, scroll, frozen, size };
         if sheet.show_headings {
             let digits = (g.row_at(size.1) + 1).to_string().len().max(3) as f64;
-            g.head = ((digits * 8.0 + 14.0).round(), 24.0);
+            g.head = (gutter.0 + (digits * 8.0 + 14.0).round(), gutter.1 + 24.0);
         }
         g
     }

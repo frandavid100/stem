@@ -2,7 +2,7 @@
 //! celda y la barra de fórmulas.
 use super::paint::REFERENCE_COLORS;
 use super::*;
-use stem::{core::addr::quote_sheet, engine::formula, formula_text};
+use stem::{core::addr::quote_sheet, engine::formula, formula_text, function_help, names, protect};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Mode {
@@ -41,6 +41,12 @@ pub(super) struct Completion {
     names: RefCell<Vec<String>>,
     /// Dónde empieza en el texto el nombre que se completa.
     start: Cell<i32>,
+    /// Si tiene que verse. Aparece un poco después, cuando lo escrito ya está en su sitio.
+    shown: Cell<bool>,
+    /// La firma de la función en la que está el cursor.
+    signature: gtk::Label,
+    /// Lo que hace la función, o lo que se pide en el argumento.
+    about: gtk::Label,
 }
 
 impl Completion {
@@ -49,15 +55,16 @@ impl Completion {
             popover.unparent();
         }
     }
-    pub fn present(&self) {
-        if let Some(popover) = self.popover.borrow().as_ref() {
-            popover.present();
-        }
-    }
+    /// Si se está eligiendo en la lista. La explicación de una función no usa el teclado.
     fn open(&self) -> bool {
-        self.popover.borrow().as_ref().is_some_and(|p| p.is_visible())
+        self.list.get_visible() && self.shown.get()
+    }
+    fn explain(&self, text: Option<&str>) {
+        self.about.set_label(text.unwrap_or_default());
+        self.about.set_visible(text.is_some());
     }
     fn close(&self) {
+        self.shown.set(false);
         if let Some(popover) = self.popover.borrow().as_ref() {
             popover.popdown();
         }
@@ -105,7 +112,16 @@ impl Grid {
                 }
             }
         ));
-        let popover = gtk::Popover::builder().autohide(false).has_arrow(false).can_focus(false).position(gtk::PositionType::Bottom).build();
+        imp.buffer.connect_cursor_position_notify(glib::clone!(
+            #[weak(rename_to = grid)]
+            self,
+            move |_| {
+                if !grid.imp().loading.get() && grid.is_editing() && !grid.imp().completion.open() {
+                    grid.explain();
+                }
+            }
+        ));
+        let popover = gtk::Popover::builder().autohide(false).has_arrow(false).can_focus(false).position(gtk::PositionType::Bottom).halign(gtk::Align::Start).build();
         popover.add_css_class("completion");
         imp.completion.list.set_can_focus(false);
         imp.completion.list.connect_row_activated(glib::clone!(
@@ -113,7 +129,39 @@ impl Grid {
             self,
             move |_, _| grid.accept_completion()
         ));
-        popover.set_child(Some(&imp.completion.list));
+        imp.completion.list.connect_row_selected(glib::clone!(
+            #[weak(rename_to = grid)]
+            self,
+            move |_, row| {
+                let completion = &grid.imp().completion;
+                let name = row.and_then(|r| completion.names.borrow().get(r.index() as usize).cloned());
+                completion.explain(name.and_then(|n| function_help::about(n.strip_suffix('(')?, Document::locale())));
+            }
+        ));
+        for (label, class) in [(&imp.completion.signature, "signature"), (&imp.completion.about, "dim-label")] {
+            label.add_css_class(class);
+            label.set_wrap(true);
+            label.set_xalign(0.0);
+            label.set_width_chars(44);
+            label.set_max_width_chars(44);
+        }
+        let content = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        content.append(&imp.completion.list);
+        content.append(&imp.completion.signature);
+        content.append(&imp.completion.about);
+        popover.set_child(Some(&content));
+        // La explicación tapa celdas: un clic la quita.
+        let click = gtk::GestureClick::new();
+        click.connect_pressed(glib::clone!(
+            #[weak(rename_to = grid)]
+            self,
+            move |_, _, _, _| {
+                if !grid.imp().completion.open() {
+                    grid.imp().completion.close();
+                }
+            }
+        ));
+        content.add_controller(click);
         popover.set_parent(self);
         imp.completion.popover.replace(Some(popover));
     }
@@ -144,7 +192,7 @@ impl Grid {
     }
 
     pub fn is_editing(&self) -> bool {
-        self.imp().edit.borrow().is_some()
+        self.imp().edit.borrow().is_some() || self.is_writing()
     }
 
     pub(super) fn text(&self) -> String {
@@ -183,17 +231,27 @@ impl Grid {
         if !self.is_editing() {
             return self.grab_focus();
         }
+        if self.is_writing() {
+            return self.imp().writer.grab_focus();
+        }
         self.imp().editor.is_visible() && self.imp().editor.grab_focus()
     }
 
-    /// Lo que tiene el teclado en la hoja: la celda en la que se escribe o, si no, la hoja.
+    /// Lo que tiene el teclado en la hoja: la celda o la forma en la que se escribe o, si no, la hoja.
     pub fn keyboard_place(&self) -> gtk::Widget {
+        let writer = &self.imp().writer;
+        if writer.is_visible() {
+            return writer.clone().upcast();
+        }
         let editor = &self.imp().editor;
         if self.is_editing() && editor.is_visible() { editor.clone().upcast() } else { self.clone().upcast() }
     }
 
     /// Empieza a escribir. `clear` quita lo que había, como al teclear sobre una celda.
     pub fn start_edit(&self, mode: Mode, clear: bool) {
+        if self.read(|d| protect::is_locked(d.wb(), d.sheet(), d.selection().active)) == Some(true) {
+            return self.emit(Event::Error(protect::refusal()));
+        }
         self.begin(mode, clear);
         let imp = self.imp();
         imp.editor.grab_focus();
@@ -209,6 +267,7 @@ impl Grid {
         if self.selected_object().is_some() {
             self.clear_object();
         }
+        self.cancel_format();
         self.set_copied(false);
         let original = self.read(|d| d.edit_text(cell)).unwrap_or_default();
         if !clear && original.chars().nth(MAX_PREVIEW).is_some() {
@@ -227,6 +286,16 @@ impl Grid {
         self.emit(Event::Changed);
     }
 
+    /// Escribe algo donde está el cursor, o al final de la celda si no se estaba escribiendo en ella.
+    pub fn insert_text(&self, text: &str) {
+        if !self.is_editing() {
+            self.start_edit(Mode::Edit, false);
+        }
+        let buffer = &self.imp().buffer;
+        buffer.delete_selection(true, true);
+        buffer.insert_at_cursor(text);
+    }
+
     /// Escribe la fecha de hoy donde está el cursor.
     pub(super) fn write_today(&self) {
         let short = self.read(|d| d.region().short_date).unwrap_or("yyyy-mm-dd");
@@ -234,9 +303,7 @@ impl Grid {
         let text = short.replace("yyyy", &now.year().to_string());
         let text = if text.contains("mm") { text.replace("mm", &format!("{:02}", now.month())) } else { text.replace('m', &now.month().to_string()) };
         let text = if text.contains("dd") { text.replace("dd", &format!("{:02}", now.day_of_month())) } else { text.replace('d', &now.day_of_month().to_string()) };
-        let buffer = &self.imp().buffer;
-        buffer.delete_selection(true, true);
-        buffer.insert_at_cursor(&text);
+        self.insert_text(&text);
     }
 
     fn style_editor(&self, cell: CellRef) {
@@ -336,14 +403,24 @@ impl Grid {
     /// Guarda lo escrito. `false` si la fórmula no se entiende: entonces se sigue escribiendo.
     pub fn commit(&self, fill: bool) -> bool {
         let imp = self.imp();
+        self.finish_writing(true);
         let Some((sheet, cell, same, kept)) = imp.edit.borrow().as_ref().map(|e| (e.sheet, e.cell, e.original == self.text(), e.kept)) else { return true };
         let Some(doc) = self.doc() else { return true };
         self.return_to(sheet);
         if !same || fill {
-            let result = doc.borrow_mut().enter(sheet, cell, &self.text(), fill, kept);
-            if let Err(e) = result {
+            let anyway = imp.anyway.take();
+            let result = {
+                let mut doc = doc.borrow_mut();
+                if anyway { doc.enter(sheet, cell, &self.text(), fill, kept).map(|()| None) } else { doc.enter_within_limits(sheet, cell, &self.text(), fill, kept) }
+            };
+            let problem = match result {
+                Ok(None) => None,
+                Ok(Some(refusal)) => Some(Event::Refused(refusal)),
+                Err(e) => Some(Event::Error(e)),
+            };
+            if let Some(problem) = problem {
                 self.refresh();
-                self.emit(Event::Error(e));
+                self.emit(problem);
                 return false;
             }
         }
@@ -351,7 +428,19 @@ impl Grid {
         true
     }
 
+    /// Guarda lo escrito aunque la celda no lo admita, y sigue por donde se iba.
+    pub fn commit_anyway(&self) {
+        let imp = self.imp();
+        imp.anyway.set(true);
+        if !imp.leaving.take().is_some_and(|(key, state, in_cell)| self.editor_key(key, state, in_cell)) || imp.anyway.take() {
+            imp.anyway.set(true);
+            self.commit(false);
+        }
+        imp.anyway.set(false);
+    }
+
     pub fn cancel(&self) {
+        self.finish_writing(false);
         let sheet = self.imp().edit.borrow().as_ref().map(|e| e.sheet);
         if let Some(sheet) = sheet {
             self.return_to(sheet);
@@ -384,6 +473,7 @@ impl Grid {
             (state.contains(gdk::ModifierType::SHIFT_MASK), state.contains(gdk::ModifierType::CONTROL_MASK), state.contains(gdk::ModifierType::ALT_MASK));
         let choosing = imp.completion.open();
         let enter = matches!(key, Key::Return | Key::KP_Enter);
+        imp.leaving.set(Some((key, state, in_cell)));
         match key {
             Key::Escape if choosing => imp.completion.close(),
             Key::Escape => {
@@ -572,7 +662,7 @@ impl Grid {
         imp.completion.close();
     }
 
-    /// Ofrece funciones que empiecen por lo que se está escribiendo.
+    /// Ofrece nombres y funciones que empiecen por lo que se está escribiendo.
     fn suggest(&self) {
         let completion = &self.imp().completion;
         let text = self.text();
@@ -585,37 +675,72 @@ impl Grid {
         let next_is_word = text.chars().nth(cursor as usize).is_some_and(|c| word(&c) || c == '(');
         let after_sheet = start > 0 && matches!(before[start - 1], '!' | '$' | '\'');
         if !text.starts_with('=') || quoted || next_is_word || after_sheet || !prefix.starts_with(char::is_alphabetic) {
-            return completion.close();
+            return self.explain();
         }
-        let found = formula_text::completions(&prefix, Document::locale());
+        // Primero los nombres y las tablas del libro, que son menos y los ha puesto alguien.
+        let mut found = self.read(|d| names::starting_with(d, &prefix)).unwrap_or_default();
+        found.extend(formula_text::completions(&prefix, Document::locale()).into_iter().map(|f| f + "("));
+        found.truncate(8);
         if found.is_empty() {
-            return completion.close();
+            return self.explain();
         }
         while let Some(row) = completion.list.row_at_index(0) {
             completion.list.remove(&row);
         }
-        for (name, _) in &found {
-            let label = gtk::Label::builder().label(name).xalign(0.0).margin_start(6).margin_end(18).build();
+        for name in &found {
+            let label = gtk::Label::builder().label(name.trim_end_matches('(')).xalign(0.0).margin_start(6).margin_end(18).build();
             completion.list.append(&label);
         }
+        completion.names.replace(found);
         completion.list.select_row(completion.list.row_at_index(0).as_ref());
-        completion.names.replace(found.into_iter().map(|f| f.0).collect());
         completion.start.set(start as i32);
-        if let Some(popover) = completion.popover.borrow().as_ref() {
-            popover.set_pointing_to(Some(&self.cursor_rectangle()));
-            popover.popup();
-        }
+        self.show_completion(self.imp().buffer.cursor_position(), true);
     }
 
-    /// El cursor de texto, en coordenadas de la cuadrícula, esté en la celda o en la barra.
-    fn cursor_rectangle(&self) -> gdk::Rectangle {
+    /// Enseña los argumentos de la función en la que está el cursor y qué va en el que toca.
+    fn explain(&self) {
+        let completion = &self.imp().completion;
+        let before: String = self.text().chars().take(self.imp().buffer.cursor_position() as usize).collect();
+        let Some((start, help)) = function_help::inside(&before, Document::locale()) else { return completion.close() };
+        let parts = help.signature.iter().map(|p| {
+            let text = glib::markup_escape_text(&p.text);
+            if p.current { format!("<b>{text}</b>") } else { text.to_string() }
+        });
+        completion.signature.set_markup(&parts.collect::<String>());
+        completion.explain(Some(&help.text));
+        self.show_completion(start as i32, false);
+    }
+
+    /// Enseña la lista o la explicación junto al carácter `offset`.
+    fn show_completion(&self, offset: i32, choosing: bool) {
+        let completion = &self.imp().completion;
+        completion.list.set_visible(choosing);
+        completion.signature.set_visible(!choosing);
+        completion.shown.set(true);
+        // En el primer fotograma se coloca el editor con el texto nuevo; en el segundo ya se sabe dónde va.
+        let placed = Cell::new(false);
+        self.add_tick_callback(move |grid, _| {
+            if !placed.replace(true) {
+                return glib::ControlFlow::Continue;
+            }
+            let completion = &grid.imp().completion;
+            if let Some(popover) = completion.popover.borrow().as_ref().filter(|_| completion.shown.get()) {
+                popover.set_pointing_to(Some(&grid.text_rectangle(offset)));
+                popover.popup();
+            }
+            glib::ControlFlow::Break
+        });
+    }
+
+    /// Un carácter de lo que se escribe, en coordenadas de la cuadrícula, esté en la celda o en la barra.
+    fn text_rectangle(&self, offset: i32) -> gdk::Rectangle {
         let focus = self.root().and_then(|r| r.focus()).and_downcast::<gtk::TextView>();
         let view = focus.unwrap_or_else(|| self.imp().editor.clone());
-        let (cursor, _) = view.cursor_locations(None);
-        let (x, y) = view.buffer_to_window_coords(gtk::TextWindowType::Widget, cursor.x(), cursor.y() + cursor.height());
+        let (cursor, _) = view.cursor_locations(Some(&self.imp().buffer.iter_at_offset(offset)));
+        let (x, y) = view.buffer_to_window_coords(gtk::TextWindowType::Widget, cursor.x(), cursor.y());
         let point = view.compute_point(self, &gtk::graphene::Point::new(x as f32, y as f32));
         let point = point.unwrap_or_else(|| gtk::graphene::Point::new(0.0, 0.0));
-        gdk::Rectangle::new(point.x() as i32, point.y() as i32, 1, 1)
+        gdk::Rectangle::new(point.x() as i32, point.y() as i32, 1, cursor.height())
     }
 
     /// Lo que se está escribiendo ya significa algo sin completarlo: una celda, un nombre o una tabla.
@@ -633,8 +758,18 @@ impl Grid {
         let mut start = buffer.iter_at_offset(imp.completion.start.get());
         let mut end = buffer.iter_at_offset(buffer.cursor_position());
         buffer.delete(&mut start, &mut end);
-        buffer.insert(&mut start, &format!("{name}("));
+        buffer.insert(&mut start, &name);
         buffer.place_cursor(&start);
-        imp.completion.close();
+        self.explain();
+    }
+
+    /// Escribe una función donde está el cursor, o en una fórmula nueva.
+    pub fn insert_function(&self, name: &str) {
+        let editing = self.is_editing();
+        self.start_edit(Mode::Edit, !editing);
+        let buffer = &self.imp().buffer;
+        buffer.delete_selection(true, true);
+        let equals = if self.text().is_empty() { "=" } else { "" };
+        buffer.insert_at_cursor(&format!("{equals}{name}("));
     }
 }

@@ -7,6 +7,7 @@ on:
     branches: [main]
     paths: ['.github/workflows/windows.yml', 'Cargo.toml', 'packaging/windows/**', 'tools/*windows*']
   pull_request:
+    branches: [main]
     paths:
       - '.github/workflows/windows.yml'
       - 'packaging/windows/**'
@@ -125,7 +126,7 @@ jobs:
       - name: Images
         if: always() && matrix.os == 'windows-2022'
         run: |
-          $portable = 'window.png', 'typed.png', 'print.png', 'es_ES ñ/ventana.png' | ForEach-Object { "dist/windows/logs/portable/$_" }
+          $portable = 'window.png', 'typed.png', 'print.png', 'spelling.png', 'es_ES ñ/ventana.png', 'es_ES ñ/preparar.png' | ForEach-Object { "dist/windows/logs/portable/$_" }
           ./tools/show_images.ps1 -Files $portable
       - uses: actions/upload-artifact@v4
         if: always()

@@ -1,5 +1,5 @@
 //! Abrir, guardar, exportar e imprimir.
-use super::ui::{Page, Ui};
+use super::{ahead, ui::{Page, Ui}};
 use adw::prelude::*;
 use gtk::{gio, glib};
 use posy_ui::{
@@ -17,7 +17,7 @@ use stem::{
     t,
 };
 
-fn filters(list: &[(String, &[&str])]) -> gio::ListStore {
+pub(super) fn filters(list: &[(String, &[&str])]) -> gio::ListStore {
     let store = gio::ListStore::new::<gtk::FileFilter>();
     for (name, suffixes) in list {
         let filter = gtk::FileFilter::new();
@@ -75,10 +75,10 @@ async fn read(ui: &Rc<Ui>, path: &Path) -> Option<(Document, Stamp)> {
         ui.busy.start();
         let (from, with) = (path.to_path_buf(), password.clone());
         // Un libro grande tarda: se lee aparte para que la ventana siga respondiendo.
-        let result = gio::spawn_blocking(move || {
-            // Antes de leerlo: si cambia mientras tanto, se sabrá.
-            let stamp = Stamp::of(&from);
-            Document::open(&from, with.as_deref()).map(|doc| (doc, stamp))
+        let started = ahead::take(path).filter(|_| with.is_none());
+        let result = gio::spawn_blocking(move || match started {
+            Some(reading) => reading.join().unwrap_or_else(|e| std::panic::resume_unwind(e)),
+            None => ahead::read(&from, with.as_deref()),
         })
         .await;
         ui.busy.stop();
@@ -174,13 +174,24 @@ fn file_name(path: &Path) -> String {
 /// La carpeta de un libro, para leerla. El portal de Flatpak da a cada archivo una ruta propia y
 /// guarda la de verdad en un atributo.
 fn folder(path: &Path) -> String {
+    short(real(path).parent().unwrap_or(Path::new("")))
+}
+
+/// La ruta de un archivo o de una carpeta, para leerla.
+pub fn shown(path: &Path) -> String {
+    short(&real(path))
+}
+
+fn real(path: &Path) -> PathBuf {
     const REAL: &str = "xattr::document-portal.host-path";
-    let real = gio::File::for_path(path)
+    gio::File::for_path(path)
         .query_info(REAL, gio::FileQueryInfoFlags::NONE, gio::Cancellable::NONE)
         .ok()
         .and_then(|info| info.attribute_as_string(REAL))
-        .map_or_else(|| path.to_path_buf(), |real| PathBuf::from(real.trim_end_matches("\\x00")));
-    let folder = real.parent().unwrap_or(Path::new(""));
+        .map_or_else(|| path.to_path_buf(), |real| PathBuf::from(real.trim_end_matches("\\x00")))
+}
+
+fn short(folder: &Path) -> String {
     match folder.strip_prefix(glib::home_dir()) {
         _ if cfg!(windows) => folder.display().to_string(),
         Ok(inside) if inside.as_os_str().is_empty() => "~".into(),
@@ -315,7 +326,7 @@ async fn write(ui: &Rc<Ui>, page: &Rc<Page>, path: &Path) -> Option<bool> {
     let same = !page.watch.changed();
     let result = {
         let _saving = (page.start_saving(ui), page.watch.saving());
-        let started = page.doc.borrow().start_saving(path);
+        let started = page.doc.borrow_mut().start_saving(path);
         let result = match started {
             Ok(saving) => {
                 let copied = page.backup.has(page.doc.borrow().wb());
@@ -397,39 +408,8 @@ pub async fn may_close_all(ui: &Rc<Ui>) -> bool {
     true
 }
 
-pub fn export_pdf(ui: &Rc<Ui>) {
-    let Some(page) = ui.page() else { return };
-    let ui = ui.clone();
-    glib::spawn_future_local(async move {
-        let name = Path::new(page.doc.borrow().title()).with_extension("pdf");
-        let dialog = gtk::FileDialog::builder().title(t!("Export as PDF")).initial_name(name.to_string_lossy()).filters(&filters(&[("PDF".into(), &["pdf"])])).build();
-        if let Some(path) = dialog.save_future(Some(&ui.window)).await.ok().and_then(|f| f.path())
-        {
-            if !page.grid.commit(false) {
-                return;
-            }
-            let made = page.doc.borrow_mut().pdf();
-            let result = match made {
-                Ok(pdf) => gio::spawn_blocking(move || stem::document::write_pdf(&path, &pdf)).await.unwrap_or_else(|_| Err("panic".into())),
-                Err(e) => Err(e),
-            };
-            ui.toast(&result.map_or_else(|e| e, |()| t!("PDF exported")));
-        }
-    });
-}
-
-pub fn print(ui: &Rc<Ui>) {
-    let ui = ui.clone();
-    glib::spawn_future_local(async move {
-        let Some(done) = ui.run("file.print", json!({"sheets": "active"})) else { return };
-        use base64::Engine;
-        let Some(pdf) = done["base64"].as_str().and_then(|b| base64::engine::general_purpose::STANDARD.decode(b).ok()) else { return };
-        send(&ui, &pdf).await;
-    });
-}
-
 #[cfg(not(any(windows, target_os = "macos")))]
-async fn send(ui: &Rc<Ui>, pdf: &[u8]) {
+pub(super) async fn send(ui: &Rc<Ui>, pdf: &[u8]) {
     let Ok((file, _)) = gio::File::new_tmp(Some("stem-XXXXXX.pdf")) else { return };
     if file.path().is_some_and(|p| std::fs::write(p, pdf).is_ok()) {
         let dialog = gtk::PrintDialog::builder().title(t!("Print")).build();
@@ -445,7 +425,7 @@ async fn send(ui: &Rc<Ui>, pdf: &[u8]) {
 
 /// GTK solo sabe imprimir un PDF en Linux. Aquí se abre con el programa de los PDF, que sí puede.
 #[cfg(any(windows, target_os = "macos"))]
-async fn send(ui: &Rc<Ui>, pdf: &[u8]) {
+pub(super) async fn send(ui: &Rc<Ui>, pdf: &[u8]) {
     let title = ui.page().map(|p| p.doc.borrow().title().to_string()).unwrap_or_default();
     match print_copy(&title, pdf) {
         Ok(path) => match gtk::FileLauncher::new(Some(&gio::File::for_path(path))).launch_future(Some(&ui.window)).await {

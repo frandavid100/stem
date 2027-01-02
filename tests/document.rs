@@ -1,7 +1,17 @@
-use stem::{core::CellRef, document::Document, search};
+use serde_json::json;
+use stem::{
+    core::{CellRef, RangeRef},
+    document::Document,
+    printing::{self, What},
+    search,
+};
 
 fn cell(a1: &str) -> CellRef {
     CellRef::parse(a1).unwrap()
+}
+
+fn range(a1: &str) -> RangeRef {
+    RangeRef::parse(a1).unwrap()
 }
 
 #[test]
@@ -48,17 +58,67 @@ fn old_formats_ask_for_another_file() {
     assert!(!doc.import_only());
 }
 
+/// Las páginas de un PDF.
+fn pages(doc: &Document, what: What) -> usize {
+    let pdf = doc.to_print(what).pdf().unwrap();
+    assert!(pdf.bytes.starts_with(b"%PDF") && !pdf.cut);
+    let text = String::from_utf8_lossy(&pdf.bytes).replace("/Type /Pages", "");
+    text.matches("/Type /Page").count()
+}
+
 #[test]
-fn a_workbook_becomes_a_pdf() {
+fn a_sheet_some_cells_or_the_whole_workbook_become_a_pdf() {
     let mut doc = Document::blank("Prueba".into());
-    doc.enter(0, cell("A1"), "Hola", false, false).unwrap();
-    let path = std::env::temp_dir().join(format!("stem-prueba-{}.pdf", std::process::id()));
-    stem::document::write_pdf(&path, &doc.pdf().unwrap()).unwrap();
-    let bytes = std::fs::read(&path).unwrap();
+    for row in 1..=100 {
+        doc.enter(0, cell(&format!("A{row}")), "Hola", false, false).unwrap();
+    }
+    doc.run("home.insertSheet", serde_json::json!({})).unwrap();
+    doc.enter(1, cell("A1"), "Adiós", false, false).unwrap();
+    assert_eq!(pages(&doc, What::Sheet), 1);
+    assert_eq!(pages(&doc, What::Workbook), 4);
+    doc.run("sheet.activate", serde_json::json!({"sheet": 0})).unwrap();
+    assert_eq!(pages(&doc, What::Sheet), 3);
+    assert_eq!(pages(&doc, What::Cells(vec![range("A1:B3"), range("A9")])), 2);
+    assert!(doc.to_print(What::Chart("No está".into())).pdf().is_err());
+}
+
+#[test]
+fn the_page_of_a_sheet_is_changed_at_once_and_kept_in_its_file() {
+    use stem::model::{Orientation, PrintSettings};
+    let mut doc = Document::blank("Prueba".into());
+    let paper = printing::usual_paper();
+    assert_eq!(doc.sheet().print.paper, paper);
+    assert!(!doc.is_dirty());
+    let before = doc.sheet().print.clone();
+    assert_eq!(printing::changes(&before, &before, false), None);
+    let after = PrintSettings {
+        orientation: Orientation::Landscape,
+        paper: "A3".into(),
+        margins: [0.5, 0.6, 0.7, 0.8, 0.3, 0.3],
+        fit_to: Some((1, 0)),
+        print_area: Some(range("A1:F40")),
+        title_rows: Some((0, 1)),
+        title_cols: Some((0, 0)),
+        header: printing::header("", &["Informe".into(), String::new(), "A & B".into()]),
+        footer: "&CHola".into(),
+        ..before.clone()
+    };
+    doc.run("pageLayout.pageSetup", printing::changes(&before, &after, false).unwrap()).unwrap();
+    assert_eq!(doc.sheet().print, after);
+    // Una hoja nueva va en el papel de la de al lado.
+    doc.run("home.insertSheet", serde_json::json!({})).unwrap();
+    assert_eq!(doc.sheet().print.paper, "A3");
+    doc.run("edit.undo", serde_json::json!({})).unwrap();
+    assert_eq!(doc.wb().sheets.len(), 1);
+
+    let path = std::env::temp_dir().join(format!("stem-pagina-{}.xlsx", std::process::id()));
+    doc.save(&path).unwrap();
+    let again = Document::open(&path, None).unwrap();
     std::fs::remove_file(&path).unwrap();
-    assert!(bytes.starts_with(b"%PDF"));
-    // Imprimir entrega el mismo PDF en base64.
-    assert!(doc.run("file.print", serde_json::json!({"sheets": "active"})).unwrap()["base64"].is_string());
+    assert_eq!(again.sheet().print, after);
+
+    doc.run("pageLayout.pageSetup", printing::changes(&after, &before, false).unwrap()).unwrap();
+    assert_eq!(doc.sheet().print, before);
 }
 
 /// Un libro con «Hola mundo» en A1, con la segunda palabra en negrita y rojo.
@@ -139,6 +199,42 @@ fn only_what_is_listed_is_replaced() {
     assert_eq!(doc.edit_text(at("A1")), "2290");
     assert_eq!(doc.edit_text(at("A2")), "=A2+2");
     assert!(listed.contains(&2) && !listed.contains(&4));
+}
+
+/// Todas las celdas a la vez acaban como una por una, también con su formato; la fórmula que no se
+/// puede leer se queda como estaba.
+#[test]
+fn replacing_in_many_cells_is_as_one_by_one() {
+    let at = |a: &str| CellRef::parse(a).unwrap();
+    let book = || {
+        let mut doc = Document::blank("a".into());
+        for (cell, text) in [("A1", "x1"), ("A2", "=SUM(C1:C2)+1"), ("A3", "1 x"), ("A4", "x15%"), ("A5", "x1/2/2024"), ("B1", "x"), ("B2", "=\"x\"&1"), ("C1", "5"), ("C2", "x7")] {
+            doc.enter(0, at(cell), text, false, false).unwrap();
+        }
+        doc.run("home.numberFormat", serde_json::json!({"range": "C2", "code": "0.00"})).unwrap();
+        doc
+    };
+    for (what, with) in [("x", ""), ("x", "3"), ("1", "1)"), ("x", "$")] {
+        let query = search::Query { text: what.into(), replacing: true, ..Default::default() };
+        let (mut all, mut each) = (book(), book());
+        let found = search::find(all.wb(), &query);
+        let steps = all.state().undo.len();
+        let done = search::replace(&mut all, &query, &found, with);
+        let mut one_by_one = search::Replaced::default();
+        for f in &found {
+            let one = search::replace(&mut each, &query, std::slice::from_ref(f), with);
+            one_by_one.changed += one.changed;
+            one_by_one.left += one.left;
+            one_by_one.reason = one_by_one.reason.or(one.reason);
+        }
+        assert_eq!(done, one_by_one, "{what} por {with}");
+        assert_eq!(all.state().undo.len(), steps + 1);
+        let cells = |doc: &Document| {
+            let sheet = doc.sheet();
+            sheet.cells.iter().map(|(c, cell)| (c, doc.edit_text(c), cell.value.clone(), doc.wb().styles.get(cell.style).num_fmt.clone())).collect::<Vec<_>>()
+        };
+        assert_eq!(cells(&all), cells(&each), "{what} por {with}");
+    }
 }
 
 #[test]
@@ -449,6 +545,331 @@ fn error_bars_are_put_changed_kept_and_removed() {
     std::fs::remove_file(&path).unwrap();
 }
 
+fn sales() -> Document {
+    let mut doc = Document::blank("Prueba".into());
+    for (row, fields) in [["Zona", "Mes", "Ventas"], ["Norte", "Enero", "10"], ["Sur", "Enero", "5"], ["norte", "Febrero", "20"], ["Sur", "Febrero", "7"]].iter().enumerate() {
+        for (col, text) in fields.iter().enumerate() {
+            doc.enter(0, CellRef::new(row as u32, col as u32), text, false, false).unwrap();
+        }
+    }
+    doc
+}
+
+#[test]
+fn subtotals_are_put_redone_and_removed() {
+    use stem::subtotals::{Choice, Function, list, scattered};
+    let mut doc = sales();
+    let found = list(&doc).unwrap();
+    assert!(found.now.is_none() && found.columns[2].numbers && !found.columns[1].numbers);
+    assert!(scattered(doc.wb(), doc.sheet(), found.range, 0));
+    let before = doc.wb().clone();
+    let steps = doc.state().undo.len();
+    let mut choice = Choice { range: found.range, by: 0, function: Function::Sum, columns: vec![2] };
+    doc.put_subtotals(&choice).unwrap();
+    assert_eq!(doc.state().undo.len(), steps + 1);
+    let value = |doc: &Document, a1: &str| doc.sheet().value(cell(a1)).as_f64();
+    assert_eq!([value(&doc, "C4"), value(&doc, "C7"), value(&doc, "C8")], [Some(30.0), Some(12.0), Some(42.0)]);
+    let level = |doc: &Document, row: u32| doc.sheet().rows.get(&row).map_or(0, |r| r.outline);
+    assert_eq!((0..9).map(|r| level(&doc, r)).collect::<Vec<_>>(), [0, 2, 2, 1, 2, 2, 1, 0, 0]);
+
+    // Otra vez, con otra función: sustituyen a los que había.
+    let found = list(&doc).unwrap();
+    let now = found.now.unwrap();
+    assert_eq!((now.by, now.function, now.columns), (0, Function::Sum, vec![2]));
+    (choice.range, choice.function) = (found.range, Function::Count);
+    doc.put_subtotals(&choice).unwrap();
+    assert_eq!([value(&doc, "C4"), value(&doc, "C7"), value(&doc, "C8")], [Some(2.0), Some(2.0), Some(4.0)]);
+    assert_eq!(level(&doc, 1), 2);
+
+    let range = list(&doc).unwrap().range;
+    doc.remove_subtotals(range).unwrap();
+    assert_eq!(list(&doc).unwrap().range.a1(), "A1:C5");
+    assert!((0..9).all(|r| level(&doc, r) == 0));
+    for _ in 0..3 {
+        doc.run("edit.undo", serde_json::json!({})).unwrap();
+    }
+    assert!(stem::engine::outline::max_level(&doc.sheet().rows) == 0 && doc.sheet().used_range() == before.sheet(0).unwrap().used_range());
+    assert_eq!(doc.edit_text(cell("A3")), "Sur");
+}
+
+#[test]
+fn blank_cells_stay_with_the_group_above() {
+    use stem::subtotals::{Choice, Function, list, scattered};
+    let mut doc = Document::blank("Prueba".into());
+    for (a1, text) in [("A1", "Zona"), ("B1", "Ventas"), ("A2", "Norte"), ("B2", "1"), ("B3", "2"), ("A4", "Sur"), ("B4", "3"), ("B5", "4")] {
+        doc.enter(0, cell(a1), text, false, false).unwrap();
+    }
+    let range = list(&doc).unwrap().range;
+    assert!(!scattered(doc.wb(), doc.sheet(), range, 0));
+    doc.put_subtotals(&Choice { range, by: 0, function: Function::Max, columns: vec![1] }).unwrap();
+    assert_eq!(["B4", "B7", "B8"].map(|c| doc.sheet().value(cell(c)).as_f64()), [Some(2.0), Some(4.0), Some(4.0)]);
+}
+
+#[test]
+fn what_was_grouped_or_hidden_before_stays_so() {
+    use serde_json::json;
+    use stem::subtotals::{Choice, Function, list};
+    let mut doc = sales();
+    doc.run("data.sortAscending", json!({"range": "A1:C5", "column": "A"})).unwrap();
+    doc.run("data.group", json!({"rows": "2:5"})).unwrap();
+    doc.run("home.hideRows", json!({"rows": "3:3"})).unwrap();
+    let range = list(&doc).unwrap().range;
+    doc.put_subtotals(&Choice { range, by: 0, function: Function::Sum, columns: vec![2] }).unwrap();
+    // Lo que se cierra por sus subtotales sí se enseña al quitarlos.
+    doc.run("data.hideDetail", json!({"rows": "5:6", "level": 3})).unwrap();
+    let range = list(&doc).unwrap().range;
+    doc.remove_subtotals(range).unwrap();
+    let rows = &doc.sheet().rows;
+    assert!((1..5).all(|r| rows[&r].outline == 1), "{rows:?}");
+    assert_eq!((0..6).filter(|r| doc.sheet().is_row_hidden(*r)).collect::<Vec<_>>(), [2]);
+}
+
+#[test]
+fn closed_subtotals_are_shown_when_put_again_and_calculated_once() {
+    use serde_json::json;
+    use stem::subtotals::{Choice, Function, list};
+    let mut doc = Document::blank("Prueba".into());
+    for row in 0..3000u32 {
+        for (col, text) in [(0, if row == 0 { "Zona".into() } else { format!("Zona {}", row / 2) }), (1, if row == 0 { "Ventas".into() } else { row.to_string() })] {
+            doc.enter(0, CellRef::new(row, col), &text, false, false).unwrap();
+        }
+    }
+    let choice = |range| Choice { range, by: 0, function: Function::Sum, columns: vec![1] };
+    let range = list(&doc).unwrap().range;
+    let start = std::time::Instant::now();
+    doc.put_subtotals(&choice(range)).unwrap();
+    let first = start.elapsed();
+    doc.run("data.showLevels", json!({"rows": 2})).unwrap();
+    assert!(doc.sheet().is_row_hidden(1) && !doc.sheet().is_row_hidden(2));
+    let range = list(&doc).unwrap().range;
+    let start = std::time::Instant::now();
+    doc.put_subtotals(&choice(range)).unwrap();
+    // Si cada grupo se enseña por separado, tarda unas treinta veces más que la primera vez.
+    assert!(start.elapsed() < first * 15, "{first:?} y {:?}", start.elapsed());
+    let range = list(&doc).unwrap().range;
+    assert!((range.start.row..=range.end.row).all(|r| !doc.sheet().is_row_hidden(r)));
+    doc.remove_subtotals(range).unwrap();
+    assert_eq!(list(&doc).unwrap().range.a1(), "A1:B3000");
+}
+
+/// Cuánto tarda en listas largas: `cargo test --release subtotals_speed -- --ignored --nocapture`.
+#[test]
+#[ignore]
+fn subtotals_speed() {
+    use stem::subtotals::{Choice, Function, list};
+    for (rows, groups) in [(2000u32, 200u32), (20000, 200), (20000, 2000)] {
+        let mut text = String::from("a,b,c\n");
+        for i in 0..rows {
+            text += &format!("n{:05},{i},{}\n", i / (rows / groups), i * 2);
+        }
+        let mut doc = Document::from_bytes("x.csv".as_ref(), text.as_bytes(), None).unwrap();
+        let range = list(&doc).unwrap().range;
+        let t = std::time::Instant::now();
+        doc.put_subtotals(&Choice { range, by: 0, function: Function::Sum, columns: vec![1, 2] }).unwrap();
+        println!("{rows} filas, {groups} grupos: {} ms", t.elapsed().as_millis());
+    }
+}
+
+#[test]
+fn a_color_rule_changes_without_touching_the_others() {
+    use stem::{
+        core::RangeRef,
+        engine::cf::CfCache,
+        model::{CfOperator, CfRule, CfValueKind},
+        rules::{self, Choice, When},
+    };
+    let path = std::env::temp_dir().join(format!("stem-reglas-{}.xlsx", std::process::id()));
+    let mut doc = Document::blank("Prueba".into());
+    for (i, n) in [3, 5, 8, 10].iter().enumerate() {
+        doc.enter(0, CellRef::new(i as u32, 0), &n.to_string(), false, false).unwrap();
+    }
+    let ranges = |text: &str| rules::read_ranges(text).unwrap();
+    let choice = |when, a: &str| Choice { when, values: [a.into(), String::new()], count: 2, period: "today".into(), style: rules::styles()[2].1.clone() };
+    let lit = |doc: &Document| {
+        let mut cache = CfCache::new();
+        (0..4).map(|r| cache.look(doc.wb(), 0, CellRef::new(r, 0)).is_some_and(|l| l.style.is_some())).collect::<Vec<_>>()
+    };
+    let area = ranges("A1:A4");
+    let less = doc.rule_of(&choice(When::Is(CfOperator::Less), "5"), cell("A1"), &area, None).unwrap();
+    doc.add_rule(area.clone(), less).unwrap();
+    assert_eq!(lit(&doc), [true, false, false, false]);
+    doc.add_rule(ranges("A1:A4"), rules::bars()[0].1.clone()).unwrap();
+    doc.add_rule(ranges("A1:A4"), rules::scales()[0].1.clone()).unwrap();
+    doc.add_rule(ranges("A1:A4"), rules::dots(true)).unwrap();
+    assert!(doc.rule_of(&choice(When::Contains, ""), cell("A1"), &area, None).is_err());
+    assert!(doc.rule_of(&choice(When::Formula, "=A1>("), cell("A1"), &area, None).is_err());
+    assert!(rules::read_ranges("hola!").is_err());
+    doc.save(&path).unwrap();
+    let mut doc = Document::open(&path, None).unwrap();
+    let before = doc.sheet().cond_formats.clone();
+    let order: Vec<_> = doc.rules().iter().map(|(_, r)| doc.describe_rule(r)).collect();
+    assert_eq!(order.len(), 4);
+
+    // Una regla leída de un archivo ofrece el mismo color con el que se creó.
+    let (index, rule) = doc.rules().into_iter().next_back().map(|(i, r)| (i, r.clone())).unwrap();
+    let was = doc.rule_choice(&rule).unwrap();
+    assert_eq!((was.when, was.values[0].as_str(), &was.style), (When::Is(CfOperator::Less), "5", &rules::styles()[2].1));
+
+    // Cambiar los límites de una no toca las demás, y se deshace de una vez.
+    let new = doc.rule_of(&Choice { values: ["9".into(), String::new()], ..was }, cell("A1"), &area, Some(&rule)).unwrap();
+    doc.change_rule(index, area.clone(), new).unwrap();
+    assert_eq!(lit(&doc), [true, true, true, false]);
+    let others = |list: &[stem::model::CondFormat]| list.iter().enumerate().filter(|(i, _)| *i != index).map(|(_, r)| r.clone()).collect::<Vec<_>>();
+    assert_eq!(others(&doc.sheet().cond_formats), others(&before));
+    doc.run("edit.undo", serde_json::json!({})).unwrap();
+    assert_eq!(doc.sheet().cond_formats, before);
+
+    // Otro color conserva el eje y los límites de las barras.
+    let bars = doc.rules().into_iter().find(|(_, r)| matches!(r.rule, CfRule::DataBar { .. })).map(|(i, r)| (i, r.clone())).unwrap();
+    let CfRule::DataBar { look, max, .. } = &bars.1.rule else { unreachable!() };
+    assert!(look.as_ref().is_some_and(|l| l.auto_min && l.negative.is_some()));
+    let CfRule::DataBar { look: kept, max: kept_max, .. } = rules::recolored(&bars.1.rule, &rules::bars()[1].1) else { unreachable!() };
+    assert_eq!((&kept, &kept_max), (look, max));
+    assert_eq!(*max, CfValueKind::Max);
+
+    // Una fórmula sigue mirando lo mismo al cambiar las celdas.
+    let formula = doc.rule_of(&choice(When::Formula, "=A1>$A$2"), cell("A1"), &ranges("A2:A4"), None).unwrap();
+    assert!(matches!(&formula, CfRule::Expression { formula, .. } if formula == "A2>$A$2"), "{formula:?}");
+    let count = doc.rules().len();
+    doc.add_rule(vec![RangeRef::parse("A2:A4").unwrap()], formula).unwrap();
+    assert_eq!(doc.rules()[0].1.priority, 1);
+    let first = doc.rules()[0].0;
+    doc.remove_rule(first).unwrap();
+    assert_eq!(doc.rules().len(), count);
+    std::fs::remove_file(&path).unwrap();
+}
+
+fn filled(rows: &[&[&str]]) -> Document {
+    let mut doc = Document::blank("Prueba".into());
+    for (r, row) in rows.iter().enumerate() {
+        for (c, text) in row.iter().enumerate() {
+            doc.enter(0, CellRef::new(r as u32, c as u32), text, false, false).unwrap();
+        }
+    }
+    doc
+}
+
+fn shown(doc: &Document, range: &str) -> Vec<String> {
+    stem::core::RangeRef::parse(range).unwrap().iter().map(|c| doc.sheet().value(c).display()).collect()
+}
+
+fn select(doc: &mut Document, range: &str) {
+    let range = stem::core::RangeRef::parse(range).unwrap();
+    doc.select(&[range], range.start);
+}
+
+#[test]
+fn rows_are_sorted_whole_by_several_columns() {
+    let mut doc = filled(&[&["Zona", "Kilos"], &["Sur", "1"], &["Norte", "2"], &["Sur", "3"]]);
+    // Con solo una columna seleccionada, las de al lado van con ella.
+    select(&mut doc, "A1:A4");
+    let block = doc.block().unwrap();
+    assert!(block.header);
+    let range = block.beside.unwrap();
+    assert_eq!(range.a1(), "A1:B4");
+    doc.sort(range, true, &[(0, false), (1, true)]).unwrap();
+    assert_eq!(shown(&doc, "A1:B4"), ["Zona", "Kilos", "Norte", "2", "Sur", "3", "Sur", "1"]);
+    doc.run("data.sortDescending", serde_json::json!({})).unwrap();
+    assert_eq!(shown(&doc, "A2:B4"), ["Sur", "3", "Sur", "1", "Norte", "2"]);
+    doc.run("edit.undo", serde_json::json!({"steps": 2})).unwrap();
+    assert_eq!(shown(&doc, "A2:B4"), ["Sur", "1", "Norte", "2", "Sur", "3"]);
+}
+
+#[test]
+fn a_table_without_its_duplicates_has_no_empty_rows() {
+    let mut doc = filled(&[&["Fruta", "Kilos", "Doble"], &["Pera", "3", "=B2*2"], &["pera", "3", "=B3*2"], &["Uva", "5", "=B4*2"], &["Total", "", "=SUM(C2:C4)"]]);
+    doc.run("insert.table", serde_json::json!({"range": "A1:C4"})).unwrap();
+    select(&mut doc, "A2");
+    let block = doc.block().unwrap();
+    assert_eq!(block.range.a1(), "A1:C4");
+    assert_eq!(doc.drop_duplicates(block.range, block.header, &[0, 1]).unwrap(), 1);
+    assert_eq!(doc.sheet().tables[0].range.a1(), "A1:C3");
+    assert_eq!(shown(&doc, "A2:C4"), ["Pera", "3", "6", "Uva", "5", "10", "Total", "", "16"]);
+    doc.run("edit.undo", serde_json::json!({})).unwrap();
+    assert_eq!(doc.sheet().tables[0].range.a1(), "A1:C4");
+    assert_eq!(shown(&doc, "A5:C5"), ["Total", "", "22"]);
+}
+
+#[test]
+fn splitting_texts_writes_over_nothing_and_keeps_codes() {
+    let mut doc = filled(&[&["'Gil; 007; +34 600", "antes"], &["12", "x"], &["'Ruiz; 5; =A1", "después"]]);
+    select(&mut doc, "A1:A3");
+    assert_eq!(stem::tidy::guess_separator(&doc.texts()), Some(";"));
+    doc.split_texts(";").unwrap();
+    assert_eq!(shown(&doc, "A1:D3"), ["Gil", "007", "+34 600", "antes", "12", "", "", "x", "Ruiz", "5", "=A1", "después"]);
+    assert_eq!(doc.sheet().value(cell("B3")).as_f64(), Some(5.0));
+    doc.run("edit.undo", serde_json::json!({})).unwrap();
+    assert_eq!(shown(&doc, "A3:B3"), ["Ruiz; 5; =A1", "después"]);
+    // Si hay sitio, no se inserta nada.
+    select(&mut doc, "B1");
+    doc.enter(0, cell("B1"), "a|b", false, false).unwrap();
+    doc.split_texts("|").unwrap();
+    assert_eq!(shown(&doc, "B1:C1"), ["a", "b"]);
+    // Nada acaba escondido dentro de unas celdas combinadas.
+    let mut doc = filled(&[&["a b", "", "x"], &["c d", "", ""]]);
+    doc.run("home.mergeCells", serde_json::json!({"range": "B2:C2"})).unwrap();
+    select(&mut doc, "A1:A2");
+    doc.split_texts(" ").unwrap();
+    assert_eq!((shown(&doc, "A1:B2"), doc.sheet().merges.clone()), (["a", "b", "c", "d"].map(String::from).to_vec(), vec![RangeRef::parse("C2:D2").unwrap()]));
+    doc.run("home.mergeCells", serde_json::json!({"range": "A1:B1"})).unwrap();
+    select(&mut doc, "A1");
+    assert!(doc.enter(0, cell("A1"), "a b", false, false).is_ok() && doc.split_texts(" ").is_err());
+}
+
+#[test]
+fn a_format_can_be_applied_again() {
+    let mut doc = filled(&[&["a", "b"], &["c", "d"]]);
+    select(&mut doc, "A1");
+    doc.run("home.bold", serde_json::json!({"on": true})).unwrap();
+    doc.take_format().unwrap();
+    select(&mut doc, "B1");
+    doc.run("edit.formatPainter", serde_json::json!({"apply": true})).unwrap();
+    select(&mut doc, "A2:B2");
+    doc.repeat(1).unwrap();
+    let bold = |doc: &Document, at| doc.wb().styles.get(doc.sheet().style_id(cell(at))).font.bold;
+    assert!(["B1", "A2", "B2"].iter().all(|at| bold(&doc, at)));
+    doc.run("edit.undo", serde_json::json!({})).unwrap();
+    assert!(bold(&doc, "B1") && !bold(&doc, "A2"));
+    // Al escribir o pegar otra cosa se suelta el libro de entonces.
+    doc.run("home.insertRows", serde_json::json!({})).unwrap();
+    doc.run("data.filter", serde_json::json!({})).unwrap();
+    assert!(doc.session.format_painter.is_none());
+}
+
+/// Se enseña con lo que trae el archivo, y nada se cambia hasta tener los resultados de verdad.
+#[test]
+fn a_book_with_many_formulas_is_shown_before_it_is_calculated() {
+    let path = std::env::temp_dir().join(format!("stem-muchas-{}.xlsx", std::process::id()));
+    let mut doc = Document::blank("Muchas".into());
+    doc.enter(0, cell("A1"), "1", false, false).unwrap();
+    doc.run("cell.set", serde_json::json!({"cell": "C1", "input": "suelta"})).unwrap();
+    doc.run("selection.set", serde_json::json!({"range": "A2:A25000"})).unwrap();
+    doc.enter(0, cell("A2"), "=A1+1", true, false).unwrap();
+    doc.save(&path).unwrap();
+    // Otro programa dejó un resultado sin poner al día.
+    let wrong = {
+        let mut wb = stem::model::Workbook::clone(doc.wb());
+        let sheet = wb.sheet_mut(0).unwrap();
+        sheet.cells.get_mut(cell("A24999")).unwrap().value = stem::core::Value::Number(7.0);
+        stem::engine::io::save_bytes(&wb, path.to_str().unwrap()).unwrap()
+    };
+    std::fs::write(&path, wrong).unwrap();
+
+    let mut soon = Document::open_soon(&path, None).unwrap();
+    assert_eq!(soon.sheet().value(cell("A24999")).as_f64(), Some(7.0), "lo que dice el archivo");
+    assert!(!soon.is_dirty());
+    soon.enter(0, cell("A1"), "11", false, false).unwrap();
+    assert_eq!(soon.sheet().value(cell("A24999")).as_f64(), Some(25009.0));
+    assert_eq!(soon.edit_text(cell("C1")), "suelta");
+    soon.run("edit.undo", serde_json::json!({})).unwrap();
+    assert!(!soon.is_dirty());
+
+    let now = Document::open(&path, None).unwrap();
+    std::fs::remove_file(&path).unwrap();
+    assert!(**now.wb() == **soon.wb() || now.sheet().cells == soon.sheet().cells);
+    assert!(!now.is_dirty() && !now.session.is_calculating());
+}
+
 /// Ni los libros nuevos ni las hojas que se añaden salen siempre en papel Carta.
 #[test]
 fn what_states_no_paper_goes_on_the_usual_one() {
@@ -463,4 +884,16 @@ fn what_states_no_paper_goes_on_the_usual_one() {
     assert_eq!(doc.sheet().print.paper, "A3", "el de la hoja en la que se estaba");
     let csv = Document::from_bytes(std::path::Path::new("datos.csv"), b"a,b\n1,2\n", None).unwrap();
     assert_eq!(csv.sheet().print.paper, usual);
+}
+
+/// Una nota en su lugar borraría las respuestas.
+#[test]
+fn a_comment_with_replies_is_not_edited_as_a_note() {
+    let mut doc = Document::blank("Prueba".into());
+    assert_eq!(doc.note(cell("C5")).as_deref(), Some(""));
+    doc.run("review.newNote", json!({"cell": "C5", "text": "Una nota"})).unwrap();
+    assert_eq!(doc.note(cell("C5")).as_deref(), Some("Una nota"));
+    doc.run("review.newComment", json!({"cell": "D5", "text": "¿Incluye el agua?", "author": "Ana"})).unwrap();
+    doc.run("review.replyComment", json!({"cell": "D5", "text": "Sí", "author": "Luis"})).unwrap();
+    assert_eq!(doc.note(cell("D5")), None);
 }

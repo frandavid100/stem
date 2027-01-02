@@ -1,0 +1,2 @@
+data/dictionaries/*.aff -diff
+data/dictionaries/*.dic -diff

@@ -6,6 +6,7 @@ use stem::{
     glide::Edges,
     look::{self, Look, Rgb},
     model::{BorderLine, BorderStyle, Color, Font, GradientPath, HAlign, RichText, Underline, VAlign, VertAlign},
+    spelling::Checked,
 };
 
 thread_local! {
@@ -89,7 +90,7 @@ pub(super) struct Palette {
     pub ink: gdk::RGBA,
     line: gdk::RGBA,
     head: gdk::RGBA,
-    head_text: gdk::RGBA,
+    pub head_text: gdk::RGBA,
     head_line: gdk::RGBA,
 }
 
@@ -346,6 +347,7 @@ impl Grid {
     }
 
     pub(super) fn paint(&self, s: &gtk::Snapshot) {
+        self.imp().underlined.borrow_mut().clear();
         let p = self.palette();
         let (w, h) = (self.width() as f64, self.height() as f64);
         s.append_color(&p.paper, &rect(0.0, 0.0, w, h));
@@ -371,8 +373,9 @@ impl Grid {
         if g.frozen.0 > 0 {
             s.append_color(&edge, &rect(g.head.0, g.head.1 + fh - 1.0, w, 1.0));
         }
-        if sh.show_headings {
+        if g.head != (0.0, 0.0) {
             self.paint_headings(s, &g, &p, &doc);
+            self.paint_outline(s, &g, &p);
         }
     }
 
@@ -385,7 +388,7 @@ impl Grid {
         // Una tabla estrecha se ve más grande; una ancha enseña solo su comienzo.
         let used = sh.used_range().map_or(0.0, |r| lines.cols.start(r.end.col + 1));
         let z = (width / used.max(1.0)).clamp(0.28, 0.45);
-        let g = Geometry { lines, z, head: (0.0, 0.0), scroll: (0.0, 0.0), frozen: (0, 0), size: (width, height) };
+        let g = Geometry { lines, z, head: (0.0, 0.0), gutter: (0.0, 0.0), scroll: (0.0, 0.0), frozen: (0, 0), size: (width, height) };
         let s = gtk::Snapshot::new();
         let p = self.palette();
         s.append_color(&p.paper, &rect(0.0, 0.0, width, height));
@@ -615,6 +618,7 @@ impl Grid {
                 }
             }
             self.draw_text(s, &layout, x, y, &color, &c.area);
+            self.paint_mistakes(pane, c, &layout, (x, y), &c.area);
             return;
         }
         // En vertical, cada letra va en su línea.
@@ -739,7 +743,66 @@ impl Grid {
             _ => left + PAD * z + indent,
         };
         let y = vertical(height).max(y0.min(vertical(height) + height));
-        self.draw_text(s, &layout, x, if height > h { y0 + h - height } else { y }, &color, &rect(from, y0, to - from, h));
+        let (y, clip) = (if height > h { y0 + h - height } else { y }, rect(from, y0, to - from, h));
+        self.draw_text(s, &layout, x, y, &color, &clip);
+        if turn == 0 {
+            self.paint_mistakes(pane, c, &layout, (x, y), &clip);
+        }
+    }
+
+    /// Subraya las faltas de ortografía, o deja de hacerlo.
+    pub fn underline(&self, wrong: Option<Rc<Checked>>) {
+        if let Some(wrong) = &wrong
+            && self.imp().wrong.borrow().as_ref().is_some_and(|w| w.wrong == wrong.wrong)
+        {
+            return drop(self.imp().wrong.replace(Some(wrong.clone())));
+        }
+        if self.imp().wrong.replace(wrong.clone()).is_some() || wrong.is_some() {
+            self.queue_draw();
+        }
+    }
+
+    /// La falta que está subrayada en ese punto.
+    pub fn underlined_at(&self, x: f64, y: f64) -> Option<String> {
+        let point = gtk::graphene::Point::new(x as f32, y as f32);
+        self.imp().underlined.borrow().iter().find(|(r, _)| r.contains_point(&point)).map(|(_, word)| word.clone())
+    }
+
+    /// Una línea roja en zigzag debajo de cada falta, como en Leaf.
+    fn paint_mistakes(&self, pane: &Pane, c: &Painted, layout: &pango::Layout, (x, y): (f64, f64), clip: &Rect) {
+        let wrong = self.imp().wrong.borrow();
+        // La hoja pequeña no lleva cabeceras, ni faltas.
+        let Some(wrong) = wrong.as_ref().filter(|_| pane.g.head.1 > 0.0).and_then(|w| w.wrong.get(pane.si)).filter(|w| !w.is_empty()) else { return };
+        if pane.sh.cell(c.cell).is_none_or(|cell| cell.formula.is_some()) {
+            return;
+        }
+        let (text, scale) = (layout.text(), pango::SCALE as f64);
+        let (x, y) = (x.round(), y.round());
+        let wave = 2.0 * (pane.g.z.clamp(0.7, 1.6));
+        for at in stem::spelling::mistakes(&text, wrong) {
+            let (a, b) = (layout.index_to_pos(at.start as i32), layout.index_to_pos(at.end as i32));
+            // Una palabra partida entre dos líneas se subraya hasta el final de la primera.
+            let end = if b.y() == a.y() { b.x() as f64 / scale } else { layout.pixel_size().0 as f64 };
+            let from = x + a.x() as f64 / scale;
+            let mut line = layout.iter();
+            while line.index() + line.line_readonly().map_or(0, |l| l.length()) <= at.start as i32 && line.next_line() {}
+            let base = y + line.baseline() as f64 / scale;
+            let (to, top) = (x + end, base + 1.0);
+            let path = gsk::PathBuilder::new();
+            path.move_to(from as f32, (top + wave) as f32);
+            let mut at_x = from;
+            let mut up = true;
+            while at_x < to {
+                at_x = (at_x + wave).min(to);
+                path.line_to(at_x as f32, if up { top } else { top + wave } as f32);
+                up = !up;
+            }
+            pane.s.push_clip(clip);
+            pane.s.append_stroke(&path.to_path(), &gsk::Stroke::new(1.0), &rgba([0xe0, 0x1b, 0x24], 1.0));
+            pane.s.pop();
+            let area = rect(from, y + a.y() as f64 / scale, to - from, a.height() as f64 / scale + wave);
+            self.imp().underlined.borrow_mut().push((area, text[at].to_string()));
+        }
     }
 
     fn draw_text(&self, s: &gtk::Snapshot, layout: &pango::Layout, x: f64, y: f64, color: &gdk::RGBA, clip: &Rect) {
@@ -802,7 +865,11 @@ impl Grid {
     }
 
     fn paint_filter_button(&self, pane: &Pane, cell: CellRef, active: bool) {
-        let r = filter_button_rect(pane.g, pane.sh, cell);
+        self.paint_arrow(pane, filter_button_rect(pane.g, pane.sh, cell), active);
+    }
+
+    /// Un botón de la hoja que despliega algo.
+    fn paint_arrow(&self, pane: &Pane, r: Rect, active: bool) {
         let shape = gsk::RoundedRect::from_rect(r, 4.0);
         pane.s.push_rounded_clip(&shape);
         let color = if active { pane.p.accent } else { pane.p.head };
@@ -908,6 +975,13 @@ impl Grid {
                 s.pop();
             }
         }
+        if let Some((_, r)) = self.list_button(g, doc).filter(|(c, _)| !behind(&RangeRef::cell(*c))) {
+            self.paint_arrow(pane, r, false);
+            // Sobre una celda vacía, el gris del botón casi no se distingue.
+            s.push_rounded_clip(&gsk::RoundedRect::from_rect(r, 4.0));
+            s.append_color(&gdk::RGBA::new(p.ink.red(), p.ink.green(), p.ink.blue(), 0.1), &r);
+            s.pop();
+        }
         let dashed = |r: &Rect, color: &gdk::RGBA| {
             let path = gsk::PathBuilder::new();
             path.add_rect(&rect(r.x() as f64 - 0.5, r.y() as f64 - 0.5, r.width() as f64, r.height() as f64));
@@ -937,6 +1011,9 @@ impl Grid {
 
     fn paint_headings(&self, s: &gtk::Snapshot, g: &Geometry, p: &Palette, doc: &Document) {
         let (w, h) = g.size;
+        // Las letras y los números van por dentro de las franjas de los grupos.
+        let (left, top) = g.gutter;
+        let (wide, high) = (g.head.0 - left, g.head.1 - top);
         s.append_color(&p.head, &rect(0.0, 0.0, w, g.head.1));
         s.append_color(&p.head, &rect(0.0, 0.0, g.head.0, h));
         let ranges = &doc.selection().ranges;
@@ -944,55 +1021,58 @@ impl Grid {
         let strong = gdk::RGBA::new(p.accent.red(), p.accent.green(), p.accent.blue(), 0.38);
         let show = self.imp().object.get().is_none();
         // Donde hay columnas o filas ocultas, la línea que separa las letras o los números es doble.
-        let hidden = |index: &LineIndex, line: u32| index.start(line + 1) <= index.start(line);
+        // Las de un grupo cerrado ya las señala su botón.
+        let hidden = |index: &LineIndex, line: u32| {
+            index.start(line + 1) <= index.start(line) && !g.lines.outline.closes(std::ptr::eq(index, &g.lines.rows), line)
+        };
         let mark = gdk::RGBA::new(p.ink.red(), p.ink.green(), p.ink.blue(), 0.6);
         for (area, rows, cols) in g.panes() {
             let (ax, ay) = (area.x() as f64, area.y() as f64);
-            s.push_clip(&rect(ax, 0.0, area.width() as f64, g.head.1));
+            s.push_clip(&rect(ax, top, area.width() as f64, high));
             for col in g.lines.cols.visible(cols.0, cols.1) {
                 let (x0, x1) = (g.x(col), g.x_end(col));
                 let on = show && ranges.iter().any(|r| r.start.col <= col && col <= r.end.col);
                 let whole = on && ranges.iter().any(|r| r.is_full_cols() && r.start.col <= col && col <= r.end.col);
                 if on {
-                    s.append_color(if whole { &strong } else { &tint }, &rect(x0, 0.0, x1 - x0, g.head.1));
+                    s.append_color(if whole { &strong } else { &tint }, &rect(x0, top, x1 - x0, high));
                 }
                 if col + 1 < MAX_COLS && hidden(&g.lines.cols, col + 1) {
-                    s.append_color(&mark, &rect(x1 - 3.0, 3.0, 1.5, g.head.1 - 6.0));
+                    s.append_color(&mark, &rect(x1 - 3.0, top + 3.0, 1.5, high - 6.0));
                 } else {
-                    s.append_color(&p.head_line, &rect(x1 - 1.0, 5.0, 1.0, g.head.1 - 10.0));
+                    s.append_color(&p.head_line, &rect(x1 - 1.0, top + 5.0, 1.0, high - 10.0));
                 }
                 if col > 0 && hidden(&g.lines.cols, col - 1) {
-                    s.append_color(&mark, &rect(x0 + 1.0, 3.0, 1.5, g.head.1 - 6.0));
+                    s.append_color(&mark, &rect(x0 + 1.0, top + 3.0, 1.5, high - 6.0));
                 }
                 let layout = self.heading(col_to_letters(col), on);
                 let (tw, th) = layout.pixel_size();
                 let color = if on { p.ink } else { p.head_text };
                 if x1 - x0 > 6.0 {
-                    self.draw_text(s, &layout, x0 + (x1 - x0 - tw as f64) / 2.0, (g.head.1 - th as f64) / 2.0, &color, &rect(x0, 0.0, x1 - x0, g.head.1));
+                    self.draw_text(s, &layout, x0 + (x1 - x0 - tw as f64) / 2.0, top + (high - th as f64) / 2.0, &color, &rect(x0, top, x1 - x0, high));
                 }
             }
             s.pop();
-            s.push_clip(&rect(0.0, ay, g.head.0, area.height() as f64));
+            s.push_clip(&rect(left, ay, wide, area.height() as f64));
             for row in g.lines.rows.visible(rows.0, rows.1) {
                 let (y0, y1) = (g.y(row), g.y_end(row));
                 let on = show && ranges.iter().any(|r| r.start.row <= row && row <= r.end.row);
                 let whole = on && ranges.iter().any(|r| r.is_full_rows() && r.start.row <= row && row <= r.end.row);
                 if on {
-                    s.append_color(if whole { &strong } else { &tint }, &rect(0.0, y0, g.head.0, y1 - y0));
+                    s.append_color(if whole { &strong } else { &tint }, &rect(left, y0, wide, y1 - y0));
                 }
                 if row + 1 < MAX_ROWS && hidden(&g.lines.rows, row + 1) {
-                    s.append_color(&mark, &rect(5.0, y1 - 3.0, g.head.0 - 10.0, 1.5));
+                    s.append_color(&mark, &rect(left + 5.0, y1 - 3.0, wide - 10.0, 1.5));
                 } else {
-                    s.append_color(&p.head_line, &rect(8.0, y1 - 1.0, g.head.0 - 16.0, 1.0));
+                    s.append_color(&p.head_line, &rect(left + 8.0, y1 - 1.0, wide - 16.0, 1.0));
                 }
                 if row > 0 && hidden(&g.lines.rows, row - 1) {
-                    s.append_color(&mark, &rect(5.0, y0 + 1.0, g.head.0 - 10.0, 1.5));
+                    s.append_color(&mark, &rect(left + 5.0, y0 + 1.0, wide - 10.0, 1.5));
                 }
                 let layout = self.heading((row + 1).to_string(), on);
                 let (tw, th) = layout.pixel_size();
                 let color = if on { p.ink } else { p.head_text };
                 if y1 - y0 > 6.0 {
-                    self.draw_text(s, &layout, (g.head.0 - tw as f64) / 2.0, y0 + (y1 - y0 - th as f64) / 2.0, &color, &rect(0.0, y0, g.head.0, y1 - y0));
+                    self.draw_text(s, &layout, left + (wide - tw as f64) / 2.0, y0 + (y1 - y0 - th as f64) / 2.0, &color, &rect(left, y0, wide, y1 - y0));
                 }
             }
             s.pop();
@@ -1118,10 +1198,19 @@ pub(super) fn family(name: &str) -> Rc<str> {
     } else {
         &["Adwaita Sans", "Inter", "Cantarell", "Liberation Sans"]
     };
-    // Estas no tienen equivalente en el sistema, y Carlito es la que cuadra con sus anchos.
+    // Estas no tienen equivalente en el sistema, o pone una más ancha. Estas otras cuadran con sus anchos.
+    const ALIKE: [(&str, &[&str]); 3] = [
+        ("Carlito", &["Aptos", "Aptos Narrow", "Aptos Display", "Calibri Light", "Arial Narrow", "Gill Sans MT"]),
+        (
+            "Liberation Sans",
+            &["Tahoma", "MS Sans Serif", "Microsoft Sans Serif", "Helv", "Geneva", "Univers", "Segoe UI", "System", "Trebuchet MS", "Arial Bold", "Arial MT", "Arial (W1)", "Arial Cyr", "Arial Unicode MS"],
+        ),
+        (LAST, &["Verdana", "MS Reference Sans Serif"]),
+    ];
+    let alike = ALIKE.iter().find(|(_, all)| all.iter().any(|f| f.eq_ignore_ascii_case(name))).map(|(like, _)| *like);
     // Windows no trae Carlito, pero sí Calibri, que mide lo mismo.
-    let like_calibri = ["Aptos", "Aptos Narrow", "Aptos Display", "Calibri Light"].iter().any(|f| f.eq_ignore_ascii_case(name));
-    let alike = ["Carlito", "Calibri"].into_iter().find(|f| like_calibri && !installed(name) && installed(f));
+    let alike = alike.map(|like| if like == "Carlito" && !installed(like) { "Calibri" } else { like });
+    let alike = alike.filter(|like| !installed(name) && installed(like));
     let shown = if let Some(like) = alike { like } else if name.starts_with(LAST) || found(name) { name } else { others.iter().copied().find(|f| found(f)).unwrap_or(name) };
     let shown: Rc<str> = shown.into();
     KNOWN.with_borrow_mut(|k| k.insert(name.to_string(), shown.clone()));

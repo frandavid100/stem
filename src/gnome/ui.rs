@@ -1,8 +1,8 @@
 //! Una ventana: pestañas con sus libros y las herramientas, que siguen a la pestaña visible.
-use super::{bar::Bar, dialogs, files, grid::{Event, Grid}, recent, sidebar::Sidebar, start::{self, Backup}};
+use super::{bar::Bar, dialogs, files, functions, grid::{Event, Grid}, limits, printing, queries, recent, rules, shapes, sidebar::Sidebar, spelling::Spelling, start::{self, Backup}, subtotals, tidy};
 use adw::prelude::*;
 use gtk::{gdk, gio, glib};
-use posy_ui::{FileWatch, History, LossesButton, Room, Zoom, icons};
+use posy_ui::{FileWatch, History, LossesButton, Room, Zoom, icons, menu::fill_when_opened};
 use serde_json::{Value as Json, json};
 use std::{
     cell::{Cell, OnceCell, RefCell},
@@ -11,8 +11,8 @@ use std::{
 };
 use stem::{
     document::Document,
-    model::{ObjKind, ObjRef},
-    search, t,
+    model::{ObjKind, ObjRef, ShapeKind},
+    names, protect, search, t,
 };
 
 pub struct Page {
@@ -29,6 +29,7 @@ pub struct Page {
     waiting: Cell<usize>,
     /// Por qué no se han podido recuperar algunas diferencias con otra versión.
     pub problems: RefCell<HashMap<String, String>>,
+    pub spelling: Spelling,
     /// La hoja que es solo un gráfico que se está viendo en lugar de la activa.
     chart: Cell<Option<usize>>,
     stack: gtk::Stack,
@@ -36,8 +37,8 @@ pub struct Page {
 }
 
 /// Lo que necesita un libro recién leído antes de enseñarse.
-fn prepare(doc: &mut Document) {
-    doc.session.text_width = Some(std::sync::Arc::new(super::grid::text_width));
+pub(super) fn prepare(doc: &mut Document) {
+    doc.session.measure_with(std::sync::Arc::new(super::grid::text_width));
     doc.fit_imported();
 }
 
@@ -105,7 +106,7 @@ impl Page {
 
     /// El teclado, para lo que se está viendo.
     pub fn focus(&self) -> bool {
-        if self.chart.get().is_some() { self.picture.grab_focus() } else { self.grid.grab_focus() }
+        if self.chart.get().is_some() { self.picture.grab_focus() } else if self.grid.is_writing() { self.grid.take_keyboard() } else { self.grid.grab_focus() }
     }
 }
 
@@ -206,23 +207,26 @@ pub fn close(inside: &impl IsA<gtk::Widget>) {
 }
 
 pub fn main_menu() -> gtk::MenuButton {
-    let menu = gio::Menu::new();
-    let theme = gio::MenuItem::new(None, None);
-    theme.set_attribute_value("custom", Some(&"theme".to_variant()));
-    menu.append_item(&theme);
-    section(
-        &menu,
-        [
-            item(t!("New Window"), "win.new-window"),
-            item(t!("New Workbook"), "win.new"),
-            item(t!("Open…"), "win.open"),
-            gio::MenuItem::new_submenu(Some(&t!("Open Recent")), &recent::menu()),
-        ],
-    );
-    super::updates::section(&menu);
-    section(&menu, [item(t!("Keyboard Shortcuts"), "win.shortcuts"), item(t!("About Stem"), "win.about")]);
-    let popover = gtk::PopoverMenu::from_model(Some(&menu));
-    popover.add_child(&recent::theme_selector(), "theme");
+    let popover = gtk::PopoverMenu::from_model(gio::MenuModel::NONE);
+    fill_when_opened(&popover, |popover| {
+        let menu = gio::Menu::new();
+        let theme = gio::MenuItem::new(None, None);
+        theme.set_attribute_value("custom", Some(&"theme".to_variant()));
+        menu.append_item(&theme);
+        section(
+            &menu,
+            [
+                item(t!("New Window"), "win.new-window"),
+                item(t!("New Workbook"), "win.new"),
+                item(t!("Open…"), "win.open"),
+                gio::MenuItem::new_submenu(Some(&t!("Open Recent")), &recent::menu()),
+            ],
+        );
+        super::updates::section(&menu);
+        section(&menu, [item(t!("Keyboard Shortcuts"), "win.shortcuts"), item(t!("About Stem"), "win.about")]);
+        popover.set_menu_model(Some(&menu));
+        popover.add_child(&recent::theme_selector(), "theme");
+    });
     popover.connect_show(|_| recent::refresh());
     popover.connect_closed(|popover| {
         let ui = WINDOWS.with_borrow(|w| w.iter().find(|ui| popover.root().is_some_and(|r| r == *ui.window.upcast_ref::<gtk::Root>())).cloned());
@@ -299,7 +303,7 @@ impl Ui {
         let losses = LossesButton::new("win.save-as");
         header.pack_end(&losses.root);
 
-        let name_box = gtk::Entry::builder().width_chars(8).max_width_chars(10).tooltip_text(t!("Go To")).valign(gtk::Align::Start).build();
+        let name_box = gtk::Entry::builder().width_chars(8).max_width_chars(10).tooltip_text(t!("Go to a Cell, or Name the Selected Ones")).valign(gtk::Align::Start).build();
         let formula = gtk::TextView::builder().wrap_mode(gtk::WrapMode::WordChar).accepts_tab(false).hexpand(true).left_margin(10).right_margin(10).top_margin(7).bottom_margin(7).build();
         formula.update_property(&[gtk::accessible::Property::Label(&t!("Cell Contents"))]);
         let field = gtk::ScrolledWindow::builder()
@@ -326,7 +330,7 @@ impl Ui {
         formula_bar.append(&field);
 
         let tab_bar = adw::TabBar::builder().view(&tabs).autohide(true).build();
-        super::tabs::watch(&tab_bar);
+        posy_ui::tabs::watch(&tab_bar);
         let view = adw::ToolbarView::builder().top_bar_style(adw::ToolbarStyle::Raised).bottom_bar_style(adw::ToolbarStyle::Raised).build();
         view.add_top_bar(&header);
         view.add_top_bar(&tab_bar);
@@ -440,7 +444,7 @@ impl Ui {
                         page.backup.discard();
                         ui.pages.borrow_mut().retain(|p| !Rc::ptr_eq(p, &page));
                     }
-                    super::tabs::close(&tabs, &page.tab, close);
+                    posy_ui::tabs::close(&tabs, &page.tab, close);
                     release_memory_soon();
                     if ui.pages.borrow().is_empty() {
                         ui.window.close();
@@ -485,7 +489,7 @@ impl Ui {
             self,
             move |entry| {
                 if let Some(page) = ui.page()
-                    && ui.run("edit.goTo", json!({"reference": entry.text().as_str()})).is_some()
+                    && ui.go_or_name(entry.text().trim())
                 {
                     page.grid.clear_object();
                     page.grid.show_active();
@@ -495,6 +499,7 @@ impl Ui {
                 }
             }
         ));
+        super::hear::name_dialogs(&self.window);
         // Cerrado un diálogo, se sigue en la hoja: el menú del que salió ya no existe para devolverle el teclado.
         self.window.connect_visible_dialog_notify(glib::clone!(
             #[weak(rename_to = ui)]
@@ -619,7 +624,8 @@ impl Ui {
     }
 
     fn add_actions(self: &Rc<Self>) {
-        let plain: [(&str, fn(&Rc<Ui>)); 32] = [
+        let plain: Vec<(&str, fn(&Rc<Ui>))> = vec![
+            ("corrections", super::spelling::show),
             ("new", |ui| ui.new_document()),
             ("recoverable", |ui| {
                 ui.new_document();
@@ -638,9 +644,16 @@ impl Ui {
                     files::save_as(ui, &page);
                 }
             }),
-            ("export-pdf", |ui| files::export_pdf(ui)),
-            ("print", |ui| files::print(ui)),
+            ("export-pdf", |ui| printing::export_pdf(ui)),
+            ("print", |ui| printing::print(ui)),
+            ("page-setup", |ui| printing::page_setup(ui)),
             ("protect", |ui| files::protect(ui)),
+            ("unprotect-sheet", |ui| {
+                if let Some(page) = ui.page() {
+                    let sheet = page.doc.borrow().sheet_index();
+                    dialogs::unprotect_sheet(ui, sheet);
+                }
+            }),
             ("number-format", |ui| {
                 if let Some(bar) = ui.bar.get() {
                     bar.toolbar.open("format");
@@ -665,16 +678,44 @@ impl Ui {
                     page.grid.set_zoom(100.0);
                 }
             }),
+            ("copy-format", |ui| {
+                if let Some(page) = ui.page().filter(|p| p.grid.take_format()) {
+                    let hint = t!("Select the cells to apply the formatting to. Escape cancels.");
+                    let toast = adw::Toast::builder().title(hint).use_markup(false).build();
+                    ui.toasts.add_toast(toast.clone());
+                    page.grid.set_notice(Some(toast));
+                }
+            }),
+            ("sort", |ui| tidy::sort(ui)),
+            ("duplicates", |ui| tidy::duplicates(ui)),
+            ("split", |ui| tidy::split(ui)),
             ("chart-title", |ui| dialogs::chart_title(ui)),
             ("chart-trendline", |ui| dialogs::chart_trendline(ui)),
             ("chart-errors", |ui| dialogs::chart_errors(ui)),
+            ("color-rules", |ui| rules::show(ui)),
             ("note", |ui| dialogs::note(ui)),
             ("link", |ui| dialogs::link(ui)),
             ("note-add", |ui| dialogs::note(ui)),
             ("note-edit", |ui| dialogs::note(ui)),
             ("link-add", |ui| dialogs::link(ui)),
             ("link-edit", |ui| dialogs::link(ui)),
+            ("limits", |ui| limits::edit(ui)),
+            ("subtotals", |ui| subtotals::edit(ui)),
+            ("group", |ui| ui.group(true)),
+            ("ungroup", |ui| ui.group(false)),
             ("picture", |ui| files::insert_picture(ui)),
+            ("symbols", |ui| dialogs::symbols(ui)),
+            ("shape-text", |ui| {
+                if let Some(page) = ui.page() {
+                    page.grid.write_in_shape(None);
+                }
+            }),
+            ("shape-options", |ui| shapes::options(ui)),
+            ("functions", |ui| functions::show(ui)),
+            ("data-insert", |ui| queries::insert(ui)),
+            ("data-change", |ui| queries::change(ui)),
+            ("data-refresh", |ui| queries::refresh(ui, false)),
+            ("data-refresh-all", |ui| queries::refresh(ui, true)),
             ("shortcuts", |ui| dialogs::shortcuts(ui)),
             ("about", |ui| dialogs::about(ui)),
         ];
@@ -698,6 +739,17 @@ impl Ui {
             }
         ));
         self.window.add_action(&open);
+        let shape = gio::SimpleAction::new("insert-shape", Some(glib::VariantTy::STRING));
+        shape.connect_activate(glib::clone!(
+            #[weak(rename_to = ui)]
+            self,
+            move |_, kind| {
+                if let Some(kind) = kind.and_then(|k| k.str()) {
+                    ui.insert_shape(kind);
+                }
+            }
+        ));
+        self.window.add_action(&shape);
         let zoom = gio::SimpleAction::new("zoom", Some(glib::VariantTy::DOUBLE));
         zoom.connect_activate(glib::clone!(
             #[weak(rename_to = ui)]
@@ -731,6 +783,9 @@ impl Ui {
                 self,
                 move |_, steps| {
                     if let Some(page) = ui.page().filter(|p| p.grid.is_editing()) {
+                        if name == "undo" && page.grid.undo_writing() {
+                            return;
+                        }
                         // Con una celda a medias, deshacer la deja como estaba.
                         return page.grid.cancel();
                     }
@@ -739,7 +794,17 @@ impl Ui {
             ));
             self.window.add_action(&action);
         }
-        for name in ["run", "run-never", "run-table", "run-no-table", "run-chart", "run-image", "run-object", "run-note", "run-link", "run-cells"] {
+        let correct = gio::SimpleAction::new("correct", Some(&<(String, String)>::static_variant_type()));
+        correct.connect_activate(glib::clone!(
+            #[weak(rename_to = ui)]
+            self,
+            move |_, target| {
+                let Some((word, params)) = target.and_then(|t| t.get::<(String, String)>()) else { return };
+                super::spelling::correct(&ui, &word, &serde_json::from_str(&params).unwrap_or_default());
+            }
+        ));
+        self.window.add_action(&correct);
+        for name in ["run", "run-never", "run-table", "run-no-table", "run-chart", "run-image", "run-shape", "run-object", "run-note", "run-link", "run-cells"] {
             let action = gio::SimpleAction::new(name, Some(&<(String, String)>::static_variant_type()));
             action.set_enabled(name == "run");
             action.connect_activate(glib::clone!(
@@ -778,11 +843,19 @@ impl Ui {
         }
     }
 
+    fn group(&self, on: bool) {
+        if let Some(page) = self.page().filter(|p| p.grid.commit(false)) {
+            page.grid.group_selection(on);
+        }
+    }
+
     /// Los comandos de objetos actúan sobre el que está seleccionado.
     fn aim(&self, id: &str, params: &mut Json) {
         let Some(object) = self.page().and_then(|p| p.grid.selected_object()) else { return };
         if id.starts_with("chart.") {
             params["chart"] = object.id.into();
+        } else if id.starts_with("shape.") {
+            params["id"] = object.id.into();
         } else if id.starts_with("object.") {
             params["kind"] = object.kind.name().into();
             params["id"] = object.id.into();
@@ -811,7 +884,8 @@ impl Ui {
                 _ => return Err(t!("This sheet is only a chart")),
             }
         }
-        if page.grid.is_editing() && id != "sheet.activate" && !page.grid.commit(false) {
+        let writing = page.grid.writing_at();
+        if page.grid.is_editing() && (id != "sheet.activate" || writing.is_some()) && !page.grid.commit(false) {
             return Err(t!("Finish editing the cell first"));
         }
         let objects = |page: &Page| {
@@ -821,13 +895,34 @@ impl Ui {
             charts.chain(sheet.images.iter().map(|i| ObjRef::new(ObjKind::Image, i.id))).collect::<Vec<_>>()
         };
         let before = id.starts_with("insert.").then(|| objects(&page));
+        // Con una forma elegida, el formato es para ella.
+        let change = page.grid.for_shape(id, &params);
+        let shaped = change.is_some();
+        let (id, params) = change.map_or((id, params), |change| ("shape.edit", change));
         let result = page.doc.borrow_mut().run(id, params);
         // Lo recién insertado queda seleccionado: si no, Supr borraría las celdas de debajo.
         if let Some(new) = before.and_then(|before| objects(&page).into_iter().find(|o| !before.contains(o))) {
             page.grid.show_object(new);
         }
         self.refresh(&page);
+        if shaped && writing.is_some() {
+            page.grid.write_in_shape(writing);
+        }
         result
+    }
+
+    /// Un cuadro de texto queda listo para escribir en él.
+    fn insert_shape(&self, kind: &str) {
+        let Some(page) = self.page().filter(|p| p.grid.commit(false)) else { return };
+        let result = page.doc.borrow_mut().insert_shape(kind);
+        let id = result.as_ref().ok().copied();
+        if let Some(id) = id {
+            page.grid.show_object(ObjRef::new(ObjKind::Shape, id));
+        }
+        self.finish(&page, result.map(|_| Json::Null));
+        if id.is_some() && kind == "textBox" {
+            page.grid.write_in_shape(None);
+        }
     }
 
     fn search(&self, replace: bool) {
@@ -871,7 +966,7 @@ impl Ui {
         }
     }
 
-    fn refresh(&self, page: &Page) {
+    pub fn refresh(&self, page: &Page) {
         page.grid.refresh();
         self.update();
         self.back_to_sheet();
@@ -906,7 +1001,10 @@ impl Ui {
             let Some(focus) = gtk::prelude::GtkWindowExt::focus(&window) else { return };
             let button = focus.ancestor(gtk::MenuButton::static_type()).and_downcast::<gtk::MenuButton>();
             let open = button.as_ref().is_some_and(|b| b.is_active());
-            if (focus.is_ancestor(&bar) || button.is_some()) && !open && !focus.is::<gtk::Text>() && focus.ancestor(gtk::Popover::static_type()).is_none_or(|p| !p.is_visible()) {
+            let menu = focus.ancestor(gtk::Popover::static_type());
+            // En el tamaño de la letra, que está en la propia barra. Un campo de un menú se cierra con él.
+            let writing = focus.is::<gtk::Text>() && menu.is_none();
+            if (focus.is_ancestor(&bar) || button.is_some()) && !open && !writing && menu.is_none_or(|m| !m.is_visible()) {
                 page.focus();
             }
         });
@@ -914,7 +1012,68 @@ impl Ui {
 
     pub fn toast(&self, text: &str) {
         let toast = adw::Toast::builder().title(text).use_markup(false).build();
+        // Quien quería cambiar algo tiene a mano cómo poder hacerlo.
+        if text == protect::refusal() {
+            toast.set_button_label(Some(&t!("Unprotect")));
+            toast.set_action_name(Some("win.unprotect-sheet"));
+        }
         self.toasts.add_toast(toast);
+    }
+
+    /// Un aviso de algo que quizá no se quería, con un botón para deshacerlo mientras sea lo último.
+    pub fn toast_undo(&self, text: &str) {
+        let Some(page) = self.page() else { return };
+        let steps = page.doc.borrow().state().undo.len();
+        let toast = adw::Toast::builder().title(text).use_markup(false).button_label(t!("Undo")).build();
+        toast.connect_button_clicked(glib::clone!(
+            #[weak]
+            page,
+            #[weak(rename_to = root)]
+            self.window,
+            move |_| {
+                let ui = windows().into_iter().find(|ui| ui.window == root);
+                let last = page.doc.borrow().state().undo.len() == steps;
+                if let Some(ui) = ui.filter(|ui| last && ui.page().is_some_and(|p| Rc::ptr_eq(&p, &page))) {
+                    ui.run("edit.undo", json!({}));
+                }
+            }
+        ));
+        self.toasts.add_toast(toast);
+    }
+
+    /// Lo escrito en la casilla del sitio: va a unas celdas o a un nombre, y si es un nombre nuevo, se
+    /// lo pone a lo seleccionado, como en Excel.
+    fn go_or_name(&self, text: &str) -> bool {
+        let error = match self.try_run("edit.goTo", json!({"reference": text})) {
+            Ok(_) => return true,
+            Err(error) => error,
+        };
+        let Some(page) = self.page().filter(|p| p.grid.selected_object().is_none() && p.chart.get().is_none()) else { return false };
+        if !names::looks_like_name(text) {
+            self.toast(&error);
+            return false;
+        }
+        let named = names::name_selection(&mut page.doc.borrow_mut(), text);
+        self.refresh(&page);
+        match named {
+            Ok(cells) => self.toast_undo(&t!("“{name}” is now {cells}", name = text, cells = cells)),
+            Err(error) => {
+                self.toast(&error);
+                return false;
+            }
+        }
+        true
+    }
+
+    pub fn delete_name(self: &Rc<Self>, index: usize) {
+        let Some(page) = self.page() else { return };
+        let Some(name) = page.doc.borrow().wb().names.get(index).map(|n| n.name.clone()) else { return };
+        let deleted = names::delete(&mut page.doc.borrow_mut(), index);
+        self.refresh(&page);
+        match deleted {
+            Ok(()) => self.toast_undo(&t!("“{name}” deleted", name = name)),
+            Err(error) => self.toast(&error),
+        }
     }
 
     pub fn new_document(self: &Rc<Self>) {
@@ -926,6 +1085,38 @@ impl Ui {
     pub fn untitled(&self) -> String {
         let used: Vec<String> = self.pages.borrow().iter().filter(|p| !p.is_untouched()).map(|p| p.doc.borrow().title().to_string()).collect();
         (1..).map(|n| if n == 1 { t!("Untitled Workbook") } else { t!("Untitled Workbook {n}", n = n) }).find(|t| !used.contains(t)).unwrap_or_default()
+    }
+
+    /// El panel de Revisión, con un tipo a la vista.
+    pub fn show_review(&self, kind: usize) {
+        self.show_sidebar();
+        if let Some(sidebar) = self.sidebar.get() {
+            sidebar.panel.show(posy_ui::sidebar::View::Review);
+            sidebar.panel.review.show_kind(kind);
+        }
+    }
+
+    /// Si se ve esa parte del panel.
+    pub fn is_showing(&self, view: posy_ui::View) -> bool {
+        self.split.shows_sidebar() && self.sidebar.get().is_some_and(|s| s.panel.view() == view)
+    }
+
+    /// La lista de Revisión, sin volver a revisar la ortografía.
+    /// Abre en Revisión el comentario o la nota de la celda activa.
+    pub fn open_comment(&self) {
+        let Some((sidebar, page)) = self.sidebar.get().zip(self.page()) else { return };
+        let id = {
+            let doc = page.doc.borrow();
+            super::review::comment_id(doc.selection().active, doc.sheet_index())
+        };
+        self.show_sidebar();
+        sidebar.panel.reveal(&id);
+    }
+
+    pub fn list_review(&self) {
+        if let Some(sidebar) = self.sidebar.get() {
+            sidebar.list();
+        }
     }
 
     pub fn fill_sidebar(&self) {
@@ -1009,7 +1200,7 @@ impl Ui {
             let (dirty, reload, save_copy) = watch(page);
             let watch = FileWatch::new(dirty, reload, save_copy);
             content.prepend(&watch.root);
-            Page { grid: grid.clone(), doc: doc.clone(), tab: tab.clone(), backup: Backup::new(copy), watch, touched: Cell::new(touched), saving: Rc::default(), waiting: Cell::default(), problems: RefCell::default(), chart: Cell::default(), stack, picture }
+            Page { grid: grid.clone(), doc: doc.clone(), tab: tab.clone(), backup: Backup::new(copy), watch, touched: Cell::new(touched), saving: Rc::default(), waiting: Cell::default(), problems: RefCell::default(), spelling: Spelling::default(), chart: Cell::default(), stack, picture }
         });
         self.pages.borrow_mut().push(page.clone());
         let weak = Rc::downgrade(&page);
@@ -1026,8 +1217,36 @@ impl Ui {
         }
         self.update();
         grid.grab_focus();
+        Self::calculated(&page);
         release_memory_soon();
         page
+    }
+
+    /// Un libro con muchas fórmulas se enseña con los resultados de su archivo: al acabar de
+    /// calcularlo se ponen los suyos.
+    fn calculated(page: &Rc<Page>) {
+        if !page.doc.borrow().session.is_calculating() {
+            page.doc.borrow_mut().session.settle();
+            return;
+        }
+        let page = Rc::downgrade(page);
+        glib::timeout_add_local(std::time::Duration::from_millis(20), move || {
+            let weak = &page;
+            let Some(page) = weak.upgrade() else { return glib::ControlFlow::Break };
+            let Ok(mut doc) = page.doc.try_borrow_mut() else { return glib::ControlFlow::Continue };
+            if doc.session.is_calculating() {
+                return glib::ControlFlow::Continue;
+            }
+            page.grid.forget_book();
+            doc.session.settle();
+            drop(doc);
+            page.grid.queue_draw();
+            if let Some((ui, _)) = Ui::of(weak) {
+                ui.update();
+            }
+            release_memory_soon();
+            glib::ControlFlow::Break
+        });
     }
 
     fn event(self: &Rc<Self>, event: Event) {
@@ -1036,6 +1255,8 @@ impl Ui {
             Event::Error(e) => self.toast(&e),
             Event::Context(x, y) => self.context_menu(x, y),
             Event::Filter(cell, at) => dialogs::filter(self, cell, at),
+            Event::List(cell, at) => limits::choose(self, cell, at),
+            Event::Refused(refusal) => limits::refused(self, refusal),
             Event::OpenLink(target) => self.follow(target),
             Event::Overwrite(from, to) => dialogs::overwrite(self, from, to),
             Event::Turn(by) => self.turn(by),
@@ -1130,8 +1351,10 @@ impl Ui {
         for p in self.pages.borrow().iter() {
             if let Ok(d) = p.doc.try_borrow() {
                 p.tab.set_title(d.title());
-                p.tab.set_indicator_icon(d.is_dirty().then(|| gio::ThemedIcon::new(icons::UNSAVED)).as_ref());
-                p.tab.set_indicator_tooltip(&t!("Unsaved Changes"));
+                if p.tab.indicator_icon().is_some() != d.is_dirty() {
+                    p.tab.set_indicator_icon(d.is_dirty().then(|| gio::ThemedIcon::new(icons::UNSAVED)).as_ref());
+                    p.tab.set_indicator_tooltip(&t!("Unsaved Changes"));
+                }
             }
         }
         let charts = page.grid.chart_sheets(&doc);
@@ -1147,17 +1370,24 @@ impl Ui {
         let sheet = doc.sheet();
         let selection = doc.selection();
         let object = page.grid.selected_object();
-        self.formula.set_editable(object.is_none() && shown.is_none());
+        let shape = object.filter(|o| o.kind == ObjKind::Shape).and_then(|o| stem::shapes::find(&doc, o.id));
+        self.formula.set_editable(object.is_none() && shown.is_none() && !protect::is_locked(doc.wb(), sheet, selection.active));
         if self.name_box.focus_child().is_none() {
-            self.name_box.set_text(&match object.map(|o| o.kind) {
+            let name = match object.map(|o| o.kind) {
                 Some(ObjKind::Chart) => t!("Chart"),
                 Some(ObjKind::Image) => t!("Image"),
+                Some(ObjKind::Shape) if shape.is_some_and(|s| s.kind == ShapeKind::TextBox) => t!("Text"),
+                Some(ObjKind::Shape) => t!("Shape"),
                 Some(_) => t!("Object"),
                 None if shown.is_some() => t!("Chart"),
-                None => selection.active.a1(),
-            });
+                None => names::of_selection(&doc).unwrap_or_else(|| selection.active.a1()),
+            };
+            if self.name_box.text() != name {
+                self.name_box.set_text(&name);
+            }
         }
         self.zoom.set(sheet.zoom as f64);
+        self.enable("page-setup", shown.is_none());
         self.enable("zoom-in", sheet.zoom < 400);
         self.enable("zoom-out", sheet.zoom > 25);
         if let Some(sidebar) = self.sidebar.get() {
@@ -1179,9 +1409,18 @@ impl Ui {
         let table = sheet.table_at(selection.active).filter(|_| object.is_none());
         self.enable("run-table", table.is_some());
         self.enable("run-no-table", table.is_none() && object.is_none());
+        let loaded = table.is_some() && stem::engine::cmd::query::query_at_selection(state).is_some();
+        self.enable("data-change", loaded);
+        self.enable("data-refresh", loaded);
+        self.enable("data-refresh-all", doc.wb().queries.iter().any(|q| q.load.table.is_some()));
         self.enable("run-object", object.is_some());
         let image = object.is_some_and(|o| o.kind == ObjKind::Image);
         self.enable("run-image", image);
+        let changes = shape.is_some_and(stem::shapes::can_change);
+        self.enable("run-shape", changes);
+        self.enable("shape-options", changes);
+        self.enable("shape-text", shape.is_some_and(stem::shapes::has_inside));
+        self.enable("color-rules", object.is_none());
         let chart = object.filter(|o| o.kind == ObjKind::Chart).and_then(|o| sheet.charts.iter().find(|c| c.id == o.id));
         self.enable("run-chart", chart.is_some());
         self.enable("chart-title", chart.is_some());
@@ -1210,11 +1449,14 @@ impl Ui {
         self.check("gridlines", Some(sheet.show_gridlines));
         self.check("filter", object.is_none().then_some(sheet.autofilter.is_some()));
         // Viendo un gráfico que ocupa la hoja, lo que cambiaría celdas queda en gris.
-        for name in ["cut", "copy", "paste", "zoom", "zoom-reset", "note", "link", "picture", "number-format"] {
+        for name in ["copy-format", "sort", "duplicates", "split"] {
+            self.enable(name, shown.is_none() && object.is_none());
+        }
+        for name in ["cut", "copy", "paste", "zoom", "zoom-reset", "note", "link", "picture", "insert-shape", "number-format"] {
             self.enable(name, shown.is_none());
         }
         if shown.is_some() {
-            for name in ["zoom-in", "zoom-out", "repeat", "run-table", "run-no-table", "run-object", "run-image", "run-chart", "chart-title", "chart-trendline", "chart-errors", "run-cells"] {
+            for name in ["zoom-in", "zoom-out", "repeat", "run-table", "run-no-table", "run-object", "run-image", "run-shape", "shape-options", "shape-text", "run-chart", "chart-title", "chart-trendline", "chart-errors", "run-cells"] {
                 self.enable(name, false);
             }
             for name in ["run-note", "note-edit", "note-add", "run-link", "link-edit", "link-add"].into_iter().chain(TOGGLES.map(|(name, ..)| name)) {
@@ -1269,19 +1511,35 @@ impl Ui {
         let Some(page) = self.page() else { return };
         let menu = gio::Menu::new();
         let object = page.grid.selected_object();
-        let (cols, rows, note, link) = {
+        let (cols, rows, grouped, list, note, link) = {
             let doc = page.doc.borrow();
             let s = doc.selection();
             (
                 s.ranges.iter().all(|r| r.is_full_cols()),
                 s.ranges.iter().all(|r| r.is_full_rows()),
-                doc.sheet().comments.contains_key(&s.active),
+                // Filas y columnas que ya están en un grupo.
+                (
+                    s.ranges.iter().any(|r| doc.sheet().rows.range(r.start.row..=r.end.row).any(|(_, l)| l.outline > 0)),
+                    s.ranges.iter().any(|r| doc.sheet().cols.range(r.start.col..=r.end.col).any(|(_, l)| l.outline > 0)),
+                ),
+                stem::subtotals::list(&doc).is_some(),
+                doc.sheet().comments.get(&s.active).map(|c| c.threaded),
                 doc.sheet().hyperlinks.contains_key(&s.active),
             )
         };
+        if let Some(shape) = page.grid.selected_shape().filter(stem::shapes::can_change) {
+            let text = stem::shapes::has_inside(&shape).then(|| item(t!("Edit Text"), "win.shape-text"));
+            section(&menu, text.into_iter().chain([item(t!("Shape Options…"), "win.shape-options")]));
+            section(&menu, super::bar::shape_flips().map(|(label, way)| run_item(label, "run-shape", "shape.edit", json!({"flip": way}))));
+            section(&menu, [run_item(t!("Delete Shape"), "run-object", "object.delete", json!({}))]);
+            return popup(&gtk::PopoverMenu::from_model(Some(&menu)), &page.grid, x, y);
+        }
         if object.is_some() {
             section(&menu, [run_item(t!("Delete"), "run-object", "object.delete", json!({}))]);
             return popup(&gtk::PopoverMenu::from_model(Some(&menu)), &page.grid, x, y);
+        }
+        if let Some(words) = super::spelling::cell_menu(&page, x, y).filter(|_| !cols && !rows) {
+            menu.append_section(None, &words);
         }
         let special = gio::Menu::new();
         for (label, what) in [(t!("Values Only"), "values"), (t!("Formulas Only"), "formulas"), (t!("Format Only"), "formats"), (t!("Column Widths"), "columnWidths")] {
@@ -1290,7 +1548,7 @@ impl Ui {
         special.append_item(&run_item(t!("Rows as Columns"), "run", "edit.pasteSpecial", json!({"what": "all", "transpose": true})));
         section(
             &menu,
-            [item(t!("Cut"), "win.cut"), item(t!("Copy"), "win.copy"), item(t!("Paste"), "win.paste"), gio::MenuItem::new_submenu(Some(&t!("Paste Special")), &special)],
+            [item(t!("Cut"), "win.cut"), item(t!("Copy"), "win.copy"), item(t!("Copy Formatting"), "win.copy-format"), item(t!("Paste"), "win.paste"), gio::MenuItem::new_submenu(Some(&t!("Paste Special")), &special)],
         );
         if cols && !rows {
             section(
@@ -1298,6 +1556,7 @@ impl Ui {
                 [
                     run_item(t!("Insert Columns"), "run", "home.insertColumns", json!({})),
                     run_item(t!("Delete Columns"), "run", "home.deleteColumns", json!({})),
+                    item(t!("Delete Duplicate Rows…"), "win.duplicates"),
                     run_item(t!("Hide Columns"), "run", "home.hideColumns", json!({})),
                     run_item(t!("Show Hidden Columns"), "run", "home.unhideColumns", json!({})),
                     run_item(t!("Fit Width to Contents"), "run", "home.autofitColumnWidth", json!({})),
@@ -1309,6 +1568,7 @@ impl Ui {
                 [
                     run_item(t!("Insert Rows"), "run", "home.insertRows", json!({})),
                     run_item(t!("Delete Rows"), "run", "home.deleteRows", json!({})),
+                    item(t!("Delete Duplicate Rows…"), "win.duplicates"),
                     run_item(t!("Hide Rows"), "run", "home.hideRows", json!({})),
                     run_item(t!("Show Hidden Rows"), "run", "home.unhideRows", json!({})),
                     run_item(t!("Fit Height to Contents"), "run", "home.autofitRowHeight", json!({})),
@@ -1325,6 +1585,7 @@ impl Ui {
             delete.append_item(&run_item(t!("Columns"), "run", "home.deleteColumns", json!({})));
             delete.append_item(&run_item(t!("Cells, Moving Up"), "run", "home.deleteCells", json!({"shift": "up"})));
             delete.append_item(&run_item(t!("Cells, Moving Left"), "run", "home.deleteCells", json!({"shift": "left"})));
+            delete.append_item(&item(t!("Duplicate Rows…"), "win.duplicates"));
             let clear = gio::Menu::new();
             clear.append_item(&run_item(t!("Contents"), "run", "edit.clearContents", json!({})));
             clear.append_item(&run_item(t!("Format"), "run", "edit.clearFormats", json!({})));
@@ -1338,19 +1599,44 @@ impl Ui {
                 ],
             );
         }
+        if cols != rows {
+            let (group, ungroup, grouped) =
+                if cols { (t!("Group Columns"), t!("Ungroup Columns"), grouped.1) } else { (t!("Group Rows"), t!("Ungroup Rows"), grouped.0) };
+            let mut items = vec![item(group, "win.group")];
+            if grouped {
+                items.push(item(ungroup, "win.ungroup"));
+            }
+            section(&menu, items);
+        }
         let sort = gio::Menu::new();
         sort.append_item(&run_item(t!("Ascending"), "run", "data.sortAscending", json!({})));
         sort.append_item(&run_item(t!("Descending"), "run", "data.sortDescending", json!({})));
-        section(&menu, [gio::MenuItem::new_submenu(Some(&t!("Sort")), &sort), item(t!("Filter"), "win.filter")]);
-        let mut extra = vec![item(if note { t!("Edit Note…") } else { t!("Insert Note…") }, "win.note")];
-        if note {
-            extra.push(run_item(t!("Delete Note"), "run-note", "review.deleteComment", json!({})));
+        sort.append_item(&item(t!("By Several Columns…"), "win.sort"));
+        let mut data = vec![gio::MenuItem::new_submenu(Some(&t!("Sort")), &sort), item(t!("Filter"), "win.filter")];
+        if list {
+            data.push(item(t!("Subtotals…"), "win.subtotals"));
+        }
+        data.push(item(t!("Split Text into Columns…"), "win.split"));
+        data.push(item(t!("Allowed Values…"), "win.limits"));
+        section(&menu, data);
+        // Lo que se puede responder es un comentario, también en Excel.
+        let (edit, delete) = match note {
+            Some(true) => (t!("Open Comment"), t!("Delete Comment")),
+            Some(false) => (t!("Edit Note…"), t!("Delete Note")),
+            None => (t!("Insert Note…"), String::new()),
+        };
+        let mut extra = vec![item(edit, "win.note")];
+        if note.is_some() {
+            extra.push(run_item(delete, "run-note", "review.deleteComment", json!({})));
         }
         extra.push(item(if link { t!("Edit Link…") } else { t!("Insert Link…") }, "win.link"));
         if link {
             extra.push(run_item(t!("Remove Link"), "run-link", "edit.clearHyperlinks", json!({})));
         }
         section(&menu, extra);
+        if stem::engine::cmd::query::query_at_selection(page.doc.borrow().state()).is_some() {
+            section(&menu, [item(t!("Update Data"), "win.data-refresh")]);
+        }
         popup(&gtk::PopoverMenu::from_model(Some(&menu)), &page.grid, x, y);
     }
 }
@@ -1375,8 +1661,13 @@ fn document_menu(history: &gio::Menu) -> (gtk::MenuButton, Zoom) {
     let menu = gio::Menu::new();
     section(&menu, [Zoom::item()]);
     menu.append_section(None, history);
-    section(&menu, [item(t!("Save"), "win.save"), item(t!("Save As…"), "win.save-as"), item(t!("Export as PDF…"), "win.export-pdf"), item(t!("Print…"), "win.print"), item(t!("Protect with a Password…"), "win.protect")]);
-    section(&menu, [item(t!("Freeze Rows and Columns Before the Cell"), "win.freeze"), item(t!("Grid Lines"), "win.gridlines"), item(t!("Show #### When a Number Doesn't Fit"), "app.hashes")]);
+    section(&menu, [item(t!("Save"), "win.save"), item(t!("Save As…"), "win.save-as"), item(t!("Protect with a Password…"), "win.protect")]);
+    section(&menu, [item(t!("Page Setup…"), "win.page-setup"), item(t!("Export as PDF…"), "win.export-pdf"), item(t!("Print…"), "win.print")]);
+    // Solo está en los libros que tienen datos de fuera.
+    let update = item(t!("Update All Data"), "win.data-refresh-all");
+    update.set_attribute_value("hidden-when", Some(&"action-disabled".to_variant()));
+    section(&menu, [update]);
+    section(&menu, [item(t!("Freeze Rows and Columns Before the Cell"), "win.freeze"), item(t!("Grid Lines"), "win.gridlines"), item(t!("Show #### When a Number Doesn't Fit"), "app.hashes"), item(t!("Check Spelling as You Type"), "app.spelling")]);
     let popover = gtk::PopoverMenu::from_model(Some(&menu));
     let zoom = Zoom::new("win.zoom-out", "win.zoom-in", &[], |percent| format!("win.zoom({percent}.0)"));
     zoom.attach(&popover);
