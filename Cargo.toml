@@ -12,12 +12,12 @@ path = "src/bin/stem.rs"
 
 [dependencies]
 # Copia de GridCraft con las correcciones de Stem (rama feat/query-m-for-stem), anclada a una revisión concreta.
-gridcraft-engine = { git = "https://github.com/frandavid100/gridcraft", rev = "e0668c321fac8428a9be86307129d6dd31057629" }
-gridcraft-calc = { git = "https://github.com/frandavid100/gridcraft", rev = "e0668c321fac8428a9be86307129d6dd31057629" }
-gridcraft-model = { git = "https://github.com/frandavid100/gridcraft", rev = "e0668c321fac8428a9be86307129d6dd31057629" }
-gridcraft-core = { git = "https://github.com/frandavid100/gridcraft", rev = "e0668c321fac8428a9be86307129d6dd31057629" }
-gridcraft-chart = { git = "https://github.com/frandavid100/gridcraft", rev = "e0668c321fac8428a9be86307129d6dd31057629" }
-gridcraft-xlsx = { git = "https://github.com/frandavid100/gridcraft", rev = "e0668c321fac8428a9be86307129d6dd31057629" }
+gridcraft-engine = { git = "https://github.com/frandavid100/gridcraft", rev = "7b40fd35c825d03aa8abb10338730c12b647b37a" }
+gridcraft-calc = { git = "https://github.com/frandavid100/gridcraft", rev = "7b40fd35c825d03aa8abb10338730c12b647b37a" }
+gridcraft-model = { git = "https://github.com/frandavid100/gridcraft", rev = "7b40fd35c825d03aa8abb10338730c12b647b37a" }
+gridcraft-core = { git = "https://github.com/frandavid100/gridcraft", rev = "7b40fd35c825d03aa8abb10338730c12b647b37a" }
+gridcraft-chart = { git = "https://github.com/frandavid100/gridcraft", rev = "7b40fd35c825d03aa8abb10338730c12b647b37a" }
+gridcraft-xlsx = { git = "https://github.com/frandavid100/gridcraft", rev = "7b40fd35c825d03aa8abb10338730c12b647b37a" }
 serde_json = "1"
 base64 = "0.23"
 zip = { version = "9.8.2", default-features = false, features = ["deflate"] }
@@ -33,7 +33,7 @@ encoding_rs = "0.8.44"
 
 [dev-dependencies]
 # Los libros como los guarda Excel, hechos en código.
-gridcraft-xlsx = { git = "https://github.com/frandavid100/gridcraft", rev = "e0668c321fac8428a9be86307129d6dd31057629", features = ["test-support"] }
+gridcraft-xlsx = { git = "https://github.com/frandavid100/gridcraft", rev = "7b40fd35c825d03aa8abb10338730c12b647b37a", features = ["test-support"] }
 
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Globalization", "Win32_System_SystemInformation"] }
