@@ -129,7 +129,6 @@ pub enum Place {
 pub struct Ui {
     pub window: adw::ApplicationWindow,
     pub tabs: adw::TabView,
-    tab_bar: adw::TabBar,
     pub toasts: adw::ToastOverlay,
     pub pages: RefCell<Vec<Rc<Page>>>,
     pub busy: gtk::Spinner,
@@ -331,7 +330,7 @@ impl Ui {
         formula_bar.append(&field);
 
         let tab_bar = adw::TabBar::builder().view(&tabs).autohide(true).build();
-        super::steady::watch(&tab_bar);
+        posy_ui::tabs::watch(&tab_bar);
         let view = adw::ToolbarView::builder().top_bar_style(adw::ToolbarStyle::Raised).bottom_bar_style(adw::ToolbarStyle::Raised).build();
         view.add_top_bar(&header);
         view.add_top_bar(&tab_bar);
@@ -362,7 +361,6 @@ impl Ui {
         let ui = Rc::new(Ui {
             window,
             tabs,
-            tab_bar,
             toasts,
             pages: Default::default(),
             busy,
@@ -443,11 +441,10 @@ impl Ui {
                         return;
                     }
                     if close {
-                        ui.hold_tabs();
                         page.backup.discard();
                         ui.pages.borrow_mut().retain(|p| !Rc::ptr_eq(p, &page));
                     }
-                    tabs.close_page_finish(&page.tab, close);
+                    posy_ui::tabs::close(&tabs, &page.tab, close);
                     release_memory_soon();
                     if ui.pages.borrow().is_empty() {
                         ui.window.close();
@@ -569,14 +566,6 @@ impl Ui {
         Some((ui, page))
     }
 
-    /// Antes de abrir o cerrar una pestaña: la barra no puede seguir arrastrando una que ya no está.
-    fn hold_tabs(&self) {
-        // Si es el propio arrastre el que la mueve, que siga.
-        if !self.tabs.is_transferring_page() {
-            super::steady::hold(&self.tab_bar);
-        }
-    }
-
     /// Una pestaña se puede arrastrar a otra ventana, o fuera para que tenga la suya.
     fn connect_moves(self: &Rc<Self>) {
         let app = self.window.application().and_downcast::<adw::Application>();
@@ -589,7 +578,6 @@ impl Ui {
             #[weak(rename_to = ui)]
             self,
             move |_, tab, _| {
-                ui.hold_tabs();
                 let moved = windows().into_iter().filter(|from| !Rc::ptr_eq(from, &ui)).find_map(|from| {
                     let mut pages = from.pages.borrow_mut();
                     let at = pages.iter().position(|p| p.tab == *tab)?;
@@ -619,7 +607,6 @@ impl Ui {
             #[weak(rename_to = ui)]
             self,
             move |_, _, _| {
-                ui.hold_tabs();
                 close_empty(&ui);
             }
         ));
@@ -1196,7 +1183,6 @@ impl Ui {
         };
         let content = gtk::Box::new(gtk::Orientation::Vertical, 0);
         stack.set_vexpand(true);
-        self.hold_tabs();
         let tab = self.tabs.append(&content);
         content.append(&stack);
         let page = Rc::new_cyclic(|page| {
