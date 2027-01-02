@@ -1,6 +1,7 @@
 //! La sesión de un libro que se enseña con los resultados de su archivo mientras se calcula aparte.
 //! Calcular cientos de miles de fórmulas tarda medio segundo, y casi siempre da lo que ya estaba
 //! guardado. Mirar el libro no espera; lo primero que lo cambie, sí: nada se hace sobre un libro a medio calcular.
+use crate::memory::Anchor;
 use gridcraft_calc::Calc;
 use gridcraft_engine::{Session, TextWidth};
 use gridcraft_core::Value;
@@ -12,7 +13,7 @@ const MANY: usize = 20_000;
 
 pub struct Live {
     session: Session,
-    calculating: Option<JoinHandle<(Workbook, Calc)>>,
+    calculating: Option<JoinHandle<(Workbook, Calc, Anchor)>>,
 }
 
 impl From<Session> for Live {
@@ -53,9 +54,10 @@ impl Live {
             let mut wb = Workbook::clone(&state.wb);
             // Como los hilos de GLib, para las fórmulas que dependen de muchas otras.
             thread::Builder::new().name("stem-calculate".into()).stack_size(8 << 20).spawn(move || {
+                let anchor = Anchor::here();
                 let mut calc = Calc::new();
                 calc.recalc_opened(&mut wb);
-                (wb, calc)
+                (wb, calc, anchor)
             }).ok()
         });
         let mut live = Live { session, calculating };
@@ -74,7 +76,11 @@ impl Live {
     pub fn settle(&mut self) {
         match self.calculating.take().map(JoinHandle::join) {
             None => {}
-            Some(Ok((wb, calc))) => self.put(wb, calc),
+            Some(Ok((wb, calc, anchor))) => {
+                self.put(wb, calc);
+                // Cuando ya se ha soltado la copia en la que se ha calculado.
+                drop(anchor);
+            }
             Some(Err(_)) => self.calculate(),
         }
     }
