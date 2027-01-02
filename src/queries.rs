@@ -281,6 +281,8 @@ pub fn explain(error: &str) -> String {
         t!("“{name}” is not in the workbook.", name = name)
     } else if let Some(name) = between("The column '", "' of the table wasn't found") {
         t!("The column “{name}” is not in the data anymore.", name = name)
+    } else if let Some(name) = between("The field '", "' already exists") {
+        t!("Two columns of the data would have the same name: “{name}”.", name = name)
     } else if error.contains(" has no .") && error.contains(" files.") {
         t!("The folder no longer has files of this kind.")
     } else if let Some(name) = between("The workbook has no sheet named '", "'") {

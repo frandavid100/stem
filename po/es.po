@@ -2664,6 +2664,9 @@ msgstr "Este libro no tiene datos."
 msgid "The column “{name}” is not in the data anymore."
 msgstr "La columna «{name}» ya no está en los datos."
 
+msgid "Two columns of the data would have the same name: “{name}”."
+msgstr "Dos columnas de los datos se llamarían igual: «{name}»."
+
 msgid "The folder no longer has files of this kind."
 msgstr "En la carpeta ya no hay archivos de este tipo."
 

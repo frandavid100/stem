@@ -422,10 +422,14 @@ impl Window {
         });
         self.ui.busy.stop();
         match done {
-            Ok(_) => {
+            Ok(done) => {
                 self.dialog.close();
                 self.ui.finish(&self.page, Ok(Json::Null));
                 self.page.grid.show_active();
+                // Quedan vacías, y sin decirlo un total parecería bueno.
+                if let Some(unread) = done["errors"].as_f64().filter(|n| *n > 0.0) {
+                    self.ui.toast(&updated(&self.page, done["rows"].as_f64().unwrap_or_default(), unread));
+                }
             }
             Err(e) => {
                 self.look.replace(Some(look));
@@ -545,6 +549,16 @@ pub fn refresh(ui: &Rc<Ui>, all: bool) {
     places::ask(ui, &page, away, move |chosen| update(&again, on, names, chosen));
 }
 
+/// Cuántas filas han llegado, y cuántas celdas no se han podido leer.
+fn updated(page: &Page, rows: f64, unread: f64) -> String {
+    let count = |n: f64| display::format(&Value::Number(n), "#,##0", page.doc.borrow().wb()).text.trim().to_string();
+    if unread > 0.0 {
+        t!("Data updated. Rows: {n}. Cells that could not be read: {m}", n = count(rows), m = count(unread))
+    } else {
+        t!("Data updated. Rows: {n}", n = count(rows))
+    }
+}
+
 fn update(ui: &Rc<Ui>, page: Rc<Page>, names: Vec<String>, chosen: Vec<String>) {
     let ui = ui.clone();
     glib::spawn_future_local(async move {
@@ -579,12 +593,7 @@ fn update(ui: &Rc<Ui>, page: Rc<Page>, names: Vec<String>, chosen: Vec<String>) 
             page.focus();
         }
         if problems.is_empty() {
-            let count = |n: f64| display::format(&Value::Number(n), "#,##0", page.doc.borrow().wb()).text.trim().to_string();
-            return ui.toast(&if unread > 0.0 {
-                t!("Data updated. Rows: {n}. Cells that could not be read: {m}", n = count(rows), m = count(unread))
-            } else {
-                t!("Data updated. Rows: {n}", n = count(rows))
-            });
+            return ui.toast(&updated(&page, rows, unread));
         }
         let several = names.len() > 1;
         let text: Vec<String> = problems.into_iter().map(|(name, why)| if several { format!("{name}: {why}") } else { why }).collect();

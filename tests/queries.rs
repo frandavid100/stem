@@ -200,3 +200,19 @@ fn what_stem_cannot_repeat_from_excel_is_named() {
     let why = queries::explain("Expression.Error: The M function 'Table.Profile' isn't supported yet.");
     assert!(why.contains("Table.Profile") && !why.contains("Error"), "{why}");
 }
+
+#[test]
+fn a_workbook_with_an_error_or_a_note_among_its_numbers_keeps_them() {
+    let folder = Folder::new("mezcla");
+    let mut other = Document::blank("Otro".into());
+    for (at, text) in [("A1", "Ventas"), ("B1", "Fecha"), ("A2", "1250,5"), ("B2", "03/02/2026"), ("A3", "#N/A"), ("B3", "pendiente"), ("A4", "10"), ("B4", "04/02/2026")] {
+        other.enter(0, CellRef::parse(at).unwrap(), text, false, false).unwrap();
+    }
+    let path = folder.0.join("otro.xlsx");
+    other.save(&path).unwrap();
+    let mut doc = Document::blank("Prueba".into());
+    insert(&mut doc, &Choice::new(path, false));
+    assert_eq!((cell(&doc, "A2"), cell(&doc, "A3"), cell(&doc, "A4")), (Value::number(1250.5), Value::Empty, Value::number(10.0)));
+    assert_eq!((cell(&doc, "B2"), cell(&doc, "B3")), (Value::number(46056.0), Value::text("pendiente")));
+    assert_eq!(doc.wb().styles.get(doc.sheet().style_id(CellRef::parse("B2").unwrap())).num_fmt.as_str(), "m/d/yyyy");
+}
