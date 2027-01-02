@@ -1215,6 +1215,12 @@ msgstr "El archivo o su carpeta ya no existen."
 msgid "You do not have permission for this file or its folder."
 msgstr "No tienes permiso para usar este archivo o su carpeta."
 
+msgid "The file was only partly written and may be damaged. Your changes are still here: save them somewhere else."
+msgstr "El archivo se ha escrito solo en parte y puede estar dañado. Tus cambios siguen aquí: guárdalos en otro sitio."
+
+msgid "It could not be written completely. The disk or the network folder may be full or disconnected."
+msgstr "No se ha podido escribir entero. Puede que el disco o la carpeta de red estén llenos o desconectados."
+
 msgid "There is no space left on the disk."
 msgstr "No queda espacio en el disco."
 
@@ -1356,6 +1362,12 @@ msgstr "No hay diferencias"
 msgid "Each cell is compared with the one in the same place. If you have inserted rows or columns, there will be more differences."
 msgstr "Compara cada celda con la que está en su mismo sitio. Si has insertado filas o columnas, saldrán más diferencias."
 
+msgid "It has a comment"
+msgstr "Tiene un comentario"
+
+msgid "It has a note"
+msgstr "Tiene una nota"
+
 msgid "It looks the same, but its value is different"
 msgstr "Se ve igual, pero su valor es distinto"
 
@@ -1382,9 +1394,6 @@ msgstr "Esta fórmula lee otro libro con el que el tuyo ya no está vinculado."
 
 msgid "No free object ids are left for the sheet's objects."
 msgstr "El libro no admite más objetos."
-
-msgid "OK"
-msgstr "Aceptar"
 
 msgid "{place} and {n} more"
 msgstr "{place} y {n} más"
@@ -1503,7 +1512,7 @@ msgstr "Las celdas donde has soltado la selección ya tienen datos."
 msgid "Paste What Was Just Copied"
 msgstr "Pegar lo que se acaba de copiar"
 
-msgid "Today's Date"
+msgid "Today’s Date"
 msgstr "Fecha de hoy"
 
 msgid "The Data Around, Then Everything"
@@ -1719,7 +1728,7 @@ msgstr "Separar texto en columnas…"
 msgid "Split Text into Columns"
 msgstr "Separar texto en columnas"
 
-msgid "The selected texts don't have that separator"
+msgid "The selected texts don’t have that separator"
 msgstr "Los textos seleccionados no tienen ese separador"
 
 msgid "Select texts from a single column"
@@ -1803,7 +1812,7 @@ msgstr "Ir a una celda, o poner nombre a las seleccionadas"
 msgid "Name"
 msgstr "Nombre"
 
-msgid "Names can't have spaces"
+msgid "Names can’t have spaces"
 msgstr "Los nombres no pueden llevar espacios"
 
 msgid "That name no longer exists"
@@ -1812,7 +1821,7 @@ msgstr "Ese nombre ya no existe"
 msgid "Write cells such as B2:B9"
 msgstr "Escribe celdas, como B2:B9"
 
-msgid "“{name}” already exists, and it isn't a group of cells"
+msgid "“{name}” already exists, and it isn’t a group of cells"
 msgstr "«{name}» ya existe, y no es un grupo de celdas"
 
 msgid "“{name}” deleted"
@@ -1890,7 +1899,7 @@ msgstr "Valores permitidos…"
 msgid "Allowed Values"
 msgstr "Valores permitidos"
 
-msgid "This Value Is Not Allowed Here"
+msgid "Value Not Allowed Here"
 msgstr "Aquí no se admite este valor"
 
 msgid "This cell only takes the values in its list."
@@ -2583,7 +2592,7 @@ msgstr "Esta hoja, desde {cell}"
 msgid "Preview"
 msgstr "Vista previa"
 
-msgid "The Data Could Not Be Read"
+msgid "Could Not Read the Data"
 msgstr "No se han podido leer los datos"
 
 msgid "Choose Another Source"
@@ -2613,10 +2622,10 @@ msgstr "{n} filas"
 msgid "{n} rows from {files} files"
 msgstr "{n} filas de {files} archivos"
 
-msgid "The Data Could Not Be Inserted"
+msgid "Could Not Insert the Data"
 msgstr "No se han podido insertar los datos"
 
-msgid "The Data Could Not Be Updated"
+msgid "Could Not Update the Data"
 msgstr "No se han podido actualizar los datos"
 
 msgid "The data that was there is still the same."

@@ -114,6 +114,15 @@ fn languages() -> Vec<String> {
         .chain([crate::i18n::region_tag().replace('-', "_")])
         .collect();
     all.sort_by_key(|name| mine.iter().position(|l| l == name).unwrap_or(mine.len()));
+    one_for_each(all, &mine)
+}
+
+/// Los paquetes del sistema traen el mismo idioma para cada país, veinte veces el español: de los
+/// que no van en el programa basta el primero, y el del país de quien lo usa. El serbio en otro alfabeto es otro.
+fn one_for_each(mut all: Vec<String>, mine: &[String]) -> Vec<String> {
+    let language = |name: &str| name.split(['_', '-']).enumerate().filter(|(i, part)| *i == 0 || part.len() == 4).map(|(_, part)| part.to_lowercase()).collect::<Vec<_>>();
+    let mut seen: HashSet<_> = BUNDLED.iter().map(|(name, ..)| language(name)).collect();
+    all.retain(|name| BUNDLED.iter().any(|(own, ..)| own == name) || seen.insert(language(name)) || mine.contains(name));
     all
 }
 
@@ -213,12 +222,17 @@ impl Checker {
             return language.clone();
         }
         let mut best: Option<(usize, String)> = None;
-        for name in languages {
+        // Casi siempre, el del libro: así no se abren los demás para cada hoja.
+        let common = self.recognised.get("").and_then(|(_, l)| l.clone());
+        for name in common.iter().chain(languages.iter().filter(|l| Some(*l) != common.as_ref())) {
             let Some(d) = self.open(name) else { continue };
             let known = sample.iter().filter(|w| knows(&d, w)).count();
             if known * 2 >= sample.len() && best.as_ref().is_none_or(|(n, _)| known > *n) {
                 best = Some((known, name.clone()));
             }
+            // Los que no sirven no se guardan: hay equipos con decenas de diccionarios.
+            let used = |l: &String| best.as_ref().is_some_and(|(_, b)| b == l) || self.recognised.values().any(|(_, r)| r.as_ref() == Some(l));
+            self.open.retain(|l, _| used(l));
             if known * 5 >= sample.len() * 4 {
                 break;
             }
@@ -464,15 +478,7 @@ pub fn replace(doc: &mut Document, word: &str, with: &str, only: Option<(usize, 
             }
         }
     }
-    let (mut left, mut reason) = (0, None);
-    let Ok(group) = doc.session.group_begin("Replace All") else { return (found.len(), None) };
-    for (sheet, cell, text) in found {
-        if let Err(e) = doc.enter(sheet, cell, &text, false, true) {
-            left += 1;
-            reason.get_or_insert(e);
-        }
-    }
-    let _ = doc.session.group_end(group);
+    let (_, left, reason) = doc.enter_all("Replace All", found);
     (left, reason)
 }
 
@@ -503,6 +509,12 @@ mod tests {
         assert_eq!(found("Ventas (enero), «total»: el niño's"), ["Ventas", "enero", "total", "el", "niño's"]);
         assert!(found("IVA A4B iPhone x@y.com www.gnome.org C:\\uno\\dos informe.pdf http://uno/dos x 12kg").is_empty());
         assert_eq!(found("rojo/azul 'hola' fin."), ["rojo", "azul", "hola", "fin"]);
+    }
+
+    #[test]
+    fn a_language_is_not_tried_once_for_each_country() {
+        let all = ["es_MX", "es_ES", "en_US", "en_GB", "es_AR", "de_DE", "de_AT", "en_AU", "sr", "sr_Latn_RS"].map(String::from);
+        assert_eq!(one_for_each(all.to_vec(), &["es_MX".into()]), ["es_MX", "es_ES", "en_US", "en_GB", "de_DE", "sr", "sr_Latn_RS"]);
     }
 
     #[test]

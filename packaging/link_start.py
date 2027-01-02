@@ -7,8 +7,11 @@
 Abrir la ventana usa 1,2 MB de código, pero repartidos entre los 29 del programa: el sistema carga
 en memoria trozos enteros, casi 10 MB. Juntas caben en unos pocos. No cambia ninguna función, solo su
 sitio. La lista (`start-functions.txt`) lleva los nombres sin la huella de cada compilación; los que
-ya no existan no cuentan, así que no hace falta rehacerla en cada versión: basta con hacerlo cuando
-la memoria de la ventana vacía vuelva a subir.
+ya no existan no cuentan. Hay que volver a hacerla antes de cada versión: el mismo día en que se hizo
+la primera, rehacerla quitó entre 2 y 4 MB más.
+
+El programa se optimiza entero de una vez (LTO): tarda diez minutos, y por eso solo se hace aquí, pero
+ocupa 7 MB menos en disco y 5 menos con un libro grande, y calcula igual de rápido.
 """
 import os, re, subprocess, sys, tempfile
 from pathlib import Path
@@ -19,9 +22,12 @@ TARGET = Path(os.environ.get('CARGO_TARGET_DIR', ROOT / 'target'))
 BINARY = TARGET / 'release/stem'
 
 
+WHOLE = {'CARGO_PROFILE_RELEASE_LTO': 'fat', 'CARGO_PROFILE_RELEASE_CODEGEN_UNITS': '1'}
+
+
 def build(*link):
     args = [word for part in link for word in ('-C', f'link-arg=-Wl,{part}')]
-    subprocess.run(['cargo', 'rustc', '--release', '--locked', '--bin', 'stem', '--', '-C', 'strip=none', *args], cwd=ROOT, check=True)
+    subprocess.run(['cargo', 'rustc', '--release', '--locked', '--bin', 'stem', '--', '-C', 'strip=none', *args], cwd=ROOT, env={**os.environ, **WHOLE}, check=True)
 
 
 def functions():

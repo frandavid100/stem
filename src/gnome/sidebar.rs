@@ -94,6 +94,21 @@ impl Sidebar {
     }
 
     fn connect(self: &Rc<Self>, add: &gtk::Button) {
+        // En la hoja lo hace ella. Aquí, tras aplicar una corrección o responder a un comentario. Lo que
+        // se está escribiendo en un campo lo deshace él, y la tecla no llega.
+        let keys = gtk::EventControllerKey::new();
+        keys.connect_key_pressed(|keys, key, _, state| {
+            let held = super::key_state(key, state) & (gdk::ModifierType::CONTROL_MASK | gdk::ModifierType::SHIFT_MASK | gdk::ModifierType::ALT_MASK);
+            let action = match key.to_lower() {
+                gdk::Key::z if held == gdk::ModifierType::CONTROL_MASK => "win.undo",
+                gdk::Key::z if held == gdk::ModifierType::CONTROL_MASK | gdk::ModifierType::SHIFT_MASK => "win.redo",
+                gdk::Key::y if held == gdk::ModifierType::CONTROL_MASK => "win.redo",
+                _ => return glib::Propagation::Proceed,
+            };
+            let _ = keys.widget().map(|panel| panel.activate_action(action, Some(&1i32.to_variant())));
+            glib::Propagation::Stop
+        });
+        self.panel.root.add_controller(keys);
         let ui = self.ui.clone();
         self.panel.start.connect_choice(move |choice| {
             if let Some(ui) = ui.upgrade() {

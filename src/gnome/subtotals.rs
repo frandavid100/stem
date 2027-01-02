@@ -57,7 +57,7 @@ pub fn edit(ui: &Rc<Ui>) {
         dialog.add_response("remove", &t!("Remove"));
         dialog.set_response_appearance("remove", adw::ResponseAppearance::Destructive);
     }
-    dialog.add_response("save", &t!("OK"));
+    dialog.add_response("save", &t!("Apply"));
     dialog.set_response_appearance("save", adw::ResponseAppearance::Suggested);
     dialog.set_default_response(Some("save"));
     dialog.set_close_response("cancel");

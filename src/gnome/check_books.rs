@@ -2,7 +2,7 @@
 //! aplicación de verdad. Lo abre, lo pinta, lo guarda sin cambios, vuelve a escribir lo que ya había
 //! en algunas celdas, lo edita al azar, deshace y rehace todo, lo guarda editado y lo vuelve a abrir.
 //! Cada vez que algo no sale como debía escribe una línea `FALLO`. Quita de la carpeta lo que deja,
-//! salvo con `STEM_CHECK_KEEP`. `STEM_CHECK_CHARTS` cambia solo los gráficos, cada cosa en una copia, y
+//! salvo con `STEM_CHECK_KEEP`. `STEM_CHECK_PDF` exporta el libro entero y dice cómo se reparte. `STEM_CHECK_CHARTS` cambia solo los gráficos, cada cosa en una copia, y
 //! `STEM_CHECK_TIDY` solo ordena, quita duplicados y separa textos. `STEM_CHECK_TELL` escribe siempre
 //! las ediciones y `STEM_CHECK_STEPS_LOG`, lo que tarda cada una. `STEM_CHECK_SEED` las cambia y
 //! `STEM_CHECK_STEPS`, cuántas.
@@ -57,6 +57,7 @@ pub fn run(ui: &Rc<Ui>, list: &str, out: &Path) {
             Ok(doc) if std::env::var_os("STEM_CHECK_CHARTS").is_some() => charts(doc, Path::new(file), out),
             Ok(doc) if std::env::var_os("STEM_CHECK_TIDY").is_some() => super::check_tidy::run(doc, Path::new(file), out),
             Ok(doc) if std::env::var_os("STEM_CHECK_PAGE").is_some() => page_setup(doc, Path::new(file), out),
+            Ok(doc) if std::env::var_os("STEM_CHECK_PDF").is_some() => pdf(doc, Path::new(file), out),
             Ok(doc) if std::env::var_os("STEM_CHECK_OUTLINE").is_some() => outlines(ui, doc, Path::new(file), out),
             Ok(doc) => book(ui, doc, Path::new(file), out),
             Err(e) => println!("  NO SE ABRE {e:?}"),
@@ -106,6 +107,11 @@ fn session(ui: &Rc<Ui>, files: &[PathBuf], out: &Path, minutes: f64) {
                 ui.tabs.set_selected_page(&page.tab);
                 let what = edit(ui, &page, &mut dice);
                 edits += 1;
+                // Nadie contesta a los avisos, como el de un valor que no se admite, y mientras tanto retienen su libro.
+                if let Some(dialog) = ui.window.visible_dialog() {
+                    dialog.force_close();
+                    settle();
+                }
                 match dice.below(20) {
                     0..=2 => drop(ui.run("edit.undo", json!({"steps": 1 + dice.below(6)}))),
                     3 => drop(ui.run("edit.redo", json!({"steps": 1 + dice.below(6)}))),
@@ -238,6 +244,24 @@ fn keep_writing(ui: &Rc<Ui>, file: &Path) {
         }
         gtk::glib::ControlFlow::Continue
     });
+}
+
+/// Con `STEM_CHECK_PDF` deja el PDF del libro entero y una línea por cada zona: en qué páginas se parte,
+/// para compararlo con otro programa.
+fn pdf(mut doc: Document, file: &Path, out: &Path) {
+    use stem::{engine::cmd::print::{PrintOptions, layouts, printed_workbook}, printing::What};
+    super::ui::prepare(&mut doc);
+    let options = PrintOptions { all_sheets: true, ..Default::default() };
+    let wb = printed_workbook(doc.wb(), &options);
+    for l in layouts(&wb, &options) {
+        let bands = |list: &[(u32, u32)]| json!(list);
+        let name = &wb.sheets[l.sheet].name;
+        println!("  ZONA {}", json!({"sheet": name, "area": l.area.a1(), "scale": l.scale, "stretch": l.stretch, "page": [l.page_w, l.page_h], "margins": l.margins, "rows": bands(&l.row_bands), "cols": bands(&l.col_bands), "pages": l.pages.len(), "manual": l.manual_breaks, "fit": l.settings.fit_to}));
+    }
+    match doc.to_print(What::Workbook).pdf() {
+        Ok(made) => std::fs::write(out.join(format!("{}.pdf", file.file_stem().unwrap_or_default().to_string_lossy())), made.bytes).expect("se escribe el PDF"),
+        Err(e) => println!("  NO SE IMPRIME {e}"),
+    }
 }
 
 /// Con `STEM_CHECK_PAGE` prepara la página de cada hoja, guarda y compara. Con `STEM_CHECK_KEEP` deja
@@ -498,8 +522,8 @@ fn charts(mut doc: Document, file: &Path, out: &Path) {
 }
 
 /// Con `STEM_CHECK_LOOK` solo deja una imagen del principio de la hoja que se ve al abrir cada libro,
-/// para compararla con la de otro programa. Un número elige la hoja; `chart` y `shape`, el primer gráfico
-/// o la primera forma del libro.
+/// para compararla con la de otro programa. Un número elige la hoja; `chart`, `shape`, `slicer` y `note`,
+/// el primer gráfico del libro, la primera forma, el primer segmentador o la primera nota a la vista.
 fn look(ui: &Rc<Ui>, doc: Document, file: &Path, out: &Path) {
     ui.window.set_default_size(1360, 860);
     ui.add_page(doc);
@@ -511,6 +535,8 @@ fn look(ui: &Rc<Ui>, doc: Document, file: &Path, out: &Path) {
         let at = match which.as_str() {
             "chart" => s.charts.first()?.anchor.cell,
             "shape" => s.shapes.first()?.anchor.cell,
+            "slicer" => s.kept_objects.iter().find(|o| o.slicer.is_some())?.anchor.cell,
+            "note" => *s.comments.iter().find(|(_, c)| c.visible && !c.threaded)?.0,
             _ => return None,
         };
         (s.visibility == stem::model::Visibility::Visible).then_some((i, at))

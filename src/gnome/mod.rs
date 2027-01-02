@@ -3,6 +3,7 @@ mod ahead;
 mod bar;
 mod check;
 mod check_books;
+mod check_large;
 mod check_mix;
 mod check_tidy;
 mod dialogs;
@@ -118,6 +119,7 @@ pub fn run() -> glib::ExitCode {
         recent::apply_theme();
         // Al imprimir y en los PDF, la letra del libro o una de sus mismos anchos.
         stem::engine::cmd::print::use_installed_fonts(true);
+        stem::engine::cmd::print::use_usual_paper(stem::printing::usual_paper());
         // La prueba con muchos archivos no deja copias por recuperar.
         if ["STEM_CHECK", "STEM_CHECK_BOOKS"].iter().all(|v| std::env::var_os(v).is_none()) || ["STEM_CHECK_KILL", "STEM_CHECK_SESSION"].iter().any(|v| std::env::var_os(v).is_some()) {
             start::watch();
@@ -199,6 +201,10 @@ pub fn run() -> glib::ExitCode {
         if let (Ok(list), Some(out)) = (std::env::var("STEM_CHECK_BOOKS"), std::env::var_os("STEM_CHECK_OUT")) {
             let ui = ui.clone();
             glib::idle_add_local_once(move || check_books::run(&ui, &list, out.as_ref()));
+        }
+        if let Ok(rows) = std::env::var("STEM_CHECK_LARGE") {
+            let ui = ui.clone();
+            glib::idle_add_local_once(move || check_large::run(&ui, &rows));
         }
         if let Ok(list) = std::env::var("STEM_CHECK") {
             glib::idle_add_local_once(move || check::run(&ui, &list));

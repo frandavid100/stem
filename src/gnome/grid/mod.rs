@@ -621,7 +621,16 @@ impl Grid {
             }
             let c = d.selection().active;
             let cell = stem::engine::display::cell_text(d.wb(), d.sheet(), c);
-            let cell = if cell.trim().is_empty() { t!("{cell}, empty", cell = c.a1()) } else { format!("{}, {cell}", c.a1()) };
+            let mut cell = if cell.trim().is_empty() { t!("{cell}, empty", cell = c.a1()) } else { format!("{}, {cell}", c.a1()) };
+            // Lo que se ve en la celda sin estar en su texto: el triángulo de la nota y el subrayado.
+            let sheet = d.sheet_index();
+            if let Some(comment) = d.sheet().comments.get(&c) {
+                cell = format!("{cell}. {}", if comment.threaded { t!("It has a comment") } else { t!("It has a note") });
+            }
+            let wrong = self.imp().wrong.borrow().as_ref().map(|w| stem::spelling::mistakes_in(d.wb(), w, sheet, c)).unwrap_or_default();
+            if !wrong.is_empty() {
+                cell = format!("{cell}. {}: {}", t!("Possible spelling mistake"), wrong.join(", "));
+            }
             match d.selection().ranges.last() {
                 // Lo elegido crece sin que cambie la celda activa.
                 Some(range) if range.start != range.end && !d.selection().is_one_merged_cell(d.sheet()) => t!("{from} to {to} selected. {cell}", from = range.start.a1(), to = range.end.a1(), cell = cell),

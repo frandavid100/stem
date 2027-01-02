@@ -216,6 +216,8 @@ pub fn duplicates(ui: &Rc<Ui>) {
     let body = t!("Rows with the same content in these columns are deleted, except the first one.");
     let dialog = dialog(&t!("Delete Duplicate Rows"), Some(&body), &t!("Delete"), &content);
     dialog.set_response_appearance("do", adw::ResponseAppearance::Destructive);
+    // Intro no borra por descuido.
+    dialog.set_default_response(Some("cancel"));
     let fill = glib::clone!(
         #[weak]
         ui,

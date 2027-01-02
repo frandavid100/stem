@@ -231,7 +231,7 @@ pub fn refusal(wb: &Workbook, sheet: usize, cell: CellRef, v: &Validation) -> Re
     let own = v.error_message.trim();
     let title = v.error_title.trim();
     Refusal {
-        title: if title.is_empty() { t!("This Value Is Not Allowed Here") } else { title.to_string() },
+        title: if title.is_empty() { t!("Value Not Allowed Here") } else { title.to_string() },
         message: if own.is_empty() { describe(wb, sheet, cell, v) } else { own.to_string() },
         may: v.error_style != ErrorStyle::Stop,
     }

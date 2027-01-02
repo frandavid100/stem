@@ -134,7 +134,7 @@ impl Window {
         for widget in [options.upcast_ref::<gtk::Widget>(), parts.list.upcast_ref(), preview.caption.upcast_ref(), preview.sample.upcast_ref()] {
             data.append(widget);
         }
-        let problem = adw::StatusPage::builder().icon_name("dialog-warning-symbolic").title(t!("The Data Could Not Be Read")).build();
+        let problem = adw::StatusPage::builder().icon_name("dialog-warning-symbolic").title(t!("Could Not Read the Data")).build();
         let other = gtk::Button::builder().label(t!("Choose Another Source")).halign(gtk::Align::Center).css_classes(["pill"]).build();
         problem.set_child(Some(&other));
         let waiting = gtk::Spinner::builder().spinning(true).width_request(32).height_request(32).halign(gtk::Align::Center).valign(gtk::Align::Center).build();
@@ -453,7 +453,7 @@ impl Window {
             Err(e) => {
                 self.look.replace(Some(look));
                 self.accept.set_sensitive(true);
-                let alert = adw::AlertDialog::new(Some(&t!("The Data Could Not Be Inserted")), Some(&queries::explain(&e)));
+                let alert = adw::AlertDialog::new(Some(&t!("Could Not Insert the Data")), Some(&queries::explain(&e)));
                 alert.add_response("close", &t!("Close"));
                 alert.present(Some(&self.dialog));
             }
@@ -648,7 +648,7 @@ fn update(ui: &Rc<Ui>, page: Rc<Page>, names: Vec<String>, chosen: Vec<String>) 
         let several = names.len() > 1;
         let text: Vec<String> = problems.into_iter().map(|(name, why)| if several { format!("{name}: {why}") } else { why }).collect();
         let body = t!("The data that was there is still the same.");
-        let alert = adw::AlertDialog::new(Some(&t!("The Data Could Not Be Updated")), Some(&format!("{}\n\n{body}", text.join("\n"))));
+        let alert = adw::AlertDialog::new(Some(&t!("Could Not Update the Data")), Some(&format!("{}\n\n{body}", text.join("\n"))));
         alert.add_response("close", &t!("Close"));
         alert.present(Some(&ui.window));
     });

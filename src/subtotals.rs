@@ -7,7 +7,7 @@ use gridcraft_engine::{
     outline::{OutlineGroup, groups_with, summary_before},
     selection::current_region,
 };
-use gridcraft_model::{CalcMode, Sheet, Workbook};
+use gridcraft_model::{Sheet, Workbook};
 use serde_json::json;
 use std::collections::HashSet;
 
@@ -244,11 +244,13 @@ fn clear(s: &mut Session, sheet: usize, range: RangeRef) -> Result<RangeRef, Eng
     for _ in 0..levels {
         s.execute("data.ungroup", json!({"sheet": sheet, "rows": all}))?;
     }
-    for g in &closed {
-        s.execute("home.unhideRows", json!({"sheet": sheet, "rows": RangeRef::rows(g.start, g.end).a1()}))?;
+    // Todas a la vez: cada orden vuelve a calcular el libro, y una lista larga tiene miles de grupos.
+    let all = |list: Vec<(u32, u32)>| list.into_iter().map(|(from, to)| RangeRef::rows(from, to).a1()).collect::<Vec<_>>().join(",");
+    if !closed.is_empty() {
+        s.execute("home.unhideRows", json!({"sheet": sheet, "rows": all(closed.iter().map(|g| (g.start, g.end)).collect())}))?;
     }
-    for (from, to) in hidden {
-        s.execute("home.hideRows", json!({"sheet": sheet, "rows": RangeRef::rows(from, to).a1()}))?;
+    if !hidden.is_empty() {
+        s.execute("home.hideRows", json!({"sheet": sheet, "rows": all(hidden)}))?;
     }
     let list: Vec<String> = rows.iter().map(|r| format!("{0}:{0}", r + 1)).collect();
     s.execute("home.deleteRows", json!({"sheet": sheet, "rows": list.join(",")}))?;
@@ -289,23 +291,21 @@ fn put(s: &mut Session, sheet: usize, choice: &Choice) -> Result<(), EngineError
     for (col, code) in formats.iter().filter(|_| choice.function != Function::Count) {
         s.execute("home.numberFormat", json!({"sheet": sheet, "range": across(*col, *col), "code": code}))?;
     }
-    // El libro se calcula una vez al final, no con cada total.
-    let mode = s.active().map(|d| d.wb.calc.mode);
-    s.execute("formulas.calculationOptions", json!({"mode": "manual"}))?;
+    // Todas a la vez: una por una, con miles de grupos, tardan un minuto.
+    let mut cells = Vec::with_capacity(totals.len() * (1 + choice.columns.len()));
     for (from, row, label) in &totals {
         // Un nombre como «-20 %» no es una fórmula.
         let label = if label.starts_with(['=', '+', '-', '@', '\'']) { format!("'{label}") } else { label.clone() };
-        s.execute("cell.set", json!({"sheet": sheet, "cell": CellRef::new(*row, choice.by).a1(), "input": label}))?;
+        cells.push(json!([CellRef::new(*row, choice.by).a1(), label]));
         for col in &choice.columns {
             let over = RangeRef::new(CellRef::new(*from, *col), CellRef::new(row - 1, *col)).a1();
-            s.execute("cell.set", json!({"sheet": sheet, "cell": CellRef::new(*row, *col).a1(), "input": format!("=SUBTOTAL({},{over})", choice.function as u8)}))?;
+            cells.push(json!([CellRef::new(*row, *col).a1(), format!("=SUBTOTAL({},{over})", choice.function as u8)]));
         }
     }
-    s.execute("formulas.calculationOptions", json!({"mode": match mode {
-        Some(CalcMode::Manual) => "manual",
-        Some(CalcMode::AutomaticExceptTables) => "automaticExceptTables",
-        _ => "automatic",
-    }}))?;
+    let done = s.execute("cells.set", json!({"sheet": sheet, "cells": cells}))?;
+    if let Some(why) = done["refused"][0][1].as_str() {
+        return Err(EngineError::Other(why.into()));
+    }
     let areas: Vec<String> = totals.iter().map(|(from, row, _)| rows(*from, row - 1)).collect();
     s.execute("data.group", json!({"sheet": sheet, "rows": areas.join(",")}))?;
     Ok(())

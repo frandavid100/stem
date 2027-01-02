@@ -200,6 +200,42 @@ fn only_what_is_listed_is_replaced() {
     assert!(listed.contains(&2) && !listed.contains(&4));
 }
 
+/// Todas las celdas a la vez acaban como una por una, también con su formato; la fórmula que no se
+/// puede leer se queda como estaba.
+#[test]
+fn replacing_in_many_cells_is_as_one_by_one() {
+    let at = |a: &str| CellRef::parse(a).unwrap();
+    let book = || {
+        let mut doc = Document::blank("a".into());
+        for (cell, text) in [("A1", "x1"), ("A2", "=SUM(C1:C2)+1"), ("A3", "1 x"), ("A4", "x15%"), ("A5", "x1/2/2024"), ("B1", "x"), ("B2", "=\"x\"&1"), ("C1", "5"), ("C2", "x7")] {
+            doc.enter(0, at(cell), text, false, false).unwrap();
+        }
+        doc.run("home.numberFormat", serde_json::json!({"range": "C2", "code": "0.00"})).unwrap();
+        doc
+    };
+    for (what, with) in [("x", ""), ("x", "3"), ("1", "1)"), ("x", "$")] {
+        let query = search::Query { text: what.into(), replacing: true, ..Default::default() };
+        let (mut all, mut each) = (book(), book());
+        let found = search::find(all.wb(), &query);
+        let steps = all.state().undo.len();
+        let done = search::replace(&mut all, &query, &found, with);
+        let mut one_by_one = search::Replaced::default();
+        for f in &found {
+            let one = search::replace(&mut each, &query, std::slice::from_ref(f), with);
+            one_by_one.changed += one.changed;
+            one_by_one.left += one.left;
+            one_by_one.reason = one_by_one.reason.or(one.reason);
+        }
+        assert_eq!(done, one_by_one, "{what} por {with}");
+        assert_eq!(all.state().undo.len(), steps + 1);
+        let cells = |doc: &Document| {
+            let sheet = doc.sheet();
+            sheet.cells.iter().map(|(c, cell)| (c, doc.edit_text(c), cell.value.clone(), doc.wb().styles.get(cell.style).num_fmt.clone())).collect::<Vec<_>>()
+        };
+        assert_eq!(cells(&all), cells(&each), "{what} por {with}");
+    }
+}
+
 #[test]
 fn the_last_formats_are_repeated_in_one_step() {
     let at = |a: &str| CellRef::parse(a).unwrap();
@@ -587,6 +623,34 @@ fn what_was_grouped_or_hidden_before_stays_so() {
     assert_eq!((0..6).filter(|r| doc.sheet().is_row_hidden(*r)).collect::<Vec<_>>(), [2]);
 }
 
+#[test]
+fn closed_subtotals_are_shown_when_put_again_and_calculated_once() {
+    use serde_json::json;
+    use stem::subtotals::{Choice, Function, list};
+    let mut doc = Document::blank("Prueba".into());
+    for row in 0..3000u32 {
+        for (col, text) in [(0, if row == 0 { "Zona".into() } else { format!("Zona {}", row / 2) }), (1, if row == 0 { "Ventas".into() } else { row.to_string() })] {
+            doc.enter(0, CellRef::new(row, col), &text, false, false).unwrap();
+        }
+    }
+    let choice = |range| Choice { range, by: 0, function: Function::Sum, columns: vec![1] };
+    let range = list(&doc).unwrap().range;
+    let start = std::time::Instant::now();
+    doc.put_subtotals(&choice(range)).unwrap();
+    let first = start.elapsed();
+    doc.run("data.showLevels", json!({"rows": 2})).unwrap();
+    assert!(doc.sheet().is_row_hidden(1) && !doc.sheet().is_row_hidden(2));
+    let range = list(&doc).unwrap().range;
+    let start = std::time::Instant::now();
+    doc.put_subtotals(&choice(range)).unwrap();
+    // Si cada grupo se enseña por separado, tarda unas treinta veces más que la primera vez.
+    assert!(start.elapsed() < first * 15, "{first:?} y {:?}", start.elapsed());
+    let range = list(&doc).unwrap().range;
+    assert!((range.start.row..=range.end.row).all(|r| !doc.sheet().is_row_hidden(r)));
+    doc.remove_subtotals(range).unwrap();
+    assert_eq!(list(&doc).unwrap().range.a1(), "A1:B3000");
+}
+
 /// Cuánto tarda en listas largas: `cargo test --release subtotals_speed -- --ignored --nocapture`.
 #[test]
 #[ignore]
@@ -803,4 +867,20 @@ fn a_book_with_many_formulas_is_shown_before_it_is_calculated() {
     std::fs::remove_file(&path).unwrap();
     assert!(**now.wb() == **soon.wb() || now.sheet().cells == soon.sheet().cells);
     assert!(!now.is_dirty() && !now.session.is_calculating());
+}
+
+/// Ni los libros nuevos ni las hojas que se añaden salen siempre en papel Carta.
+#[test]
+fn what_states_no_paper_goes_on_the_usual_one() {
+    let usual = stem::printing::usual_paper();
+    let mut doc = Document::blank("Prueba".into());
+    assert_eq!(doc.sheet().print.paper, usual);
+    assert!(!doc.is_dirty());
+    doc.run("home.insertSheet", serde_json::json!({})).unwrap();
+    assert_eq!(doc.sheet().print.paper, usual);
+    doc.run("pageLayout.size", serde_json::json!({"paper": "A3"})).unwrap();
+    doc.run("home.insertSheet", serde_json::json!({})).unwrap();
+    assert_eq!(doc.sheet().print.paper, "A3", "el de la hoja en la que se estaba");
+    let csv = Document::from_bytes(std::path::Path::new("datos.csv"), b"a,b\n1,2\n", None).unwrap();
+    assert_eq!(csv.sheet().print.paper, usual);
 }

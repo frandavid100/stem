@@ -164,7 +164,7 @@ mod imp {
         let file = cache.join("loaders.cache");
         let list = list.replace("@LOADERS@", &folder.to_string_lossy());
         let ready = std::fs::read_to_string(&file).is_ok_and(|old| old == list);
-        if ready || std::fs::create_dir_all(&cache).is_ok() && crate::disk::write(&file, list.as_bytes()).is_ok() {
+        if ready || std::fs::create_dir_all(&cache).is_ok() && posy_disk::write(&file, list.as_bytes()).is_ok() {
             set("GDK_PIXBUF_MODULE_FILE", &file.to_string_lossy());
         }
     }
