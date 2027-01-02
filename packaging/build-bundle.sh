@@ -38,7 +38,10 @@ install -Dm0755 "$binary" "$app/files/bin/stem"
 install -Dm0644 data/$published.desktop "$app/files/share/applications/$id.desktop"
 install -Dm0644 data/$published.metainfo.xml "$app/files/share/metainfo/$id.metainfo.xml"
 install -Dm0644 LICENSE "$app/files/share/licenses/$id/LICENSE"
-install -Dm0644 -t "$app/files/share/licenses/$id/dictionaries" data/dictionaries/*.md data/dictionaries/README*
+# The workflow for ARM packages other versions with this script: not all of them carry dictionaries.
+if [ -d data/dictionaries ]; then
+  install -Dm0644 -t "$app/files/share/licenses/$id/dictionaries" data/dictionaries/*.md data/dictionaries/README*
+fi
 mkdir -p "$app/files/share/icons"
 cp -R data/icons/hicolor "$app/files/share/icons/"
 if [ "$id" != "$published" ]; then

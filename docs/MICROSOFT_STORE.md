@@ -19,7 +19,8 @@ Certification Kit. It publishes nothing.
   three months without a submission. The Start menu shows this name; inside, the app is still Stem.
 - Store versions are four numbers that always grow: alpha.7-windows.1 is 1.0.71.0 and
   beta.1-windows.1 is 1.0.10011.0. Release candidates add 20000 and final versions 30000, so 0.1.0
-  is 1.0.30001.0 and 0.1.1 is 1.0.30011.0. Version 0.2 will need its own rule.
+  is 1.0.30001.0 and 0.1.1 is 1.0.30011.0. From 0.2 on, the second number is
+  that of Stem: 0.2.0-beta.2-windows.1 is 1.2.10021.0.
 - Settings and recovery copies are in the private folder of the package
   (`%LOCALAPPDATA%\Packages\…\LocalCache`). Windows deletes them when Stem is uninstalled.
 - `tools/store_logos.sh` draws the logos from the icon of Stem.
