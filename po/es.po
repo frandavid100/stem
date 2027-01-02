@@ -273,9 +273,6 @@ msgstr "Editar la celda"
 msgid "Elements"
 msgstr "Elementos"
 
-msgid "Everything"
-msgstr "Todo"
-
 msgid "Excel Workbook (.xlsx)"
 msgstr "Libro de Excel (.xlsx)"
 
@@ -1253,9 +1250,6 @@ msgstr "No hay comentarios"
 
 msgid "Open Comment"
 msgstr "Abrir comentario"
-
-msgid "Delete Comment"
-msgstr "Eliminar comentario"
 
 msgid "Recovery Copy"
 msgstr "Copia de recuperación"
@@ -2298,9 +2292,6 @@ msgstr "Quitar subtotales"
 msgid "Group By"
 msgstr "Agrupar por"
 
-msgid "Calculate"
-msgstr "Calcular"
-
 msgid "The rows will be sorted by this column"
 msgstr "Las filas se ordenarán por esta columna"
 
@@ -2879,3 +2870,225 @@ msgstr "Es menor o igual que"
 
 msgid "In the Column"
 msgstr "Columna"
+
+msgid "Values"
+msgstr "Valores"
+
+msgid "Filters"
+msgstr "Filtros"
+
+msgid "Product"
+msgstr "Producto"
+
+msgid "Count Different"
+msgstr "Contar distintos"
+
+msgid "Variance"
+msgstr "Varianza"
+
+msgid "Sum of {field}"
+msgstr "Suma de {field}"
+
+msgid "Count of {field}"
+msgstr "Recuento de {field}"
+
+msgid "Average of {field}"
+msgstr "Promedio de {field}"
+
+msgid "Maximum of {field}"
+msgstr "Máximo de {field}"
+
+msgid "Minimum of {field}"
+msgstr "Mínimo de {field}"
+
+msgid "The pivot table is no longer there"
+msgstr "La tabla dinámica ya no está"
+
+msgid "Row Labels"
+msgstr "Etiquetas de fila"
+
+msgid "Column Labels"
+msgstr "Etiquetas de columna"
+
+msgid "Insert Pivot Table"
+msgstr "Insertar tabla dinámica"
+
+msgid "Change Pivot Table"
+msgstr "Cambiar tabla dinámica"
+
+msgid "Refresh"
+msgstr "Actualizar"
+
+msgid "Change Pivot Table…"
+msgstr "Cambiar tabla dinámica…"
+
+msgid "Refresh Pivot Table"
+msgstr "Actualizar tabla dinámica"
+
+msgid "Pivot Table…"
+msgstr "Tabla dinámica…"
+
+msgid "Pivot Table"
+msgstr "Tabla dinámica"
+
+msgid "Create"
+msgstr "Crear"
+
+msgid "Add to Rows"
+msgstr "Añadir a filas"
+
+msgid "Add to Columns"
+msgstr "Añadir a columnas"
+
+msgid "Add to Values"
+msgstr "Añadir a valores"
+
+msgid "Add to Filters"
+msgstr "Añadir a filtros"
+
+msgid "{n} selected"
+msgstr "{n} marcados"
+
+msgid "Drag, or press Alt+Up or Alt+Down, to change the order"
+msgstr "Arrastra, o pulsa Alt+Arriba o Alt+Abajo, para cambiar el orden"
+
+msgid "The PivotTable report is too large."
+msgstr "La tabla dinámica es demasiado grande."
+
+msgid "The PivotTable report will not fit on the sheet. Choose a different location."
+msgstr "La tabla dinámica no cabe en la hoja."
+
+msgid "A PivotTable report cannot overlap another PivotTable report."
+msgstr "Una tabla dinámica no puede ponerse encima de otra."
+
+msgid "A PivotTable report cannot overlap a table."
+msgstr "Una tabla dinámica no puede ponerse encima de una tabla."
+
+msgid "The PivotTable report can't overlap its source data. Choose a different location."
+msgstr "La tabla dinámica no puede ponerse encima de sus datos."
+
+msgid "The table needs a header row to be used as a PivotTable source."
+msgstr "La tabla necesita una fila con los nombres de las columnas."
+
+msgid "Delete Pivot Table"
+msgstr "Eliminar tabla dinámica"
+
+msgid "Everything"
+msgstr "Todo"
+
+msgid "The pivot table does not fit: there is something in {cell}"
+msgstr "La tabla dinámica no cabe: hay algo en {cell}"
+
+msgid "The PivotTable field name is not valid. To create a PivotTable, you must use data that is organized as a list with labeled columns."
+msgstr "Cada columna de la lista necesita un título encima."
+
+msgid "The source range is too large for a PivotTable."
+msgstr "La lista es demasiado grande para una tabla dinámica."
+
+msgid "(All)"
+msgstr "(Todas)"
+
+msgid "(Multiple Items)"
+msgstr "(Varios elementos)"
+
+msgid "(blank)"
+msgstr "(en blanco)"
+
+msgid "{} Total"
+msgstr "Total {}"
+
+msgid "Total {}"
+msgstr "Total {}"
+
+msgid "Years"
+msgstr "Años"
+
+msgid "Quarters"
+msgstr "Trimestres"
+
+msgid "Months"
+msgstr "Meses"
+
+msgid "Days"
+msgstr "Días"
+
+msgid "Qtr1"
+msgstr "Trim.1"
+
+msgid "Qtr2"
+msgstr "Trim.2"
+
+msgid "Qtr3"
+msgstr "Trim.3"
+
+msgid "Qtr4"
+msgstr "Trim.4"
+
+msgid "Jan"
+msgstr "ene"
+
+msgid "Feb"
+msgstr "feb"
+
+msgid "Mar"
+msgstr "mar"
+
+msgid "Apr"
+msgstr "abr"
+
+msgid "May"
+msgstr "may"
+
+msgid "Jun"
+msgstr "jun"
+
+msgid "Jul"
+msgstr "jul"
+
+msgid "Aug"
+msgstr "ago"
+
+msgid "Sep"
+msgstr "sept"
+
+msgid "Oct"
+msgstr "oct"
+
+msgid "Nov"
+msgstr "nov"
+
+msgid "Dec"
+msgstr "dic"
+
+msgid "This pivot table uses options that Stem cannot calculate yet, so it stays as it is"
+msgstr "Esta tabla dinámica usa opciones que Stem todavía no sabe calcular, así que se queda como está"
+
+msgid "Every column of the list needs a name in its first row"
+msgstr "Cada columna de la lista necesita un nombre en la primera fila"
+
+msgid "The data of this pivot table is no longer there"
+msgstr "Los datos de esta tabla dinámica ya no están"
+
+msgid "There is too much data for a pivot table"
+msgstr "Hay demasiados datos para una tabla dinámica"
+
+msgid "The pivot table does not fit: there is another table in the way"
+msgstr "La tabla dinámica no cabe: hay otra tabla en medio"
+
+msgid "The pivot table would be too large"
+msgstr "La tabla dinámica sería demasiado grande"
+
+msgid "Remove {name}"
+msgstr "Quitar {name}"
+
+msgid "Calculate"
+msgstr "Calcular"
+
+msgid "Group Dates"
+msgstr "Agrupar las fechas"
+
+msgid "Not Grouped"
+msgstr "Sin agrupar"
+
+msgid "This pivot table has groups of items. Stem can refresh it, but not change it yet"
+msgstr "Esta tabla dinámica tiene elementos agrupados. Stem puede actualizarla, pero todavía no cambiarla"

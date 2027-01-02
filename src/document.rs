@@ -128,6 +128,7 @@ impl Document {
         if let Some(d) = session.active_mut() {
             let wb = Arc::make_mut(&mut d.wb);
             chart_words(wb);
+            wb.pivot_words = crate::pivots::words();
             usual_paper(wb);
             d.undo.clear();
             d.saved = d.wb.clone();
@@ -189,6 +190,7 @@ impl Document {
         let name = path.to_string_lossy().into_owned();
         let (mut wb, warnings) = read(&name, bytes, password)?;
         chart_words(&mut wb);
+        wb.pivot_words = crate::pivots::words();
         // Estos no dicen en qué papel van.
         if matches!(io::FileKind::from_path(&name), Some(io::FileKind::Csv | io::FileKind::Tsv)) {
             usual_paper(&mut wb);
@@ -303,6 +305,11 @@ impl Document {
     }
     pub fn locale() -> FormulaLocale {
         if i18n::is_spanish() { FormulaLocale::Es } else { FormulaLocale::En }
+    }
+
+    /// «Hoja N» con el primer número libre.
+    pub fn new_sheet_name(&self) -> String {
+        (1..).map(|n| crate::t!("Sheet{n}", n = n)).find(|name| !self.wb().sheets.iter().any(|s| s.name.eq_ignore_ascii_case(name))).unwrap_or_default()
     }
 
     pub fn run(&mut self, id: &str, params: Json) -> Result<Json, String> {
