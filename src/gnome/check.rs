@@ -230,6 +230,8 @@ pub fn package(ui: &Rc<Ui>, folder: &Path) {
     for font in ["Calibri", "Aptos Narrow", "Arial", "Times New Roman", "No existe"] {
         println!("letra {font}: {}", super::grid::shown_family(font));
     }
+    // La letra de Excel desde 2023. Con Segoe UI, más ancha, los números no caben en sus columnas.
+    assert!(!cfg!(windows) || &*super::grid::shown_family("Aptos Narrow") != "Segoe UI", "Aptos Narrow se ve con una letra más ancha");
 
     let path = folder.join("Cuentas del año 2027 – ñandú.xlsx");
     let mut doc = Document::blank("Cuentas.xlsx".into());
