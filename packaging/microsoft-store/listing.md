@@ -41,7 +41,7 @@ Stem is an independent project, not related to Microsoft. Excel is a trademark o
 
 1. `main.png`: Your numbers in the middle, and a thumbnail of each sheet
 2. `formula.png`: See the cells a formula uses while you write it
-3. `chart.png`: Tables and charts, with their colors
+3. `sheets.png`: Move between sheets from the side panel
 4. `compare.png`: Compare a workbook with another version and choose what to restore
 
 ## Español
@@ -83,5 +83,5 @@ Stem es un proyecto independiente, sin relación con Microsoft. Excel es una mar
 
 1. `main.png`: Tus números en el centro, y una miniatura de cada hoja
 2. `formula.png`: Mira qué celdas usa una fórmula mientras la escribes
-3. `chart.png`: Tablas y gráficos, con sus colores
+3. `sheets.png`: Pasa de una hoja a otra desde el panel lateral
 4. `compare.png`: Compara un libro con otra versión y elige qué recuperar
