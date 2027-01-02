@@ -277,6 +277,15 @@ impl Document {
     pub fn sheet_index(&self) -> usize {
         self.wb().active_sheet()
     }
+    /// La nota de una celda de esta hoja, para escribirla: vacía si no tiene. `None` si lo que tiene es un
+    /// comentario, porque el motor pondría la nota en su lugar y se perderían sus respuestas.
+    pub fn note(&self, at: CellRef) -> Option<String> {
+        match self.sheet().comments.get(&at) {
+            Some(comment) if comment.threaded => None,
+            comment => Some(comment.map(|c| c.text.clone()).unwrap_or_default()),
+        }
+    }
+
     pub fn sheet(&self) -> &Sheet {
         self.wb().active().expect("un libro tiene al menos una hoja")
     }

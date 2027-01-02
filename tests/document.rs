@@ -1,3 +1,4 @@
+use serde_json::json;
 use stem::{
     core::{CellRef, RangeRef},
     document::Document,
@@ -883,4 +884,16 @@ fn what_states_no_paper_goes_on_the_usual_one() {
     assert_eq!(doc.sheet().print.paper, "A3", "el de la hoja en la que se estaba");
     let csv = Document::from_bytes(std::path::Path::new("datos.csv"), b"a,b\n1,2\n", None).unwrap();
     assert_eq!(csv.sheet().print.paper, usual);
+}
+
+/// Una nota en su lugar borraría las respuestas.
+#[test]
+fn a_comment_with_replies_is_not_edited_as_a_note() {
+    let mut doc = Document::blank("Prueba".into());
+    assert_eq!(doc.note(cell("C5")).as_deref(), Some(""));
+    doc.run("review.newNote", json!({"cell": "C5", "text": "Una nota"})).unwrap();
+    assert_eq!(doc.note(cell("C5")).as_deref(), Some("Una nota"));
+    doc.run("review.newComment", json!({"cell": "D5", "text": "¿Incluye el agua?", "author": "Ana"})).unwrap();
+    doc.run("review.replyComment", json!({"cell": "D5", "text": "Sí", "author": "Luis"})).unwrap();
+    assert_eq!(doc.note(cell("D5")), None);
 }

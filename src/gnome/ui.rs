@@ -1102,6 +1102,17 @@ impl Ui {
     }
 
     /// La lista de Revisión, sin volver a revisar la ortografía.
+    /// Abre en Revisión el comentario o la nota de la celda activa.
+    pub fn open_comment(&self) {
+        let Some((sidebar, page)) = self.sidebar.get().zip(self.page()) else { return };
+        let id = {
+            let doc = page.doc.borrow();
+            super::review::comment_id(doc.selection().active, doc.sheet_index())
+        };
+        self.show_sidebar();
+        sidebar.panel.reveal(&id);
+    }
+
     pub fn list_review(&self) {
         if let Some(sidebar) = self.sidebar.get() {
             sidebar.list();
@@ -1512,7 +1523,7 @@ impl Ui {
                     s.ranges.iter().any(|r| doc.sheet().cols.range(r.start.col..=r.end.col).any(|(_, l)| l.outline > 0)),
                 ),
                 stem::subtotals::list(&doc).is_some(),
-                doc.sheet().comments.contains_key(&s.active),
+                doc.sheet().comments.get(&s.active).map(|c| c.threaded),
                 doc.sheet().hyperlinks.contains_key(&s.active),
             )
         };
@@ -1608,9 +1619,15 @@ impl Ui {
         data.push(item(t!("Split Text into Columns…"), "win.split"));
         data.push(item(t!("Allowed Values…"), "win.limits"));
         section(&menu, data);
-        let mut extra = vec![item(if note { t!("Edit Note…") } else { t!("Insert Note…") }, "win.note")];
-        if note {
-            extra.push(run_item(t!("Delete Note"), "run-note", "review.deleteComment", json!({})));
+        // Lo que se puede responder es un comentario, también en Excel.
+        let (edit, delete) = match note {
+            Some(true) => (t!("Open Comment"), t!("Delete Comment")),
+            Some(false) => (t!("Edit Note…"), t!("Delete Note")),
+            None => (t!("Insert Note…"), String::new()),
+        };
+        let mut extra = vec![item(edit, "win.note")];
+        if note.is_some() {
+            extra.push(run_item(delete, "run-note", "review.deleteComment", json!({})));
         }
         extra.push(item(if link { t!("Edit Link…") } else { t!("Insert Link…") }, "win.link"));
         if link {
