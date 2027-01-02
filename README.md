@@ -76,7 +76,7 @@ attach confidential workbooks: a small one with made-up data is best.
 ## Development with AI
 
 Most of the code, the tests and the documentation are written by AI agents (Claude). The maintainer
-directs the design, chooses the features and tests the builds. Automated tests don't replace a full
+has devised or chosen every detail of the interface, and tests the app. Automated tests don't replace a full
 human code review.
 
 Stem is an independent project, not an official GNOME application, and has no connection with

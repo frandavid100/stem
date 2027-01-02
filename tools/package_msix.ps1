@@ -28,10 +28,12 @@ $stem = (Get-Content "$stage/BUILD.json" -Raw | ConvertFrom-Json).version
 # The Store needs four numbers, the first one not 0 and the last one 0, that always grow.
 # 0.1.0-alpha.7-windows.1 becomes 1.0.71.0, 0.1.0-beta.1-windows.1 1.0.10011.0,
 # 0.1.0-rc.1-windows.1 1.0.20011.0, 0.1.0-windows.1 1.0.30001.0 and 0.1.1-windows.1 1.0.30011.0.
-if ($stem -notmatch '^0\.1\.(?:0-(alpha|beta|rc)\.)?(\d{1,3})-windows\.(\d)$') { throw "Choose a Store version for $stem" }
-$number = [int]$Matches[2] * 10 + [int]$Matches[3]
-$number += @{ 'alpha' = 0; 'beta' = 10000; 'rc' = 20000; '' = 30000 }["$($Matches[1])"]
-$version = "1.0.$number.0"
+# From 0.2 on, the second number is that of Stem: 0.2.0-beta.2-windows.1 becomes 1.2.10021.0.
+if ($stem -notmatch '^0\.([1-9]\d?)\.(?:0-(alpha|beta|rc)\.)?(\d{1,3})-windows\.(\d)$') { throw "Choose a Store version for $stem" }
+$number = [int]$Matches[3] * 10 + [int]$Matches[4]
+$number += @{ 'alpha' = 0; 'beta' = 10000; 'rc' = 20000; '' = 30000 }["$($Matches[2])"]
+$minor = if ($Matches[1] -eq '1') { 0 } else { [int]$Matches[1] }
+$version = "1.$minor.$number.0"
 
 $manifest = Get-Content "$source/AppxManifest.xml.in" -Raw
 $values = @{ IDENTITY_NAME = $id.identityName; PUBLISHER = $id.publisher; VERSION = $version

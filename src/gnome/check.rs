@@ -174,10 +174,11 @@ fn motion(ui: &Ui) {
     println!("con menos movimiento, salta");
 }
 
-/// El menú del clic derecho en una celda enseña todas sus opciones.
+/// El menú del clic derecho en una celda enseña todas sus opciones. Se abre arriba del todo, para que
+/// quepa entero en la pantalla de los Mac de GitHub, que es pequeña: si no cabe, GTK lo recorta.
 fn cell_menu(ui: &Rc<Ui>) {
     let Some(page) = ui.page() else { return };
-    ui.context_menu(120.0, 60.0);
+    ui.context_menu(120.0, 10.0);
     let start = Instant::now();
     while start.elapsed().as_millis() < 600 {
         settle();
