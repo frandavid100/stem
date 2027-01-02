@@ -128,7 +128,7 @@ jobs:
       - name: Images
         if: always() && matrix.os == 'windows-2022'
         run: |
-          $portable = 'window.png', 'typed.png', 'print.png', 'es_ES ñ/ventana.png' | ForEach-Object { "dist/windows/logs/portable/$_" }
+          $portable = 'window.png', 'typed.png', 'print.png', 'spelling.png', 'es_ES ñ/ventana.png', 'es_ES ñ/preparar.png' | ForEach-Object { "dist/windows/logs/portable/$_" }
           $store = Get-ChildItem dist/windows/logs/store -Recurse -Filter *.png -ErrorAction SilentlyContinue | ForEach-Object FullName
           ./tools/show_images.ps1 -Files (@($portable) + @($store))
       - uses: actions/upload-artifact@v4
