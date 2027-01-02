@@ -28,6 +28,8 @@ for language in en es; do
   cat "$logs/$language.log"
   grep -q PAQUETE_BIEN "$logs/$language.log"
   grep -q "$expected" "$logs/$language.log"
+  if [ $language = es ]; then paper='papel A4'; else paper='papel Letter'; fi
+  grep -q "$paper" "$logs/$language.log" || { echo "Wrong paper in $language"; exit 1; }
 done
 if grep -h '/opt/homebrew' "$logs"/*.log; then echo 'It looks for Homebrew files'; exit 1; fi
 # Como al hacer doble clic en un libro: el sistema se lo pasa a la aplicación. Se prueba con el dibujo
