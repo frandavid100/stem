@@ -931,7 +931,7 @@ impl Document {
         }
         // Los formatos de texto no admiten contraseña.
         let password = self.password.clone().filter(|_| io::FileKind::from_path(&name) == Some(io::FileKind::Xlsx));
-        Ok(Saving { path: path.to_path_buf(), name, wb, shown: self.wb().clone(), password, cut: self.cut.clone() })
+        Ok(Saving { path: path.to_path_buf(), name, wb, shown: self.wb().clone(), password, secret: self.password.clone(), cut: self.cut.clone() })
     }
 
     /// Anota lo que se ha escrito. Lo que se haya cambiado mientras tanto sigue sin guardar.
@@ -982,6 +982,8 @@ pub struct Saving {
     /// El que se veía en la ventana, para saber si ha cambiado desde entonces.
     shown: Arc<Workbook>,
     password: Option<io::Password>,
+    /// La del libro, para la copia: un CSV no la admite, pero la copia lleva el libro entero.
+    secret: Option<io::Password>,
     cut: Vec<String>,
 }
 
@@ -1024,7 +1026,7 @@ impl Saving {
     fn copy(&self, recovery: &Path) -> Option<recovery::Copy> {
         let copy = recovery::Copy::new(recovery).ok()?;
         let name = self.path.file_name().unwrap_or_default().to_string_lossy();
-        if copy.write(&self.wb, &name, Some(&self.path), self.password.as_ref(), &self.cut).is_ok() {
+        if copy.write(&self.wb, &name, Some(&self.path), self.secret.as_ref(), &self.cut).is_ok() {
             return Some(copy);
         }
         copy.discard();
@@ -1240,6 +1242,30 @@ mod tests {
         assert_eq!(std::fs::read_dir(&root).unwrap().count(), 0);
         assert_eq!(std::fs::read(&path).unwrap(), std::fs::read(&other).unwrap());
         std::fs::remove_dir_all(folder).unwrap();
+    }
+
+    /// La copia que se hace al escribir encima lleva la contraseña que tiene el libro en ese momento.
+    #[test]
+    fn the_copy_made_while_saving_has_the_password_of_the_book() {
+        let root = std::env::temp_dir().join(format!("stem-copia-cifrada-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let mut doc = Document::blank("a".into());
+        let opens = |doc: &mut Document, name: &str, password: Option<&str>| {
+            let copy = doc.start_saving(&root.join(name)).unwrap().copy(&root.join("copias")).unwrap();
+            let open = |password| Document::recovered(&copy.file(), name.into(), None, password).is_ok();
+            assert_eq!(open(None), password.is_none(), "{name} {password:?}");
+            assert!(open(password), "{name} {password:?}");
+            copy.discard();
+        };
+        opens(&mut doc, "a.xlsx", None);
+        doc.set_password(Some("una")).unwrap();
+        opens(&mut doc, "a.xlsx", Some("una"));
+        opens(&mut doc, "a.csv", Some("una"));
+        doc.set_password(Some("otra")).unwrap();
+        opens(&mut doc, "a.xlsx", Some("otra"));
+        doc.set_password(None).unwrap();
+        opens(&mut doc, "a.xlsx", None);
+        std::fs::remove_dir_all(root).unwrap();
     }
 
     #[test]
