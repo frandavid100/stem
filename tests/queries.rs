@@ -302,3 +302,24 @@ fn a_column_deleted_from_the_table_can_come_back() {
     apply(&mut doc, &Choice { shape: Some(Shape::default()), ..open });
     assert!(doc.sheet().tables[0].columns.iter().any(|c| c.name == "Tienda"));
 }
+
+/// En Flatpak, el libro y la carpeta en la que está tienen rutas distintas.
+#[test]
+fn a_summary_beside_its_data_does_not_read_itself() {
+    let (folder, other) = (Folder::new("junto"), Folder::new("enlace"));
+    let mut data = Document::blank("Datos".into());
+    for (at, text) in [("A1", "Ciudad"), ("B1", "Ventas"), ("A2", "Valencia"), ("B2", "5")] {
+        data.enter(0, CellRef::parse(at).unwrap(), text, false, false).unwrap();
+    }
+    data.save(&folder.0.join("datos.xlsx")).unwrap();
+    let choice = Choice::new(folder.0.clone(), true);
+    let mut doc = Document::blank("Resumen".into());
+    let name = insert(&mut doc, &choice);
+    let own = other.0.join("resumen.xlsx");
+    doc.save(&own).unwrap();
+    std::fs::hard_link(&own, folder.0.join("resumen.xlsx")).unwrap();
+    let mut doc = Document::open(&own, None).unwrap();
+    doc.run("query.allow", json!({})).unwrap();
+    let done = doc.run("query.refresh", json!({"name": name})).unwrap();
+    assert_eq!((&done["rows"], queries::look(doc.wb(), &choice).unwrap().extensions), (&json!(1), vec![("xlsx".to_string(), 1)]));
+}

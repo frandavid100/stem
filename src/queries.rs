@@ -148,7 +148,7 @@ fn look_around(folder: &Path, own: Option<&Path>) -> Result<(Vec<(String, usize)
         first = false;
         for entry in entries.flatten() {
             let (path, Ok(kind)) = (entry.path(), entry.file_type()) else { continue };
-            if entry.file_name().to_string_lossy().starts_with(['.', '~']) || own == Some(&*path) {
+            if entry.file_name().to_string_lossy().starts_with(['.', '~']) || own.is_some_and(|own| sources::same_file(own, &path)) {
                 continue;
             }
             if kind.is_dir() {
