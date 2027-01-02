@@ -63,8 +63,8 @@
         <p>Second beta of 0.2. It fixes a fault when updating data from other files.</p>
         <p xml:lang="es">Segunda beta de la 0.2. Corrige un fallo al actualizar datos de otros archivos.</p>
         <ul>
-          <li>When the files had a new column, updating could leave formulas adding up another column, without a warning. If you updated a table that way with the first beta, check its formulas.</li>
-          <li xml:lang="es">Si los archivos traían una columna nueva, al actualizar podía haber fórmulas que se quedaban sumando otra columna, sin avisar. Si actualizaste así una tabla con la primera beta, revisa sus fórmulas.</li>
+          <li>When the files had gained or lost a column, updating could leave formulas adding up another column, without a warning. If you updated a table that way with the first beta, check its formulas.</li>
+          <li xml:lang="es">Si los archivos traían una columna nueva o les faltaba alguna, al actualizar podía haber fórmulas que se quedaban sumando otra columna, sin avisar. Si actualizaste así una tabla con la primera beta, revisa sus fórmulas.</li>
         </ul>
       </description>
     </release>
