@@ -142,7 +142,8 @@ fn problems_name_the_file_or_the_column() {
 fn where_the_files_of_another_computer_would_be() {
     assert_eq!(queries::name_of(r"C:\Datos\Ventas\\"), "Ventas");
     assert!(queries::is_file(r"C:\Datos\tiendas.XLSX") && !queries::is_file(r"C:\Datos\Ventas 1.5"));
-    let moved = |other| queries::moved(other, r"C:\Datos\Ventas", "/casa/Docs/ventas");
+    // En Windows, lo que se añade lleva sus barras.
+    let moved = |other| queries::moved(other, r"C:\Datos\Ventas", "/casa/Docs/ventas").map(|p| p.replace('\\', "/"));
     assert_eq!(moved(r"c:\datos\Tiendas\norte.xlsx").as_deref(), Some("/casa/Docs/Tiendas/norte.xlsx"));
     assert_eq!(moved(r"C:\Datos\Ventas\enero.csv").as_deref(), Some("/casa/Docs/ventas/enero.csv"));
     assert_eq!(moved(r"D:\Otra\cosa.csv"), None);

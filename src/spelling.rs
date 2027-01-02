@@ -478,15 +478,7 @@ pub fn replace(doc: &mut Document, word: &str, with: &str, only: Option<(usize, 
             }
         }
     }
-    let (mut left, mut reason) = (0, None);
-    let Ok(group) = doc.session.group_begin("Replace All") else { return (found.len(), None) };
-    for (sheet, cell, text) in found {
-        if let Err(e) = doc.enter(sheet, cell, &text, false, true) {
-            left += 1;
-            reason.get_or_insert(e);
-        }
-    }
-    let _ = doc.session.group_end(group);
+    let (_, left, reason) = doc.enter_all("Replace All", found);
     (left, reason)
 }
 

@@ -710,6 +710,87 @@ impl Document {
         Ok(())
     }
 
+    /// Como `enter` con `kept` en muchas celdas, en un solo paso y calculando una vez: una por una, cien
+    /// mil celdas tardan un cuarto de minuto. Lo escrito aquí no se convierte en enlaces. Devuelve las
+    /// que han cambiado, las que no y por qué la primera de ellas.
+    pub(crate) fn enter_all(&mut self, label: &str, cells: Vec<(usize, CellRef, String)>) -> (usize, usize, Option<String>) {
+        let Ok(group) = self.session.group_begin(label) else { return (0, cells.len(), None) };
+        let (total, mut left, mut reason) = (cells.len(), 0, None);
+        if let [(sheet, cell, text)] = &cells[..] {
+            if let Err(e) = self.enter(*sheet, *cell, text, false, true) {
+                (left, reason) = (1, Some(e));
+            }
+        } else {
+            let mut sheets: BTreeMap<usize, Vec<(CellRef, String)>> = BTreeMap::new();
+            for (sheet, cell, text) in cells {
+                sheets.entry(sheet).or_default().push((cell, text));
+            }
+            for (sheet, cells) in sheets {
+                let (no, why) = self.enter_in_sheet(sheet, &cells);
+                left += no;
+                reason = reason.or(why);
+            }
+        }
+        let _ = self.session.group_end(group);
+        (total - left, left, reason)
+    }
+
+    fn enter_in_sheet(&mut self, sheet: usize, cells: &[(CellRef, String)]) -> (usize, Option<String>) {
+        let name = self.wb().sheet(sheet).map(|s| s.name.clone()).unwrap_or_default();
+        let (mut left, mut reason) = (std::collections::HashSet::new(), None);
+        let mut inputs = Vec::with_capacity(cells.len());
+        // El formato que había, y el de la moneda escrita, si la hay.
+        let mut formats = Vec::with_capacity(cells.len());
+        for (cell, text) in cells {
+            match formula_text::canonical(text, Self::locale(), self.region(), self.wb(), sheet, *cell) {
+                Ok(input) => {
+                    inputs.push(json!([cell.a1(), input]));
+                    formats.push((*cell, self.number_format(sheet, *cell) == "General", self.typed_currency(text)));
+                }
+                Err(_) => {
+                    left.insert(cell.a1());
+                    reason.get_or_insert_with(|| crate::t!("There is a problem with this formula"));
+                }
+            }
+        }
+        match self.session.execute("cells.set", json!({"sheet": name, "cells": inputs, "inPlace": true})) {
+            Ok(done) => {
+                for refused in done["refused"].as_array().into_iter().flatten() {
+                    left.extend(refused[0].as_str().map(str::to_string));
+                    if let Some(why) = refused[1].as_str() {
+                        reason.get_or_insert_with(|| explain(&EngineError::Other(why.into())));
+                    }
+                }
+            }
+            Err(e) => return (cells.len(), Some(reason.unwrap_or_else(|| explain(&e)))),
+        }
+        let mut codes: BTreeMap<String, Vec<CellRef>> = BTreeMap::new();
+        for (cell, plain, currency) in formats {
+            if !self.wb().sheet(sheet).is_some_and(|s| matches!(s.value_ref(cell), Some(Value::Number(_)))) || left.contains(&cell.a1()) {
+                continue;
+            }
+            let is = self.number_format(sheet, cell);
+            let code = if is != "General" { Some(is) } else if plain { currency.map(str::to_string).or_else(|| self.inherited(sheet, cell)) } else { None };
+            if let Some(code) = code {
+                codes.entry(code).or_default().push(cell);
+            }
+        }
+        for (code, mut cells) in codes {
+            cells.sort_by_key(|c| (c.col, c.row));
+            let mut areas: Vec<RangeRef> = Vec::new();
+            for cell in cells {
+                match areas.last_mut() {
+                    Some(last) if last.end.col == cell.col && last.end.row + 1 == cell.row => last.end = cell,
+                    _ => areas.push(RangeRef::new(cell, cell)),
+                }
+            }
+            let range = areas.iter().map(RangeRef::a1).collect::<Vec<_>>().join(",");
+            let _ = self.session.execute("home.numberFormat", json!({"range": range, "sheet": name, "code": code}));
+        }
+        self.forget_after_typing(true);
+        (left.len(), reason)
+    }
+
     /// Varias cosas como un solo paso, o ninguna si una falla.
     pub(crate) fn step(&mut self, label: &str, work: impl FnOnce(&mut Self) -> Result<(), EngineError>) -> Result<(), String> {
         let group = self.session.group_begin(label).map_err(|e| explain(&e))?;
@@ -931,7 +1012,7 @@ impl Document {
         }
         // Los formatos de texto no admiten contraseña.
         let password = self.password.clone().filter(|_| io::FileKind::from_path(&name) == Some(io::FileKind::Xlsx));
-        Ok(Saving { path: path.to_path_buf(), name, wb, shown: self.wb().clone(), password, cut: self.cut.clone() })
+        Ok(Saving { path: path.to_path_buf(), name, wb, shown: self.wb().clone(), password, secret: self.password.clone(), cut: self.cut.clone() })
     }
 
     /// Anota lo que se ha escrito. Lo que se haya cambiado mientras tanto sigue sin guardar.
@@ -982,6 +1063,8 @@ pub struct Saving {
     /// El que se veía en la ventana, para saber si ha cambiado desde entonces.
     shown: Arc<Workbook>,
     password: Option<io::Password>,
+    /// La del libro, para la copia: un CSV no la admite, pero la copia lleva el libro entero.
+    secret: Option<io::Password>,
     cut: Vec<String>,
 }
 
@@ -1024,7 +1107,7 @@ impl Saving {
     fn copy(&self, recovery: &Path) -> Option<recovery::Copy> {
         let copy = recovery::Copy::new(recovery).ok()?;
         let name = self.path.file_name().unwrap_or_default().to_string_lossy();
-        if copy.write(&self.wb, &name, Some(&self.path), self.password.as_ref(), &self.cut).is_ok() {
+        if copy.write(&self.wb, &name, Some(&self.path), self.secret.as_ref(), &self.cut).is_ok() {
             return Some(copy);
         }
         copy.discard();
@@ -1240,6 +1323,30 @@ mod tests {
         assert_eq!(std::fs::read_dir(&root).unwrap().count(), 0);
         assert_eq!(std::fs::read(&path).unwrap(), std::fs::read(&other).unwrap());
         std::fs::remove_dir_all(folder).unwrap();
+    }
+
+    /// La copia que se hace al escribir encima lleva la contraseña que tiene el libro en ese momento.
+    #[test]
+    fn the_copy_made_while_saving_has_the_password_of_the_book() {
+        let root = std::env::temp_dir().join(format!("stem-copia-cifrada-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let mut doc = Document::blank("a".into());
+        let opens = |doc: &mut Document, name: &str, password: Option<&str>| {
+            let copy = doc.start_saving(&root.join(name)).unwrap().copy(&root.join("copias")).unwrap();
+            let open = |password| Document::recovered(&copy.file(), name.into(), None, password).is_ok();
+            assert_eq!(open(None), password.is_none(), "{name} {password:?}");
+            assert!(open(password), "{name} {password:?}");
+            copy.discard();
+        };
+        opens(&mut doc, "a.xlsx", None);
+        doc.set_password(Some("una")).unwrap();
+        opens(&mut doc, "a.xlsx", Some("una"));
+        opens(&mut doc, "a.csv", Some("una"));
+        doc.set_password(Some("otra")).unwrap();
+        opens(&mut doc, "a.xlsx", Some("otra"));
+        doc.set_password(None).unwrap();
+        opens(&mut doc, "a.xlsx", None);
+        std::fs::remove_dir_all(root).unwrap();
     }
 
     #[test]

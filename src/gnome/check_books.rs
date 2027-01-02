@@ -107,6 +107,11 @@ fn session(ui: &Rc<Ui>, files: &[PathBuf], out: &Path, minutes: f64) {
                 ui.tabs.set_selected_page(&page.tab);
                 let what = edit(ui, &page, &mut dice);
                 edits += 1;
+                // Nadie contesta a los avisos, como el de un valor que no se admite, y mientras tanto retienen su libro.
+                if let Some(dialog) = ui.window.visible_dialog() {
+                    dialog.force_close();
+                    settle();
+                }
                 match dice.below(20) {
                     0..=2 => drop(ui.run("edit.undo", json!({"steps": 1 + dice.below(6)}))),
                     3 => drop(ui.run("edit.redo", json!({"steps": 1 + dice.below(6)}))),
