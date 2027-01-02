@@ -282,6 +282,7 @@ impl Ui {
         formula_bar.append(&field);
 
         let tab_bar = adw::TabBar::builder().view(&tabs).autohide(true).build();
+        super::tabs::watch(&tab_bar);
         let view = adw::ToolbarView::builder().top_bar_style(adw::ToolbarStyle::Raised).bottom_bar_style(adw::ToolbarStyle::Raised).build();
         view.add_top_bar(&header);
         view.add_top_bar(&tab_bar);
@@ -387,11 +388,15 @@ impl Ui {
                 let tabs = tabs.clone();
                 glib::spawn_future_local(async move {
                     let close = files::may_close(&ui, &page).await;
+                    // Puede haberse ido a otra ventana mientras se preguntaba.
+                    if !ui.pages.borrow().iter().any(|p| Rc::ptr_eq(p, &page)) {
+                        return;
+                    }
                     if close {
                         page.backup.discard();
                         ui.pages.borrow_mut().retain(|p| !Rc::ptr_eq(p, &page));
                     }
-                    tabs.close_page_finish(&page.tab, close);
+                    super::tabs::close(&tabs, &page.tab, close);
                     release_memory_soon();
                     if ui.pages.borrow().is_empty() {
                         ui.window.close();
@@ -400,6 +405,7 @@ impl Ui {
                 glib::Propagation::Stop
             }
         ));
+        self.connect_moves();
         let asking = Rc::new(Cell::new(false));
         self.window.connect_close_request(glib::clone!(
             #[weak(rename_to = ui)]
@@ -504,6 +510,64 @@ impl Ui {
         self.window.add_controller(drop);
     }
 
+    /// La ventana en la que está ahora un libro, que puede no ser la que lo abrió.
+    fn of(page: &std::rc::Weak<Page>) -> Option<(Rc<Ui>, Rc<Page>)> {
+        let page = page.upgrade()?;
+        let ui = windows().into_iter().find(|ui| ui.pages.borrow().iter().any(|p| Rc::ptr_eq(p, &page)))?;
+        Some((ui, page))
+    }
+
+    /// Una pestaña se puede arrastrar a otra ventana, o fuera para que tenga la suya.
+    fn connect_moves(self: &Rc<Self>) {
+        let app = self.window.application().and_downcast::<adw::Application>();
+        self.tabs.connect_create_window(move |_| {
+            let ui = Ui::open_window(app.as_ref()?);
+            ui.offered.set(true);
+            Some(ui.tabs.clone())
+        });
+        self.tabs.connect_page_attached(glib::clone!(
+            #[weak(rename_to = ui)]
+            self,
+            move |_, tab, _| {
+                let moved = windows().into_iter().filter(|from| !Rc::ptr_eq(from, &ui)).find_map(|from| {
+                    let mut pages = from.pages.borrow_mut();
+                    let at = pages.iter().position(|p| p.tab == *tab)?;
+                    Some(pages.remove(at))
+                });
+                let Some(page) = moved else { return };
+                ui.pages.borrow_mut().push(page.clone());
+                // La barra de pestañas aún está soltando el arrastre.
+                glib::idle_add_local_once(move || {
+                    if ui.page().is_some_and(|p| Rc::ptr_eq(&p, &page)) {
+                        ui.update();
+                        page.focus();
+                    }
+                });
+            }
+        ));
+        // Una ventana sin pestañas se cierra, pero no mientras se arrastra la última.
+        let close_empty = |ui: &Rc<Ui>| {
+            let ui = Rc::downgrade(ui);
+            glib::idle_add_local_once(move || {
+                if let Some(ui) = ui.upgrade().filter(|ui| ui.tabs.n_pages() == 0 && ui.pages.borrow().is_empty() && !ui.tabs.is_transferring_page()) {
+                    ui.window.close();
+                }
+            });
+        };
+        self.tabs.connect_page_detached(glib::clone!(
+            #[weak(rename_to = ui)]
+            self,
+            move |_, _, _| {
+                close_empty(&ui);
+            }
+        ));
+        self.tabs.connect_is_transferring_page_notify(glib::clone!(
+            #[weak(rename_to = ui)]
+            self,
+            move |_| close_empty(&ui)
+        ));
+    }
+
     /// La ventana se cierra con todo guardado o descartado.
     fn forget(&self) {
         self.pages.borrow().iter().for_each(|p| p.backup.discard());
@@ -539,7 +603,8 @@ impl Ui {
                 }
             }),
             ("close-tab", |ui| {
-                if let Some(page) = ui.page() {
+                // Mientras una se lleva fuera, libadwaita no admite que se cierre otra.
+                if let Some(page) = ui.page().filter(|_| !ui.tabs.is_transferring_page()) {
                     ui.tabs.close_page(&page.tab);
                 }
             }),
@@ -859,33 +924,31 @@ impl Ui {
         let scrolled = gtk::ScrolledWindow::builder().child(&grid).build();
         let picture = gtk::Picture::builder().focusable(true).margin_top(12).margin_bottom(12).margin_start(12).margin_end(12).build();
         let keys = gtk::EventControllerKey::new();
-        keys.connect_key_pressed(glib::clone!(
-            #[weak(rename_to = ui)]
-            self,
-            #[upgrade_or]
-            glib::Propagation::Proceed,
-            move |_, key, _, state| {
-                let by = match key {
-                    gdk::Key::Page_Up | gdk::Key::KP_Page_Up => -1,
-                    gdk::Key::Page_Down | gdk::Key::KP_Page_Down => 1,
-                    _ => return glib::Propagation::Proceed,
-                };
-                if !super::key_state(key, state).contains(gdk::ModifierType::CONTROL_MASK) {
-                    return glib::Propagation::Proceed;
-                }
-                ui.turn(by);
-                glib::Propagation::Stop
+        keys.connect_key_pressed(|keys, key, _, state| {
+            let by = match key {
+                gdk::Key::Page_Up | gdk::Key::KP_Page_Up => -1,
+                gdk::Key::Page_Down | gdk::Key::KP_Page_Down => 1,
+                _ => return glib::Propagation::Proceed,
+            };
+            if !super::key_state(key, state).contains(gdk::ModifierType::CONTROL_MASK) {
+                return glib::Propagation::Proceed;
             }
-        ));
+            // La pestaña puede haberse ido a otra ventana.
+            let root = keys.widget().and_then(|w| w.root());
+            if let Some(ui) = windows().into_iter().find(|ui| Some(ui.window.upcast_ref()) == root.as_ref()) {
+                ui.turn(by);
+            }
+            glib::Propagation::Stop
+        });
         picture.add_controller(keys);
         let stack = gtk::Stack::new();
         stack.add_child(&scrolled);
         stack.add_child(&picture);
         let watch = |page: &std::rc::Weak<Page>| {
             let with = |act: fn(&Rc<Ui>, &Rc<Page>)| {
-                let (ui, page) = (Rc::downgrade(self), page.clone());
+                let page = page.clone();
                 move || {
-                    if let (Some(ui), Some(page)) = (ui.upgrade(), page.upgrade()) {
+                    if let Some((ui, page)) = Ui::of(&page) {
                         act(&ui, &page);
                     }
                 }
@@ -897,11 +960,6 @@ impl Ui {
         let content = gtk::Box::new(gtk::Orientation::Vertical, 0);
         stack.set_vexpand(true);
         let tab = self.tabs.append(&content);
-        grid.connect(glib::clone!(
-            #[weak(rename_to = ui)]
-            self,
-            move |event| ui.event(event)
-        ));
         content.append(&stack);
         let page = Rc::new_cyclic(|page| {
             let (dirty, reload, save_copy) = watch(page);
@@ -910,6 +968,12 @@ impl Ui {
             Page { grid: grid.clone(), doc: doc.clone(), tab: tab.clone(), backup: Backup::new(copy), watch, touched: Cell::new(touched), problems: RefCell::default(), chart: Cell::default(), stack, picture }
         });
         self.pages.borrow_mut().push(page.clone());
+        let weak = Rc::downgrade(&page);
+        grid.connect(move |event| {
+            if let Some((ui, _)) = Ui::of(&weak) {
+                ui.event(event);
+            }
+        });
         grid.set_document(doc);
         self.tabs.set_selected_page(&tab);
         self.formula.set_buffer(Some(&grid.buffer()));
