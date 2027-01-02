@@ -1986,14 +1986,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "posy-disk"
+version = "0.1.0"
+source = "git+https://github.com/frandavid100/posy-ui?rev=e5c7e1513fe4b0f0c46f0b1e9361e31ad2bd50a0#e5c7e1513fe4b0f0c46f0b1e9361e31ad2bd50a0"
+dependencies = [
+ "libc",
+ "windows-sys 0.61.2",
+]
+
+[[package]]
 name = "posy-ui"
 version = "0.1.0"
-source = "git+https://github.com/frandavid100/posy-ui?rev=32a0adce827bdc5d7a1fe61aa94c3f06697ba36b#32a0adce827bdc5d7a1fe61aa94c3f06697ba36b"
+source = "git+https://github.com/frandavid100/posy-ui?rev=e5c7e1513fe4b0f0c46f0b1e9361e31ad2bd50a0#e5c7e1513fe4b0f0c46f0b1e9361e31ad2bd50a0"
 dependencies = [
  "gtk4",
  "libadwaita",
  "objc2",
  "objc2-foundation",
+ "posy-disk",
 ]
 
 [[package]]
@@ -2444,6 +2454,7 @@ dependencies = [
  "libc",
  "objc2",
  "pango",
+ "posy-disk",
  "posy-ui",
  "serde_json",
  "spellbook",
