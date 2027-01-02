@@ -289,7 +289,7 @@ pub fn note(ui: &Rc<Ui>) {
         (cell, doc.note(cell))
     };
     // Un comentario se abre en Revisión, donde se puede responder.
-    let Some(text) = text else { return ui.open_comment() };
+    let Some(text) = text else { return ui.comment() };
     let view = gtk::TextView::builder().accepts_tab(false).wrap_mode(gtk::WrapMode::WordChar).top_margin(9).bottom_margin(9).left_margin(9).right_margin(9).build();
     view.buffer().set_text(&text);
     let frame = gtk::ScrolledWindow::builder().child(&view).min_content_height(120).css_classes(["card"]).overflow(gtk::Overflow::Hidden).build();

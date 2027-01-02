@@ -1101,18 +1101,21 @@ impl Ui {
         self.split.shows_sidebar() && self.sidebar.get().is_some_and(|s| s.panel.view() == view)
     }
 
-    /// La lista de Revisión, sin volver a revisar la ortografía.
-    /// Abre en Revisión el comentario o la nota de la celda activa.
-    pub fn open_comment(&self) {
-        let Some((sidebar, page)) = self.sidebar.get().zip(self.page()) else { return };
-        let id = {
-            let doc = page.doc.borrow();
-            super::review::comment_id(doc.selection().active, doc.sheet_index())
-        };
-        self.show_sidebar();
-        sidebar.panel.reveal(&id);
+    /// «Comentar»: la celda que se esté escribiendo se termina antes.
+    pub fn comment(&self) {
+        if let Some((sidebar, page)) = self.sidebar.get().zip(self.page().filter(|p| !p.grid.is_editing() || p.grid.commit(false))) {
+            self.show_sidebar();
+            sidebar.comment(&page);
+        }
     }
 
+    pub fn add_comment(self: &Rc<Self>, text: &str) {
+        if let Some(sidebar) = self.sidebar.get() {
+            sidebar.add_comment(self, text);
+        }
+    }
+
+    /// La lista de Revisión, sin volver a revisar la ortografía.
     pub fn list_review(&self) {
         if let Some(sidebar) = self.sidebar.get() {
             sidebar.list();
