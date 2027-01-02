@@ -1,10 +1,10 @@
-name: Publish Stem 0.1.0-beta.3
+name: Publish Stem 0.2.0-beta.1
 # Publishes the package that was tested by hand, without building it again, and the archive that
 # FlatPark installs, taken out of that same package.
 # It only runs when a maintainer pushes the branch that carries that package.
 on:
   push:
-    branches: [publish/v0.1.0-beta.3]
+    branches: [publish/v0.2.0-beta.1]
 permissions:
   contents: read
 jobs:
@@ -15,7 +15,7 @@ jobs:
       contents: write
     env:
       GH_TOKEN: ${{ github.token }}
-      VERSION: 0.1.0-beta.3
+      VERSION: 0.2.0-beta.1
       TESTED_SOURCE: 8c7a6aeccb11d727ac3032ff90ef472afc40f534
       TESTED_SHA256: 00965118a317ba5f598e3ce2bdf071c400f8d4d2931b3459f618a8a05b4639fe
     steps:
@@ -26,7 +26,7 @@ jobs:
       - name: Check the package and its source
         run: |
           source=$(git rev-parse HEAD~1)
-          git merge-base --is-ancestor "$source" origin/main
+          git merge-base --is-ancestor "$source" origin/0.2
           # Only documents and workflows may differ from the code that was packaged.
           git diff --quiet "$TESTED_SOURCE" "$source" -- . ':!docs' ':!packaging/INSTALL.md' ':!.github' ':!packaging/desktop-release.json'
           grep -q "^version = \"$VERSION\"" Cargo.toml
