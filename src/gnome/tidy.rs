@@ -35,6 +35,19 @@ fn list() -> gtk::ListBox {
     gtk::ListBox::builder().selection_mode(gtk::SelectionMode::None).css_classes(["boxed-list"]).build()
 }
 
+/// Una lista que puede ser más alta que el diálogo: se desplaza dentro de su marco, que conserva las
+/// cuatro esquinas redondas.
+pub(super) fn scrolled_card(list: &gtk::ListBox, height: i32) -> gtk::ScrolledWindow {
+    gtk::ScrolledWindow::builder()
+        .child(list)
+        .hscrollbar_policy(gtk::PolicyType::Never)
+        .propagate_natural_height(true)
+        .max_content_height(height)
+        .css_classes(["card"])
+        .overflow(gtk::Overflow::Hidden)
+        .build()
+}
+
 /// Los datos con los que se trabaja, con la celda que se esté escribiendo ya terminada.
 fn block(ui: &Rc<Ui>) -> Option<Block> {
     let page = ui.page()?;
@@ -207,10 +220,10 @@ pub fn sort(ui: &Rc<Ui>) {
 pub fn duplicates(ui: &Rc<Ui>) {
     let Some(block) = block(ui) else { return };
     let about = About::new(block, t!("The First Row Has the Titles"));
-    let columns = list();
+    let columns = gtk::ListBox::builder().selection_mode(gtk::SelectionMode::None).show_separators(true).build();
     let checks: Rc<RefCell<Vec<gtk::CheckButton>>> = Rc::default();
     let content = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(12).width_request(360).build();
-    let scrolled = gtk::ScrolledWindow::builder().child(&columns).hscrollbar_policy(gtk::PolicyType::Never).propagate_natural_height(true).max_content_height(300).build();
+    let scrolled = scrolled_card(&columns, 300);
     content.append(&scrolled);
     content.append(&about.list());
     let body = t!("Rows with the same content in these columns are deleted, except the first one.");
@@ -328,7 +341,7 @@ pub fn split(ui: &Rc<Ui>) {
     options.append(&kind);
     options.append(&other);
     let sample = gtk::Grid::builder().column_spacing(18).row_spacing(6).margin_top(9).margin_bottom(9).margin_start(12).margin_end(12).build();
-    let card = gtk::ScrolledWindow::builder().child(&sample).vscrollbar_policy(gtk::PolicyType::Never).css_classes(["card"]).accessible_role(gtk::AccessibleRole::Group).build();
+    let card = gtk::ScrolledWindow::builder().child(&sample).vscrollbar_policy(gtk::PolicyType::Never).css_classes(["card"]).overflow(gtk::Overflow::Hidden).accessible_role(gtk::AccessibleRole::Group).build();
     card.update_property(&[gtk::accessible::Property::Label(&t!("Preview"))]);
     let content = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(12).width_request(360).build();
     content.append(&options);
