@@ -185,6 +185,36 @@ fn cell_menu(ui: &Rc<Ui>) {
     settle();
 }
 
+/// Lo que cambia de un sistema a otro: el papel, los diccionarios y «Preparar página».
+fn what_the_system_says(ui: &Rc<Ui>, folder: &Path) {
+    let region = stem::i18n::region_tag();
+    let paper = stem::printing::usual_paper();
+    println!("papel {paper}, en pulgadas {}, región {region}", stem::printing::in_inches());
+    assert_eq!(Document::blank("Papel.xlsx".into()).sheet().print.paper, paper, "un libro nuevo no lleva el papel de la región");
+    let start = Instant::now();
+    for (good, bad, wrong) in [
+        ("The quarterly report shows our income and expenses", "Every customer recieved the invoice", "recieved"),
+        ("El informe trimestral recoge los ingresos y los gastos", "Cada cliente ha rezibido la factura", "rezibido"),
+    ] {
+        let mut doc = Document::blank("Palabras.xlsx".into());
+        doc.run("cell.set", json!({"cell": "A1", "input": good})).unwrap();
+        doc.run("cell.set", json!({"cell": "A2", "input": bad})).unwrap();
+        let found = stem::spelling::Checker::default().check(doc.wb(), &Default::default(), true);
+        let seen = |cell| stem::spelling::mistakes_in(doc.wb(), &found, 0, CellRef::parse(cell).unwrap());
+        assert_eq!((seen("A1"), seen("A2")), (vec![], vec![wrong.to_string()]), "la ortografía no da con la falta");
+    }
+    println!("ortografía en los dos idiomas, {} ms", start.elapsed().as_millis());
+    super::printing::page_setup(ui);
+    let start = Instant::now();
+    while start.elapsed().as_millis() < 1000 {
+        settle();
+    }
+    shoot(ui, &folder.join("preparar.png"), 1);
+    let dialog = ui.window.visible_dialog().expect("se abre «Preparar página»");
+    dialog.force_close();
+    settle();
+}
+
 /// Un fallo corta el programa: quien lo llama espera ver `PAQUETE_BIEN`.
 pub fn package(ui: &Rc<Ui>, folder: &Path) {
     let display = gtk::gdk::Display::default().expect("hay pantalla");
@@ -251,6 +281,7 @@ pub fn package(ui: &Rc<Ui>, folder: &Path) {
     }
     motion(ui);
     cell_menu(ui);
+    what_the_system_says(ui, folder);
     // Para saber qué ha llegado de cada tecla que se prueba.
     let keys = gtk::EventControllerKey::builder().propagation_phase(gtk::PropagationPhase::Capture).build();
     keys.connect_key_pressed(|_, key, code, state| {
