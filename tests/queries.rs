@@ -347,3 +347,22 @@ fn a_new_column_in_the_files_leaves_the_formulas_on_theirs() {
     doc.run("query.refresh", json!({"name": name})).unwrap();
     assert_eq!(sums(&doc), before);
 }
+
+/// Un total que se deja fuera lo que no se ha podido leer parecería bueno: la celda queda vacía y se cuenta.
+#[test]
+fn a_total_with_a_cell_that_cannot_be_read_is_empty() {
+    let folder = Folder::new("totales");
+    folder.write("a.csv", "Producto;Importe\nCafé;10\nCafé;5\nTé;3\n");
+    let mut choice = Choice::new(folder.0.clone(), true);
+    choice.shape = Some(Shape {
+        group: Some(Group { by: "Producto".into(), totals: vec![("Importe".into(), AggOp::Sum)], count: None }),
+        ..Shape::default()
+    });
+    let mut doc = Document::blank("Libro".into());
+    let name = insert(&mut doc, &choice);
+    assert_eq!((cell(&doc, "B2"), cell(&doc, "B3")), (Value::Number(15.0), Value::Number(3.0)));
+    folder.write("a.csv", "Producto;Importe\nCafé;10\nCafé;pendiente\nTé;3\n");
+    let done = doc.run("query.refresh", json!({"name": name})).unwrap();
+    assert_eq!(done["errors"], json!(1));
+    assert_eq!((cell(&doc, "B2"), cell(&doc, "B3")), (Value::Empty, Value::Number(3.0)));
+}
