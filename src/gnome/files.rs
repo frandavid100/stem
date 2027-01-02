@@ -101,6 +101,7 @@ pub fn reload(ui: &Rc<Ui>, page: &Rc<Page>) {
     let Some(path) = page.doc.borrow().path.clone() else { return };
     let (ui, page) = (ui.clone(), page.clone());
     glib::spawn_future_local(async move {
+        page.saved().await;
         // Lo que se escribiera mientras se lee se perdería sin haberlo preguntado.
         page.lock(true);
         let read = read(&ui, &path).await;
@@ -196,6 +197,7 @@ pub fn protect(ui: &Rc<Ui>) {
     }
     let ui = ui.clone();
     glib::spawn_future_local(async move {
+        page.saved().await;
         let protected = page.doc.borrow().password().is_some();
         let password = match dialogs::ask_protection(&ui.window, protected, "").await {
             Protection::Set(password) => Some(password),
@@ -236,6 +238,8 @@ async fn may_lose(ui: &Rc<Ui>, page: &Rc<Page>) -> Losses {
 
 /// Guarda en su sitio; si se fuera a perder algo del original, lo pregunta antes.
 async fn save_page(ui: &Rc<Ui>, page: &Rc<Page>) -> bool {
+    // «Guardar como» puede estar cambiando de archivo: antes de que acabe, este sería el anterior.
+    page.turn_to_save().await;
     if !page.grid.commit(false) {
         return false;
     }
@@ -307,11 +311,30 @@ async fn save_copy(ui: &Rc<Ui>, page: &Rc<Page>) -> bool {
 
 /// `None`: no se ha podido y hay que elegir otro sitio.
 async fn write(ui: &Rc<Ui>, page: &Rc<Page>, path: &Path) -> Option<bool> {
-    let result = page.doc.borrow_mut().save(path);
+    page.turn_to_save().await;
+    let same = !page.watch.changed();
+    let result = {
+        let _saving = (page.start_saving(ui), page.watch.saving());
+        let started = page.doc.borrow().start_saving(path);
+        let result = match started {
+            Ok(saving) => {
+                let copied = page.backup.has(page.doc.borrow().wb());
+                match gio::spawn_blocking(move || saving.write(&stem::recovery::root(), copied)).await {
+                    Ok(written) => page.doc.borrow_mut().saved(written),
+                    Err(_) => Err("panic".into()),
+                }
+            }
+            Err(e) => Err(e),
+        };
+        // Si se ha llegado a escribir en él y ha fallado, tampoco ha sido otro programa.
+        if result.is_ok() || same && page.doc.borrow().path.as_deref() == Some(path) {
+            page.watch.follow(Some((path, Stamp::of(path))));
+        }
+        result
+    };
     ui.update();
     match result {
         Ok(()) => {
-            page.watch.follow(Some((path, Stamp::of(path))));
             page.backup.discard();
             remember(page, path);
             super::ui::release_memory_soon();
@@ -323,6 +346,7 @@ async fn write(ui: &Rc<Ui>, page: &Rc<Page>, path: &Path) -> Option<bool> {
 
 /// Pregunta por los cambios sin guardar. `false`: hay que dejar abierto el libro.
 pub async fn may_close(ui: &Rc<Ui>, page: &Rc<Page>) -> bool {
+    page.saved().await;
     if !page.grid.commit(false) {
         return false;
     }
@@ -346,6 +370,7 @@ pub async fn may_close_all(ui: &Rc<Ui>) -> bool {
     super::come_forward();
     let mut pages = ui.pages.borrow().clone();
     for page in &pages {
+        page.saved().await;
         if !page.grid.commit(false) {
             ui.tabs.set_selected_page(&page.tab);
             return false;
@@ -383,7 +408,11 @@ pub fn export_pdf(ui: &Rc<Ui>) {
             if !page.grid.commit(false) {
                 return;
             }
-            let result = page.doc.borrow_mut().export_pdf(&path);
+            let made = page.doc.borrow_mut().pdf();
+            let result = match made {
+                Ok(pdf) => gio::spawn_blocking(move || stem::document::write_pdf(&path, &pdf)).await.unwrap_or_else(|_| Err("panic".into())),
+                Err(e) => Err(e),
+            };
             ui.toast(&result.map_or_else(|e| e, |()| t!("PDF exported")));
         }
     });

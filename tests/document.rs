@@ -53,7 +53,7 @@ fn a_workbook_becomes_a_pdf() {
     let mut doc = Document::blank("Prueba".into());
     doc.enter(0, cell("A1"), "Hola", false, false).unwrap();
     let path = std::env::temp_dir().join(format!("stem-prueba-{}.pdf", std::process::id()));
-    doc.export_pdf(&path).unwrap();
+    stem::document::write_pdf(&path, &doc.pdf().unwrap()).unwrap();
     let bytes = std::fs::read(&path).unwrap();
     std::fs::remove_file(&path).unwrap();
     assert!(bytes.starts_with(b"%PDF"));
