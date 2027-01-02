@@ -1208,6 +1208,8 @@ pub(super) fn family(name: &str) -> Rc<str> {
         (LAST, &["Verdana", "MS Reference Sans Serif"]),
     ];
     let alike = ALIKE.iter().find(|(_, all)| all.iter().any(|f| f.eq_ignore_ascii_case(name))).map(|(like, _)| *like);
+    // Windows no trae Carlito, pero sí Calibri, que mide lo mismo.
+    let alike = alike.map(|like| if like == "Carlito" && !installed(like) { "Calibri" } else { like });
     let alike = alike.filter(|like| !installed(name) && installed(like));
     let shown = if let Some(like) = alike { like } else if name.starts_with(LAST) || found(name) { name } else { others.iter().copied().find(|f| found(f)).unwrap_or(name) };
     let shown: Rc<str> = shown.into();
