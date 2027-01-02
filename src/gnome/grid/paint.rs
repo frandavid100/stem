@@ -1119,8 +1119,10 @@ pub(super) fn family(name: &str) -> Rc<str> {
         &["Adwaita Sans", "Inter", "Cantarell", "Liberation Sans"]
     };
     // Estas no tienen equivalente en el sistema, y Carlito es la que cuadra con sus anchos.
+    // Windows no trae Carlito, pero sí Calibri, que mide lo mismo.
     let like_calibri = ["Aptos", "Aptos Narrow", "Aptos Display", "Calibri Light"].iter().any(|f| f.eq_ignore_ascii_case(name));
-    let shown = if like_calibri && !installed(name) && installed("Carlito") { "Carlito" } else if name.starts_with(LAST) || found(name) { name } else { others.iter().copied().find(|f| found(f)).unwrap_or(name) };
+    let alike = ["Carlito", "Calibri"].into_iter().find(|f| like_calibri && !installed(name) && installed(f));
+    let shown = if let Some(like) = alike { like } else if name.starts_with(LAST) || found(name) { name } else { others.iter().copied().find(|f| found(f)).unwrap_or(name) };
     let shown: Rc<str> = shown.into();
     KNOWN.with_borrow_mut(|k| k.insert(name.to_string(), shown.clone()));
     shown

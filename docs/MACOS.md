@@ -35,6 +35,10 @@ this: update them by hand once.
 [test_macos.sh](../tools/test_macos.sh) tries it on Macs without GTK. For a second package of the
 same version, increase `packaging/macos/sequence.txt`.
 
+Before that, the workflow builds GTK again with [AccessKit](https://accesskit.dev), or VoiceOver would see
+nothing inside the window. The packaging stops if it is missing, and the test reads the selected cell
+as a screen reader does.
+
 Updates use [Sparkle](https://sparkle-project.org). [appcast.py](../tools/appcast.py) writes the
 signed list of versions, [the publishing workflow](../.github/workflows/publish-desktop.yml) puts it
 in the `actualizaciones-mac` branch, and [test_mac_update.py](../tools/test_mac_update.py) updates a
