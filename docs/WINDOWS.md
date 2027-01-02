@@ -27,3 +27,7 @@ There are no automatic updates, and Windows versions don't come out with every L
 [package_windows.py](../tools/package_windows.py) gathers GTK and the licenses, and
 [test_windows.ps1](../tools/test_windows.ps1) tries both packages on a Windows without GTK. For a
 second package of the same version, increase `packaging/windows/sequence.txt`.
+
+Before that, the workflow builds GTK again with [AccessKit](https://accesskit.dev), or Narrator would see
+nothing inside the window. The packaging stops if it is missing, and the test reads the selected cell
+as a screen reader does.

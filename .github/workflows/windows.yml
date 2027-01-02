@@ -12,6 +12,8 @@ on:
       - '.github/workflows/windows.yml'
       - 'packaging/windows/**'
       - 'tools/*windows*'
+      - 'tools/test_reader.ps1'
+      - 'packaging/accesskit/**'
       - 'tools/licenses.py'
       - 'src/**'
       - 'build.rs'
@@ -45,6 +47,11 @@ jobs:
             mingw-w64-ucrt-x86_64-gcc
             mingw-w64-ucrt-x86_64-pkgconf
             mingw-w64-ucrt-x86_64-gtk4
+            mingw-w64-ucrt-x86_64-meson
+            mingw-w64-ucrt-x86_64-sassc
+            mingw-w64-ucrt-x86_64-shaderc
+            mingw-w64-ucrt-x86_64-vulkan-headers
+            patch
             mingw-w64-ucrt-x86_64-libadwaita
             mingw-w64-ucrt-x86_64-librsvg
             mingw-w64-ucrt-x86_64-adwaita-icon-theme
@@ -57,6 +64,17 @@ jobs:
         with:
           key: windows-gnu
           cache-on-failure: true
+      - id: gtk
+        run: echo "version=$(pkg-config --modversion gtk4)" >> "$(cygpath -u "$GITHUB_OUTPUT")"
+      - uses: actions/cache@v4
+        with:
+          path: gtk-accesskit
+          key: gtk-accesskit-windows-fccd59b694f8-${{ steps.gtk.outputs.version }}
+      - name: GTK that screen readers can see
+        # The GTK of MSYS2 and Homebrew comes without AccessKit. Built once for each version of GTK.
+        run: |
+          curl -fsSL --retry 3 -o "/tmp/gtk-accesskit.sh" https://raw.githubusercontent.com/frandavid100/posy-ui/fccd59b694f86f757fe79fdcd0be9bfc081ab84f/packaging/gtk-accesskit.sh
+          bash "/tmp/gtk-accesskit.sh" gtk-accesskit
       - name: Build
         run: cargo build --release --locked
       - name: Test
@@ -105,13 +123,36 @@ jobs:
         run: ./tools/test_windows.ps1
       - name: Installer
         run: ./tools/test_windows.ps1 -Installer
+      - name: Images
+        if: always() && matrix.os == 'windows-2022'
+        run: |
+          $portable = 'window.png', 'typed.png', 'print.png', 'spelling.png', 'es_ES ñ/ventana.png', 'es_ES ñ/preparar.png' | ForEach-Object { "dist/windows/logs/portable/$_" }
+          ./tools/show_images.ps1 -Files $portable
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Windows-try-${{ matrix.os }}
+          path: dist/windows/logs
+  pictures:
+    needs: build
+    runs-on: windows-2022
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: Stem-Windows
+          path: dist/windows
       - name: Pictures for the Microsoft Store
-        if: matrix.os == 'windows-2022'
         run: |
           Set-DisplayResolution -Width 1600 -Height 900 -Force -ErrorAction Continue
-          $exe = (Get-ChildItem "$env:RUNNER_TEMP/Stem ñ portable" -Recurse -Filter stem.exe).FullName
+          Expand-Archive (Get-ChildItem dist/windows/*-portable.zip).FullName "$env:RUNNER_TEMP/stem"
+          $exe = (Get-ChildItem "$env:RUNNER_TEMP/stem" -Recurse -Filter stem.exe).FullName
           $env:PATH = "$env:SystemRoot\system32;$env:SystemRoot"
-          foreach ($kind in @('en', 'en_US', 'bookshop', 'Bookshop 2026'), @('es', 'es_ES', 'libreria', 'Librería 2026')) {
+          foreach ($kind in @('en', 'en_US', 'garden', 'Rooftop garden'), @('es', 'es_ES', 'huerto', 'El huerto de la azotea')) {
             $language, $region, $book, $name = $kind
             $folder = (New-Item "dist/windows/logs/store/$language" -ItemType Directory -Force).FullName
             $env:STEM_CHECK_BOOK = "$env:RUNNER_TEMP/$name.xlsx"
@@ -126,13 +167,5 @@ jobs:
             Get-ChildItem "$folder/*.png" | Rename-Item -NewName { "store-$language-$($_.Name)" }
           }
       - name: Images
-        if: always() && matrix.os == 'windows-2022'
-        run: |
-          $portable = 'window.png', 'typed.png', 'print.png', 'spelling.png', 'es_ES ñ/ventana.png', 'es_ES ñ/preparar.png' | ForEach-Object { "dist/windows/logs/portable/$_" }
-          $store = Get-ChildItem dist/windows/logs/store -Recurse -Filter *.png -ErrorAction SilentlyContinue | ForEach-Object FullName
-          ./tools/show_images.ps1 -Files (@($portable) + @($store))
-      - uses: actions/upload-artifact@v4
         if: always()
-        with:
-          name: Windows-try-${{ matrix.os }}
-          path: dist/windows/logs
+        run: ./tools/show_images.ps1 -Files (Get-ChildItem dist/windows/logs/store -Recurse -Filter *.png).FullName
