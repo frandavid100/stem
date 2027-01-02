@@ -3,6 +3,7 @@ mod ahead;
 mod bar;
 mod check;
 mod check_books;
+mod check_large;
 mod check_mix;
 mod check_tidy;
 mod dialogs;
@@ -200,6 +201,10 @@ pub fn run() -> glib::ExitCode {
         if let (Ok(list), Some(out)) = (std::env::var("STEM_CHECK_BOOKS"), std::env::var_os("STEM_CHECK_OUT")) {
             let ui = ui.clone();
             glib::idle_add_local_once(move || check_books::run(&ui, &list, out.as_ref()));
+        }
+        if let Ok(rows) = std::env::var("STEM_CHECK_LARGE") {
+            let ui = ui.clone();
+            glib::idle_add_local_once(move || check_large::run(&ui, &rows));
         }
         if let Ok(list) = std::env::var("STEM_CHECK") {
             glib::idle_add_local_once(move || check::run(&ui, &list));

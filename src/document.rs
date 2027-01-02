@@ -710,6 +710,87 @@ impl Document {
         Ok(())
     }
 
+    /// Como `enter` con `kept` en muchas celdas, en un solo paso y calculando una vez: una por una, cien
+    /// mil celdas tardan un cuarto de minuto. Lo escrito aquí no se convierte en enlaces. Devuelve las
+    /// que han cambiado, las que no y por qué la primera de ellas.
+    pub(crate) fn enter_all(&mut self, label: &str, cells: Vec<(usize, CellRef, String)>) -> (usize, usize, Option<String>) {
+        let Ok(group) = self.session.group_begin(label) else { return (0, cells.len(), None) };
+        let (total, mut left, mut reason) = (cells.len(), 0, None);
+        if let [(sheet, cell, text)] = &cells[..] {
+            if let Err(e) = self.enter(*sheet, *cell, text, false, true) {
+                (left, reason) = (1, Some(e));
+            }
+        } else {
+            let mut sheets: BTreeMap<usize, Vec<(CellRef, String)>> = BTreeMap::new();
+            for (sheet, cell, text) in cells {
+                sheets.entry(sheet).or_default().push((cell, text));
+            }
+            for (sheet, cells) in sheets {
+                let (no, why) = self.enter_in_sheet(sheet, &cells);
+                left += no;
+                reason = reason.or(why);
+            }
+        }
+        let _ = self.session.group_end(group);
+        (total - left, left, reason)
+    }
+
+    fn enter_in_sheet(&mut self, sheet: usize, cells: &[(CellRef, String)]) -> (usize, Option<String>) {
+        let name = self.wb().sheet(sheet).map(|s| s.name.clone()).unwrap_or_default();
+        let (mut left, mut reason) = (std::collections::HashSet::new(), None);
+        let mut inputs = Vec::with_capacity(cells.len());
+        // El formato que había, y el de la moneda escrita, si la hay.
+        let mut formats = Vec::with_capacity(cells.len());
+        for (cell, text) in cells {
+            match formula_text::canonical(text, Self::locale(), self.region(), self.wb(), sheet, *cell) {
+                Ok(input) => {
+                    inputs.push(json!([cell.a1(), input]));
+                    formats.push((*cell, self.number_format(sheet, *cell) == "General", self.typed_currency(text)));
+                }
+                Err(_) => {
+                    left.insert(cell.a1());
+                    reason.get_or_insert_with(|| crate::t!("There is a problem with this formula"));
+                }
+            }
+        }
+        match self.session.execute("cells.set", json!({"sheet": name, "cells": inputs, "inPlace": true})) {
+            Ok(done) => {
+                for refused in done["refused"].as_array().into_iter().flatten() {
+                    left.extend(refused[0].as_str().map(str::to_string));
+                    if let Some(why) = refused[1].as_str() {
+                        reason.get_or_insert_with(|| explain(&EngineError::Other(why.into())));
+                    }
+                }
+            }
+            Err(e) => return (cells.len(), Some(reason.unwrap_or_else(|| explain(&e)))),
+        }
+        let mut codes: BTreeMap<String, Vec<CellRef>> = BTreeMap::new();
+        for (cell, plain, currency) in formats {
+            if !self.wb().sheet(sheet).is_some_and(|s| matches!(s.value_ref(cell), Some(Value::Number(_)))) || left.contains(&cell.a1()) {
+                continue;
+            }
+            let is = self.number_format(sheet, cell);
+            let code = if is != "General" { Some(is) } else if plain { currency.map(str::to_string).or_else(|| self.inherited(sheet, cell)) } else { None };
+            if let Some(code) = code {
+                codes.entry(code).or_default().push(cell);
+            }
+        }
+        for (code, mut cells) in codes {
+            cells.sort_by_key(|c| (c.col, c.row));
+            let mut areas: Vec<RangeRef> = Vec::new();
+            for cell in cells {
+                match areas.last_mut() {
+                    Some(last) if last.end.col == cell.col && last.end.row + 1 == cell.row => last.end = cell,
+                    _ => areas.push(RangeRef::new(cell, cell)),
+                }
+            }
+            let range = areas.iter().map(RangeRef::a1).collect::<Vec<_>>().join(",");
+            let _ = self.session.execute("home.numberFormat", json!({"range": range, "sheet": name, "code": code}));
+        }
+        self.forget_after_typing(true);
+        (left.len(), reason)
+    }
+
     /// Varias cosas como un solo paso, o ninguna si una falla.
     pub(crate) fn step(&mut self, label: &str, work: impl FnOnce(&mut Self) -> Result<(), EngineError>) -> Result<(), String> {
         let group = self.session.group_begin(label).map_err(|e| explain(&e))?;

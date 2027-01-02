@@ -73,20 +73,11 @@ pub struct Replaced {
 /// Cambia las celdas encontradas, en un solo paso que se puede deshacer. Las que ya no dicen lo
 /// mismo que al buscar se dejan como están.
 pub fn replace(doc: &mut Document, query: &Query, found: &[Found], with: &str) -> Replaced {
-    let mut done = Replaced::default();
-    let Ok(group) = doc.session.group_begin(if found.len() == 1 { "Replace" } else { "Replace All" }) else { return done };
-    for f in found {
-        if document::edit_text(doc.wb(), f.sheet, f.cell) != f.text {
-            continue;
-        }
-        match doc.enter(f.sheet, f.cell, &replaced(&f.text, query, with), false, true) {
-            Ok(()) => done.changed += 1,
-            Err(e) => {
-                done.left += 1;
-                done.reason.get_or_insert(e);
-            }
-        }
-    }
-    let _ = doc.session.group_end(group);
-    done
+    let cells: Vec<_> = found
+        .iter()
+        .filter(|f| document::edit_text(doc.wb(), f.sheet, f.cell) == f.text)
+        .map(|f| (f.sheet, f.cell, replaced(&f.text, query, with)))
+        .collect();
+    let (changed, left, reason) = doc.enter_all(if found.len() == 1 { "Replace" } else { "Replace All" }, cells);
+    Replaced { changed, left, reason }
 }

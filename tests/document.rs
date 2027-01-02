@@ -200,6 +200,42 @@ fn only_what_is_listed_is_replaced() {
     assert!(listed.contains(&2) && !listed.contains(&4));
 }
 
+/// Todas las celdas a la vez acaban como una por una, también con su formato; la fórmula que no se
+/// puede leer se queda como estaba.
+#[test]
+fn replacing_in_many_cells_is_as_one_by_one() {
+    let at = |a: &str| CellRef::parse(a).unwrap();
+    let book = || {
+        let mut doc = Document::blank("a".into());
+        for (cell, text) in [("A1", "x1"), ("A2", "=SUM(C1:C2)+1"), ("A3", "1 x"), ("A4", "x15%"), ("A5", "x1/2/2024"), ("B1", "x"), ("B2", "=\"x\"&1"), ("C1", "5"), ("C2", "x7")] {
+            doc.enter(0, at(cell), text, false, false).unwrap();
+        }
+        doc.run("home.numberFormat", serde_json::json!({"range": "C2", "code": "0.00"})).unwrap();
+        doc
+    };
+    for (what, with) in [("x", ""), ("x", "3"), ("1", "1)"), ("x", "$")] {
+        let query = search::Query { text: what.into(), replacing: true, ..Default::default() };
+        let (mut all, mut each) = (book(), book());
+        let found = search::find(all.wb(), &query);
+        let steps = all.state().undo.len();
+        let done = search::replace(&mut all, &query, &found, with);
+        let mut one_by_one = search::Replaced::default();
+        for f in &found {
+            let one = search::replace(&mut each, &query, std::slice::from_ref(f), with);
+            one_by_one.changed += one.changed;
+            one_by_one.left += one.left;
+            one_by_one.reason = one_by_one.reason.or(one.reason);
+        }
+        assert_eq!(done, one_by_one, "{what} por {with}");
+        assert_eq!(all.state().undo.len(), steps + 1);
+        let cells = |doc: &Document| {
+            let sheet = doc.sheet();
+            sheet.cells.iter().map(|(c, cell)| (c, doc.edit_text(c), cell.value.clone(), doc.wb().styles.get(cell.style).num_fmt.clone())).collect::<Vec<_>>()
+        };
+        assert_eq!(cells(&all), cells(&each), "{what} por {with}");
+    }
+}
+
 #[test]
 fn the_last_formats_are_repeated_in_one_step() {
     let at = |a: &str| CellRef::parse(a).unwrap();
