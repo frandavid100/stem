@@ -1,6 +1,6 @@
 # Qué conserva Stem y qué no se puede editar todavía
 
-[In English](FILES.md) · Escrito para la versión 0.1.0-beta.2.
+[In English](FILES.md) · Escrito para la versión 0.1.0-beta.3.
 
 Stem conserva lo que no sabe editar en vez de tirarlo, y avisa cuando sabe que algo se va a perder. Hasta la versión 0.1, trabaja con copias de los archivos importantes.
 
