@@ -1,6 +1,6 @@
 # What Stem keeps and what you can't edit yet
 
-[En español](FILES_ES.md) · Written for 0.2.0-beta.3.
+[En español](FILES_ES.md) · Written for 0.2.0-beta.4.
 
 Stem keeps what it can't edit instead of throwing it away, and warns you when it knows that something will be lost. While Stem is in beta, work on copies of important files.
 
