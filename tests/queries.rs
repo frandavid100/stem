@@ -2,10 +2,11 @@
 use serde_json::json;
 use std::path::PathBuf;
 use stem::{
+    arrange::{Condition, Group, Shape},
     core::{CellRef, Value},
     document::Document,
     engine::{cmd::query, query::read_ahead},
-    model::query::StepOp,
+    model::query::{AggOp, FilterOp, StepOp},
     queries::{self, Choice},
 };
 
@@ -37,8 +38,8 @@ impl Drop for Folder {
 fn insert(doc: &mut Document, choice: &Choice) -> String {
     let look = queries::look(doc.wb(), choice).unwrap();
     doc.session.query_sources = look.read.clone();
-    let params = json!({"source": look.source, "steps": look.steps, "sheet": doc.sheet().name, "cell": "A1"});
-    let done = doc.insert_data("query.create", params, &look.amounts).unwrap();
+    let params = json!({"source": look.source, "steps": look.steps(), "sheet": doc.sheet().name, "cell": "A1"});
+    let done = doc.insert_data("query.create", params, &look.arranged.amounts).unwrap();
     doc.session.query_sources = Vec::new();
     done["query"].as_str().unwrap().to_string()
 }
@@ -56,7 +57,7 @@ fn a_folder_becomes_a_table_and_an_update_brings_its_new_files() {
     let mut doc = Document::blank("Prueba".into());
     let choice = Choice::new(folder.0.clone(), true);
     let look = queries::look(doc.wb(), &choice).unwrap();
-    assert_eq!((look.rows, look.extensions[0].clone()), (2, ("csv".to_string(), 2)));
+    assert_eq!((look.arranged.result.rows, look.extensions[0].clone()), (2, ("csv".to_string(), 2)));
     let name = insert(&mut doc, &choice);
     assert_eq!((cell(&doc, "B2"), cell(&doc, "C2"), cell(&doc, "C3")), (Value::text("Café"), Value::number(1250.5), Value::number(3.0)));
     let code = |doc: &Document, at: &str| doc.wb().styles.get(doc.sheet().style_id(CellRef::parse(at).unwrap())).num_fmt.as_str().to_string();
@@ -76,9 +77,9 @@ fn without_titles_the_first_row_is_data() {
     let doc = Document::blank("Prueba".into());
     let choice = Choice::new(path, false);
     let look = queries::look(doc.wb(), &choice).unwrap();
-    assert!(look.headers && look.rows == 1);
+    assert!(look.headers && look.arranged.result.rows == 1);
     let look = queries::look(doc.wb(), &Choice { headers: Some(false), ..choice }).unwrap();
-    assert!(!look.headers && look.rows == 2);
+    assert!(!look.headers && look.arranged.result.rows == 2);
 }
 
 #[test]
@@ -103,7 +104,7 @@ fn a_workbook_offers_its_sheets_and_its_source_can_change() {
     let before = Choice::of(&saved.source, &saved.steps).unwrap();
     assert!(before.headers == Some(true) && saved.steps.iter().any(|s| s.op == StepOp::PromoteHeaders));
     let look = queries::look(doc.wb(), &Choice { item: Some(("Segunda".into(), "sheet".into())), ..before }).unwrap();
-    doc.insert_data("query.edit", json!({"name": name, "source": look.source, "steps": look.steps, "refresh": true}), &look.amounts).unwrap();
+    doc.insert_data("query.edit", json!({"name": name, "source": look.source, "steps": look.steps(), "refresh": true}), &look.arranged.amounts).unwrap();
     assert_eq!(cell(&doc, "A2"), Value::text("Alicante"));
     assert_eq!(doc.sheet().tables.len(), 1);
 }
@@ -199,4 +200,105 @@ fn a_workbook_made_in_excel_is_updated_from_the_folder_of_this_computer() {
 fn what_stem_cannot_repeat_from_excel_is_named() {
     let why = queries::explain("Expression.Error: The M function 'Table.Profile' isn't supported yet.");
     assert!(why.contains("Table.Profile") && !why.contains("Error"), "{why}");
+}
+
+#[test]
+fn a_workbook_with_an_error_or_a_note_among_its_numbers_keeps_them() {
+    let folder = Folder::new("mezcla");
+    let mut other = Document::blank("Otro".into());
+    for (at, text) in [("A1", "Ventas"), ("B1", "Fecha"), ("A2", "1250,5"), ("B2", "03/02/2026"), ("A3", "#N/A"), ("B3", "pendiente"), ("A4", "10"), ("B4", "04/02/2026")] {
+        other.enter(0, CellRef::parse(at).unwrap(), text, false, false).unwrap();
+    }
+    let path = folder.0.join("otro.xlsx");
+    other.save(&path).unwrap();
+    let mut doc = Document::blank("Prueba".into());
+    insert(&mut doc, &Choice::new(path, false));
+    assert_eq!((cell(&doc, "A2"), cell(&doc, "A3"), cell(&doc, "A4")), (Value::number(1250.5), Value::Empty, Value::number(10.0)));
+    assert_eq!((cell(&doc, "B2"), cell(&doc, "B3")), (Value::number(46056.0), Value::text("pendiente")));
+    assert_eq!(doc.wb().styles.get(doc.sheet().style_id(CellRef::parse("B2").unwrap())).num_fmt.as_str(), "m/d/yyyy");
+}
+
+const SALES: &str = "Fecha;Tienda;Producto;Importe\n04/01/2026;Valencia;Café;10,5\n05/01/2026;Madrid;Café;2\n06/01/2026;Valencia;Té;3\n07/02/2026;Valencia;Café;1,5\n";
+
+fn when(column: &str, op: FilterOp, value: Option<&str>) -> Condition {
+    Condition { column: column.into(), op, value: value.map(str::to_string) }
+}
+
+fn rows(doc: &Document, choice: &Choice, conditions: Vec<Condition>) -> usize {
+    let shape = Some(Shape { conditions, ..Shape::default() });
+    queries::look(doc.wb(), &Choice { shape, ..choice.clone() }).unwrap().arranged.result.rows
+}
+
+#[test]
+fn rows_are_chosen_with_values_written_as_in_the_sheet() {
+    let folder = Folder::new("filas");
+    let choice = Choice::new(folder.write("ventas.csv", SALES), false);
+    let doc = Document::blank("Prueba".into());
+    let count = |c| rows(&doc, &choice, vec![c]);
+    assert_eq!(count(when("Tienda", FilterOp::Equals, Some("Valencia"))), 3);
+    // No hace falta acertar con las mayúsculas.
+    assert_eq!(count(when("Tienda", FilterOp::Equals, Some("valencia "))), 3);
+    assert_eq!(count(when("Importe", FilterOp::GreaterThan, Some("1,5"))), 3);
+    assert_eq!(count(when("Fecha", FilterOp::LessThan, Some("1/2/2026"))), 3);
+    assert_eq!(count(when("Fecha", FilterOp::Equals, None)), 0);
+    // Lo que falta por escribir, o no se entiende, todavía no quita nada.
+    assert_eq!(count(when("Importe", FilterOp::Equals, Some(""))), 4);
+    assert_eq!(count(when("Importe", FilterOp::Equals, Some("mucho"))), 4);
+    assert_eq!(rows(&doc, &choice, vec![when("Tienda", FilterOp::Equals, Some("Valencia")), when("Producto", FilterOp::Equals, Some("Té"))]), 1);
+}
+
+/// Lo elegido en la consulta que ya está en el libro.
+fn again(doc: &Document) -> Choice {
+    let query = &doc.wb().queries[0];
+    Choice { gone: query.load.removed.clone(), ..Choice::of(&query.source, &query.steps).unwrap() }
+}
+
+fn apply(doc: &mut Document, choice: &Choice) {
+    let look = queries::look(doc.wb(), choice).unwrap();
+    let name = doc.wb().queries[0].name.clone();
+    doc.run("query.allow", json!({})).unwrap();
+    doc.insert_data("query.edit", json!({"name": name, "source": look.source, "steps": look.steps(), "refresh": true, "restoreColumns": true}), &look.arranged.amounts).unwrap();
+}
+
+#[test]
+fn what_was_chosen_is_there_when_the_window_opens_again() {
+    let folder = Folder::new("otra-vez");
+    let choice = Choice::new(folder.write("ventas.csv", SALES), false);
+    let mut doc = Document::blank("Prueba".into());
+    let shape = Shape {
+        conditions: vec![when("Tienda", FilterOp::Equals, Some("Valencia")), when("Importe", FilterOp::GreaterOrEqual, Some("1,5")), when("Fecha", FilterOp::GreaterThan, Some("03/01/2026"))],
+        columns: Some(vec!["Producto".into(), "Importe".into()]),
+        group: Some(Group { by: "Producto".into(), totals: vec![("Importe".into(), AggOp::Sum)], count: Some("Filas".into()) }),
+    };
+    insert(&mut doc, &Choice { shape: Some(shape.clone()), ..choice });
+    assert_eq!((cell(&doc, "A2"), cell(&doc, "B2"), cell(&doc, "C2"), cell(&doc, "A3")), (Value::text("Café"), Value::number(12.0), Value::number(2.0), Value::text("Té")));
+    assert_eq!(doc.wb().styles.get(doc.sheet().style_id(CellRef::parse("B3").unwrap())).num_fmt.as_str(), queries::AMOUNT);
+    let open = again(&doc);
+    assert_eq!(queries::look(doc.wb(), &open).unwrap().shape, shape);
+    // Al volver a tratar la primera fila como datos, esas columnas ya no existen.
+    let look = queries::look(doc.wb(), &Choice { headers: Some(false), steps: None, shape: Some(shape), ..open.clone() }).unwrap();
+    assert_eq!((look.shape.clone(), look.arranged.result.rows), (Shape::default(), 5));
+    // Y se puede volver a traer todo.
+    apply(&mut doc, &Choice { shape: Some(Shape::default()), ..open });
+    let table = &doc.sheet().tables[0];
+    assert_eq!((table.range.height(), table.columns.len()), (5, 4));
+}
+
+#[test]
+fn a_column_deleted_from_the_table_can_come_back() {
+    let folder = Folder::new("borrada");
+    let choice = Choice::new(folder.write("ventas.csv", SALES), false);
+    let mut doc = Document::blank("Prueba".into());
+    let name = insert(&mut doc, &choice);
+    doc.run("home.deleteColumns", json!({"range": "B:B"})).unwrap();
+    doc.run("query.allow", json!({})).unwrap();
+    doc.run("query.refresh", json!({"name": name})).unwrap();
+    let open = again(&doc);
+    let look = queries::look(doc.wb(), &open).unwrap();
+    assert!(!look.shape.chosen(&look.columns).contains(&"Tienda".to_string()));
+    apply(&mut doc, &open);
+    assert_eq!(doc.sheet().tables[0].columns.len(), 3);
+    let open = again(&doc);
+    apply(&mut doc, &Choice { shape: Some(Shape::default()), ..open });
+    assert!(doc.sheet().tables[0].columns.iter().any(|c| c.name == "Tienda"));
 }

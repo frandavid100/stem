@@ -21,7 +21,8 @@ pub fn menu() -> gio::Menu {
 }
 
 fn books() -> Vec<gtk::RecentInfo> {
-    let mut items: Vec<_> = gtk::RecentManager::default().items().into_iter().filter(|i| i.has_application(NAME)).collect();
+    // Las carpetas de las que se traen datos no son libros.
+    let mut items: Vec<_> = gtk::RecentManager::default().items().into_iter().filter(|i| i.has_application(NAME)).filter(|i| i.mime_type() != "inode/directory").collect();
     items.sort_by_key(|i| std::cmp::Reverse(i.modified().to_unix()));
     items
 }

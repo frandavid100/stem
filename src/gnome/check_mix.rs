@@ -144,8 +144,8 @@ fn on_document(doc: &mut Document, dice: &mut Dice, choice: usize, range: RangeR
                 Err(e) => return format!("consulta (no: {e})"),
             };
             doc.session.query_sources = look.read.clone();
-            let params = json!({"source": look.source, "steps": look.steps, "sheet": doc.sheet().name, "cell": at.a1()});
-            let done = doc.insert_data("query.create", params, &look.amounts);
+            let params = json!({"source": look.source, "steps": look.steps(), "sheet": doc.sheet().name, "cell": at.a1()});
+            let done = doc.insert_data("query.create", params, &look.arranged.amounts);
             doc.session.query_sources = Vec::new();
             said(&format!("consulta en {}", at.a1()), done.map(|_| ()))
         }
