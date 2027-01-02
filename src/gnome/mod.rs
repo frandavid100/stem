@@ -9,7 +9,7 @@ mod recent;
 mod review;
 mod sidebar;
 mod start;
-mod steady;
+mod tabs;
 mod ui;
 mod updates;
 
