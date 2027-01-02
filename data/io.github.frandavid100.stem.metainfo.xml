@@ -67,6 +67,8 @@
           <li xml:lang="es">Ya se puede guardar encima de un libro en una carpeta de red, como SFTP o una compartida de Windows.</li>
           <li>A failed save never leaves a workbook half written, and saving no longer stops the window.</li>
           <li xml:lang="es">Un guardado que falla no deja nunca el libro a medias, y guardar ya no detiene la ventana.</li>
+          <li>Dragging tabs no longer closes Stem at times, and a tab taken to another window goes with its workbook.</li>
+          <li xml:lang="es">Arrastrar pestañas ya no cierra Stem a veces, y una pestaña llevada a otra ventana va con su libro.</li>
           <li>Old .xls workbooks keep their form controls, pivot tables, conditional formats and formulas to other workbooks.</li>
           <li xml:lang="es">Los libros .xls antiguos conservan los controles, las tablas dinámicas, los formatos condicionales y las fórmulas a otros libros.</li>
           <li>Sheets that don't state a paper size are printed on the usual one of your region.</li>
