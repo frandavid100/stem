@@ -1,0 +1,751 @@
+<core::num::imp::bignum::Big64x20>::mul_pow2
+<core::fmt::Formatter>::write_formatted_parts
+core::fmt::write
+<core::fmt::Formatter>::pad
+<core::fmt::Formatter>::pad_integral::write_prefix
+<core::fmt::Formatter>::pad_formatted_parts
+<core::fmt::Formatter>::pad_integral
+<std::thread::thread::Thread>::new
+std::thread::spawnhook::run_spawn_hooks
+<std::thread::spawnhook::SpawnHooks as core::ops::drop::Drop>::drop
+<std::thread::spawnhook::ChildSpawnHooks>::inherit_and_run
+<&[u8] as <alloc::ffi::c_str::CString>::new::SpecNewImpl>::spec_new_impl
+<alloc::ffi::c_str::CString>::_from_vec_unchecked
+<std::sync::once::Once>::call_once_force::<<std::sync::once_lock::OnceLock<u64>>::initialize<<std::sync::once_lock::OnceLock<u64>>::get_or_init<<std::sync::once_lock::OnceLock<u64>>::try_insert::{closure#0}>::{closure#0}, !>::{closure#0}>::{closure#0}
+<std::sync::once_lock::OnceLock<u64>>::initialize::<<std::sync::once_lock::OnceLock<u64>>::get_or_init<<std::sync::once_lock::OnceLock<u64>>::try_insert::{closure#0}>::{closure#0}, !>
+std::sys::thread_local::destructors::linux_like::register
+core::str::converts::from_utf8
+std::sys::random::linux::hashmap_random_keys
+<alloc::collections::btree::node::Handle<alloc::collections::btree::node::NodeRef<alloc::collections::btree::node::marker::Mut, usize, std::sys::pal::unix::stack_overflow::thread_info::ThreadInfo, alloc::collections::btree::node::marker::Leaf>, alloc::collections::btree::node::marker::KV>>::remove_leaf_kv::<<alloc::collections::btree::map::entry::OccupiedEntry<usize, std::sys::pal::unix::stack_overflow::thread_info::ThreadInfo>>::remove_kv::{closure#0}, alloc::alloc::Global>
+std::sys::thread_local::native::eager::destroy::<core::cell::Cell<std::thread::spawnhook::SpawnHooks>>
+<std::sys::thread_local::key::racy::LazyKey>::lazy_init
+<std::sys::thread::unix::Thread>::new
+<std::sys::thread::unix::Thread>::new::thread_start
+<u64 as core::fmt::Display>::fmt
+<u32 as core::fmt::Display>::fmt
+<i64 as core::fmt::Display>::fmt
+<u32>::_fmt
+<i32 as core::fmt::Display>::fmt
+<u64>::_fmt
+std::env::current_exe
+std::env::args_os
+std::fs::read_to_string::inner
+std::sys::thread_local::guard::key::enable::run
+core::num::imp::flt2dec::digits_to_dec_str
+<std::path::Path>::_join
+<std::path::Components>::as_path
+<std::path::Components>::parse_next_component_back
+<std::path::Components as core::iter::traits::double_ended::DoubleEndedIterator>::next_back
+core::num::imp::flt2dec::strategy::grisu::format_exact_opt
+core::num::imp::flt2dec::strategy::grisu::format_shortest_opt
+std::sys::pal::unix::stack_overflow::thread_info::set_current_info
+std::sys::io::error::unix::is_interrupted
+<alloc::sync::Arc<std::thread::thread::Inner, std::alloc::System>>::drop_slow
+std::sys::fs::read_dir
+std::sys::fs::metadata
+<std::path::Path>::parent
+<f64 as core::str::traits::FromStr>::from_str
+alloc::fmt::format::format_inner
+<std::sync::once::Once>::call_once::<<gtk4::auto::application::Application as glib::subclass::types::IsSubclassable<stem::gnome::ahead::App>>::class_init::{closure#0}>::{closure#0}
+<posy_ui::review::Review>::set_kinds
+__rustc::__rust_alloc
+<posy_ui::bar::Tool>::new::<gtk4::auto::button::Button>
+stem::gnome::recent::theme
+<glib::object::ObjectBuilder<gtk4::auto::toggle_button::ToggleButton>>::property::<glib::gstring::GString>
+<glib::collections::strv::StrV>::reserve
+posy_ui::access::name_split
+<gio::auto::menu_item::MenuItem>::new
+<posy_ui::losses::LossesButton>::new::{closure#0}
+<glib::object::ObjectBuilder<gtk4::auto::scrolled_window::ScrolledWindow>>::property::<gtk4::auto::widget::Widget>
+<gtk4::auto::scrolled_window::ScrolledWindowBuilder>::build
+<gtk4::auto::menu_button::MenuButtonBuilder>::popover::<gtk4::auto::popover::Popover>
+<glib::object::ObjectBuilder<gtk4::auto::text_view::TextView>>::property::<i32>
+<gtk4::auto::text_view::TextViewBuilder>::build
+posy_ui::tabs::watch::{closure#2}
+<gtk4::auto::drop_down::DropDownBuilder>::build
+posy_ui::style::set_empty
+<posy_ui::outline::State>::mark
+<gtk4::auto::stack::StackBuilder>::transition_duration
+stem::look::look
+<stem::gnome::grid::Grid>::paint_cell
+<gridcraft_model::sheet::Sheet>::stacked
+core::ptr::drop_glue::<core::iter::adapters::filter_map::FilterMap<core::iter::adapters::flatten::Flatten<core::iter::adapters::flatten::Flatten<core::result::IntoIter<std::fs::ReadDir>>>, stem::recovery::list::{closure#0}>>
+<posy_ui::search::State as posy_ui::rows::Rows>::filled
+<alloc::raw_vec::RawVec<alloc::rc::Rc<dyn core::ops::function::Fn<(posy_ui::sidebar::View,), Output = ()>>>>::grow_one
+core::slice::sort::stable::drift::sort::<alloc::string::String, <[alloc::string::String]>::sort_by_key<alloc::string::String, <stem::gnome::bar::Bar>::new::{closure#1}>::{closure#0}>
+<stem::gnome::bar::Bar>::palette
+core::ptr::drop_glue::<serde_json::value::Value>
+<glib::object::ObjectBuilder<gtk4::auto::check_button::CheckButton>>::property::<bool>
+stem::gnome::bar::chart_types
+<gtk4::auto::popover::PopoverBuilder>::position
+<posy_ui::bar::Toolbar>::arrange
+core::ptr::drop_glue::<alloc::vec::Vec<stem::spelling::Misspelling>>
+core::ptr::drop_glue::<futures_channel::oneshot::Sender<core::result::Result<alloc::boxed::Box<dyn core::any::Any>, alloc::boxed::Box<dyn core::any::Any + core::marker::Send>>>>
+core::ptr::drop_glue::<gio::task::JoinHandle<(alloc::vec::Vec<stem::recovery::Record>, alloc::vec::Vec<std::path::PathBuf>)>>
+<alloc::vec::Vec<posy_ui::start::Card> as core::clone::Clone>::clone
+<gio::task::Task<_>>::new::trampoline::<gio::auto::cancellable::Cancellable, bool, gio::task::spawn_blocking<alloc::vec::Vec<core::option::Option<posy_ui::thumbnails::Thumbnail>>, <posy_ui::start::Start>::show_recent::{closure#2}::{closure#0}>::{closure#0}>
+glib::source::destroy_closure_local::<glib::source::fnmut_callback_wrapper_local<stem::gnome::ui::release_memory_soon::{closure#0}>::{closure#0}>
+gtk4::subclass::widget::widget_contains::<stem::gnome::grid::imp::Grid>
+gridcraft_core::region::find
+<gridcraft_engine::DocState>::new
+<gridcraft_calc::recalc::Calc>::recalc_all_recording
+<gridcraft_engine::Session>::enter_window
+<std::sync::once_lock::OnceLock<alloc::vec::Vec<gridcraft_engine::cmd::CommandSpec>>>::initialize::<<std::sync::once_lock::OnceLock<alloc::vec::Vec<gridcraft_engine::cmd::CommandSpec>>>::get_or_init<gridcraft_engine::cmd::command_specs::{closure#0}>::{closure#0}, !>
+<alloc::vec::Vec<alloc::vec::Vec<alloc::string::String>> as core::clone::Clone>::clone
+<alloc::sync::Arc<gridcraft_model::sheet::Sheet>>::make_mut
+<alloc::vec::Vec<gridcraft_model::features::Validation> as core::clone::Clone>::clone
+<gridcraft_engine::Session>::push_journal
+<alloc::raw_vec::RawVec<gridcraft_engine::HistoryEntry>>::grow_one
+gridcraft_engine::trim_to_budget
+core::ptr::drop_glue::<[(u64, alloc::string::String, alloc::sync::Arc<gridcraft_model::workbook::Workbook>, gridcraft_engine::selection::Selection)]>
+core::ptr::drop_glue::<alloc::vec::Vec<gridcraft_model::features::FormControl>>
+core::ptr::drop_glue::<alloc::vec::Vec<gridcraft_model::features::print::EditRange>>
+core::ptr::drop_glue::<hashbrown::raw::RawTable<(gridcraft_model::style::Style, gridcraft_model::style::StyleId)>>
+core::ptr::drop_glue::<alloc::vec::Vec<(alloc::string::String, gridcraft_model::style::Style)>>
+core::ptr::drop_glue::<gridcraft_model::features::pivot::PivotWords>
+glib::signal::connect_raw::destroy_closure::<<posy_ui::menu::Page>::callback<<posy_ui::menu::Page>::command_with::{closure#0}>::{closure#0}>
+posy_ui::tabs::each_drag::<posy_ui::tabs::hold::{closure#0}>
+glib::signal::connect_raw::destroy_closure::<<gio::auto::list_model::ListModel as gio::list_model::ListModelExtManual>::iter<glib::object::Object>::{closure#0}>
+gtk4::subclass::widget::widget_map::<stem::gnome::grid::imp::Grid>
+<stem::document::Document>::sheet
+<gridcraft_model::style::Style as core::default::Default>::default
+<gridcraft_model::sheet::Sheet>::value
+gridcraft_engine::display::with_fill_space
+<stem::gnome::ui::Page>::places
+<stem::gnome::sidebar::Sidebar>::after_click
+<alloc::raw_vec::RawVecInner>::finish_grow
+<alloc::vec::Vec<char> as alloc::vec::spec_from_iter_nested::SpecFromIterNested<char, core::str::iter::Chars>>::from_iter
+<alloc::raw_vec::RawVec<quick_xml::name::NamespaceBinding>>::grow_one
+<chrono::naive::date::NaiveDate>::from_num_days_from_ce_opt
+<stem::document::Document>::losses
+gridcraft_xlsx::passthrough::slicers::slicers_left_out
+<core::iter::adapters::map::Map<core::iter::adapters::take::Take<core::iter::adapters::filter_map::FilterMap<core::iter::adapters::filter::Filter<alloc::vec::into_iter::IntoIter<gtk4::auto::recent_info::RecentInfo>, posy_ui::start::recent::{closure#2}>, posy_ui::start::recent::{closure#3}>>, posy_ui::start::recent::{closure#4}> as core::iter::traits::iterator::Iterator>::next
+<stem::gnome::grid::Grid>::palette
+<gridcraft_model::sheet::Sheet>::value_ref
+<alloc::rc::Rc<stem::gnome::grid::Lines>>::drop_slow
+gtk4::subclass::widget::widget_size_allocate::<stem::gnome::grid::imp::Grid>
+<stem::gnome::grid::Grid>::paint
+<stem::gnome::grid::Grid>::layout
+<hashbrown::raw::RawTable<(alloc::string::String, alloc::rc::Rc<str>)>>::reserve_rehash::<hashbrown::map::make_hasher<alloc::string::String, alloc::rc::Rc<str>, std::hash::random::RandomState>::{closure#0}>
+<posy_ui::bar::Toolbar>::take_back
+<posy_ui::bar::Group>::ordered
+gtk4::drawing_area::DrawingAreaExtManual::set_draw_func::destroy_func::<<stem::gnome::sidebar::Sidebar>::row::{closure#0}>
+glib::subclass::types::instance_init::<stem::gnome::ahead::App>
+posy_ui::style::empty
+posy_ui::i18n::fill
+stem::gnome::bar::chart_elements
+gtk4::auto::widget::WidgetExt::connect_root_notify::notify_root_trampoline::<gtk4::auto::box_::Box, <posy_ui::palette::Palette>::new<&str, <stem::gnome::bar::Bar>::palette::{closure#0}>::{closure#0}>
+stem::printing::place
+glib::translate::path_to_c
+<posy_ui::i18n::Catalog>::text
+<std::sync::once::Once>::call_once_force::<<std::sync::once_lock::OnceLock<std::collections::hash::map::HashMap<alloc::string::String, alloc::string::String>>>::initialize<<std::sync::once_lock::OnceLock<std::collections::hash::map::HashMap<alloc::string::String, alloc::string::String>>>::get_or_init<<posy_ui::i18n::Catalog>::text::{closure#0}>::{closure#0}, !>::{closure#0}>::{closure#0}
+<glib::object::ObjectBuilder<gtk4::auto::image::Image>>::property::<bool>
+<gtk4::auto::menu_button::MenuButtonBuilder>::build
+<gtk4::auto::popover::PopoverBuilder>::build
+<glib::object::ObjectBuilder<gtk4::auto::menu_button::MenuButton>>::property::<glib::gstring::GString>
+<glib::object::ObjectBuilder<gtk4::auto::button::Button>>::property::<bool>
+<posy_ui::start::Start>::name_groups
+<gtk4::auto::stack::StackBuilder>::build
+glib::subclass::types::class_init::<posy_ui::fixed::Layout>
+glib::subclass::object::constructed::<posy_ui::fixed::Layout>
+<posy_ui::sidebar::State>::sync
+<glib::auto::main_context::MainContext>::spawn_local_with_priority::<(), stem::gnome::spelling::check::{closure#1}>::{closure#0}
+<gtk4::auto::drop_down::DropDown>::connect_selected_notify::notify_selected_trampoline::<<posy_ui::outline::Outline>::new::{closure#0}>
+<(alloc::string::String, alloc::string::String) as glib::variant::StaticVariantType>::static_variant_type
+core::slice::sort::stable::driftsort_main::<alloc::string::String, <[alloc::string::String]>::sort_by_key<alloc::string::String, <stem::gnome::bar::Bar>::new::{closure#1}>::{closure#0}, alloc::vec::Vec<alloc::string::String>>
+stem::gnome::bar::menu_button
+core::ptr::drop_glue::<stem::gnome::spelling::check::{closure#1}>
+<glib::main_context_futures::WakerSource>::drop_raw
+core::ptr::drop_glue::<<posy_ui::start::Start>::show_recent::{closure#2}>
+<alloc::sync::Arc<futures_channel::oneshot::Inner<core::result::Result<(alloc::vec::Vec<stem::recovery::Record>, alloc::vec::Vec<std::path::PathBuf>), alloc::boxed::Box<dyn core::any::Any + core::marker::Send>>>>>::drop_slow
+<[&str; 4]>::try_map::<core::ops::try_trait::NeverShortCircuit<alloc::string::String>, <core::ops::try_trait::NeverShortCircuit<alloc::string::String>>::wrap_mut_1<&str, <gridcraft_model::features::pivot::PivotWords as core::default::Default>::default::{closure#0}>::{closure#0}>
+<gridcraft_engine::DocState>::apply_region
+<gridcraft_engine::Session>::execute
+gridcraft_engine::cmd::find_command
+<std::sync::once::Once>::call_once_force::<<std::sync::lazy_lock::LazyLock<std::collections::hash::map::HashMap<&str, ratex_parser::environments::EnvSpec>>>::force::{closure#0}>::{closure#0}
+<alloc::vec::Vec<gridcraft_engine::HistoryEntry> as core::clone::Clone>::clone
+<core::iter::adapters::map::Map<core::iter::adapters::filter::Filter<core::slice::iter::Iter<gridcraft_engine::OpenGroup>, <gridcraft_engine::Session>::execute::{closure#5}>, <gridcraft_engine::Session>::execute::{closure#6}> as core::iter::traits::iterator::Iterator>::next
+<alloc::vec::Vec<gridcraft_model::features::CondFormat> as core::clone::Clone>::clone
+<alloc::vec::Vec<gridcraft_model::features::pivot::PivotTable> as core::clone::Clone>::clone
+gridcraft_engine::cmd::journal_params
+core::slice::sort::shared::smallsort::insertion_sort_shift_left::<(alloc::string::String, serde_json::value::Value), <[(alloc::string::String, serde_json::value::Value)]>::sort_by<<alloc::collections::btree::map::BTreeMap<alloc::string::String, serde_json::value::Value> as core::iter::traits::collect::FromIterator<(alloc::string::String, serde_json::value::Value)>>::from_iter<core::iter::adapters::map::Map<core::iter::adapters::zip::Zip<core::slice::iter::Iter<gridcraft_core::addr::CellRef>, core::slice::iter::Iter<f64>>, gridcraft_engine::cmd::solver::run::{closure#6}>>::{closure#0}>::{closure#0}>
+core::ptr::drop_glue::<alloc::vec::Vec<gridcraft_model::features::Validation>>
+<libadwaita::auto::tab_view::TabView>::connect_page_attached::page_attached_trampoline::<<stem::gnome::ui::Ui>::connect_moves::{closure#2}>
+<stem::gnome::grid::Grid>::refresh
+gridcraft_engine::display::cell_text_in
+<gridcraft_model::sheet::Sheet>::style_id
+<hashbrown::raw::RawTable<(alloc::string::String, gridcraft_numfmt::NumberFormat)>>::reserve_rehash::<hashbrown::map::make_hasher<alloc::string::String, gridcraft_numfmt::NumberFormat, std::hash::random::RandomState>::{closure#0}>
+gridcraft_numfmt::format_value_with
+<stem::gnome::ui::Page>::is_untouched
+<gridcraft_numfmt::NumberFormat>::format_number
+gridcraft_numfmt::parse::parse_sections::{closure#0}
+gridcraft_numfmt::render::number_layout
+gridcraft_numfmt::render::fraction_parts
+<gridcraft_numfmt::parse::Tok as core::cmp::PartialEq>::eq
+<gtk4::auto::string_list::StringList>::string
+<gtk4::auto::spin_button::SpinButton>::connect_value_changed::value_changed_trampoline::<<stem::gnome::bar::Bar>::connect::{closure#7}>
+<stem::gnome::bar::Bar>::update::{closure#14}
+gtk4::subclass::widget::widget_get_request_mode::<stem::gnome::grid::imp::Grid>
+<stem::gnome::grid::Grid>::thumbnail
+<gridcraft_engine::cf::CfCache>::look
+core::ptr::drop_glue::<stem::look::Look>
+gtk4::widget::WidgetExtManual::add_tick_callback::callback_func::<gtk4::auto::list_box::ListBox, <stem::gnome::sidebar::Sidebar>::reveal::{closure#0}>
+glib::source::trampoline_local::<<posy_ui::bar::Toolbar>::new::{closure#0}::{closure#0}>
+core::slice::sort::shared::smallsort::insertion_sort_shift_left::<(&posy_ui::bar::Tool, i32), <[(&posy_ui::bar::Tool, i32)]>::sort_by_key<(bool, bool), <posy_ui::bar::Toolbar>::layout::{closure#1}>::{closure#0}>
+gio::subclass::application::application_handle_local_options::<stem::gnome::ahead::App>
+<gtk4::auto::application::Application as glib::subclass::types::IsSubclassable<_>>::class_init::{closure#0}::replace_startup
+gio::auto::application::ApplicationExt::connect_startup::startup_trampoline::<libadwaita::auto::application::Application, stem::gnome::run::{closure#0}>
+<gtk4::auto::list_box::ListBoxBuilder>::build
+<gtk4::auto::string_list::StringList>::new
+<gtk4::auto::gesture_long_press::GestureLongPressBuilder>::touch_only
+stem::gnome::bar::elements::{closure#1}
+<&str as glib::translate::ToGlibContainerFromSlice<*mut *const i8>>::to_glib_none_from_slice
+<posy_ui::bar::Tool>::new::<gtk4::auto::menu_button::MenuButton>
+gio::auto::application::ApplicationExt::connect_activate::activate_trampoline::<libadwaita::auto::application::Application, stem::gnome::run::{closure#1}>
+<std::sync::once_lock::OnceLock<std::collections::hash::map::HashMap<alloc::string::String, alloc::string::String>>>::initialize::<<std::sync::once_lock::OnceLock<std::collections::hash::map::HashMap<alloc::string::String, alloc::string::String>>>::get_or_init<<posy_ui::i18n::Catalog>::text::{closure#0}>::{closure#0}, !>
+<alloc::raw_vec::RawVec<glib::value::Value>>::grow_one
+<glib::object::ObjectBuilder<gtk4::auto::menu_button::MenuButton>>::property::<bool>
+<alloc::raw_vec::RawVec<font_types::glyph_id::GlyphId>>::grow_one
+<glib::object::ObjectBuilder<gtk4::auto::label::Label>>::property::<i32>
+posy_ui::tabs::watch::{closure#3}
+<glib::object::ObjectBuilder<libadwaita::auto::toolbar_view::ToolbarView>>::property::<libadwaita::auto::enums::ToolbarStyle>
+<posy_ui::history::History>::show_redo
+<str>::trim_matches::<<char>::is_whitespace>
+glib::subclass::types::instance_init::<posy_ui::fixed::Layout>
+<stem::gnome::grid::Geometry>::panes
+core::ptr::drop_glue::<futures_channel::oneshot::Sender<core::result::Result<(stem::spelling::Checker, stem::spelling::Checked), alloc::boxed::Box<dyn core::any::Any + core::marker::Send>>>>
+<gio::task::Task<_>>::run_in_thread::trampoline::<bool, gio::auto::cancellable::Cancellable, gio::task::spawn_blocking<alloc::vec::Vec<core::option::Option<posy_ui::thumbnails::Thumbnail>>, <posy_ui::start::Start>::show_recent::{closure#2}::{closure#0}>::{closure#1}>
+core::ptr::drop_glue::<futures_channel::oneshot::Sender<core::result::Result<(alloc::vec::Vec<stem::recovery::Record>, alloc::vec::Vec<std::path::PathBuf>), alloc::boxed::Box<dyn core::any::Any + core::marker::Send>>>>
+gtk4::subclass::scrollable::scrollable_get_border::<stem::gnome::grid::imp::Grid>
+gtk4::subclass::widget::widget_measure::<stem::gnome::grid::imp::Grid>
+<gtk4::auto::list_box::ListBoxBuilder>::selection_mode
+<gtk4::auto::list_box_row::ListBoxRow as gtk4::accessible::AccessibleExtManual>::update_property
+<alloc::vec::Vec<alloc::string::String>>::dedup_by::<<alloc::vec::Vec<alloc::string::String>>::dedup::{closure#0}>
+<alloc::collections::btree::map::BTreeMap<alloc::string::String, serde_json::value::Value>>::insert
+stem::gnome::ui::run_item
+<serde_json::value::Value as serde_core::ser::Serialize>::serialize::<&mut serde_json::ser::Serializer<&mut <serde_json::value::Value as core::fmt::Display>::fmt::WriterFormatter>>
+<gtk4::auto::check_button::CheckButtonBuilder>::build
+stem::i18n::tr
+<posy_ui::bar::Toolbar>::layout
+stem::gnome::bar::menu_buttons
+<alloc::sync::Arc<futures_channel::oneshot::Inner<core::result::Result<(stem::spelling::Checker, stem::spelling::Checked), alloc::boxed::Box<dyn core::any::Any + core::marker::Send>>>>>::drop_slow
+core::ptr::drop_glue::<alloc::vec::Vec<std::collections::hash::set::HashSet<alloc::string::String>>>
+<gridcraft_engine::Session>::apply_region
+<gridcraft_engine::Session>::new_workbook
+<gridcraft_model::workbook::Workbook>::new
+<std::sync::once::Once>::call_once_force::<<std::sync::once_lock::OnceLock<for<'a, 'b> fn(&'a gridcraft_model::workbook::Workbook, usize, &'b gridcraft_model::features::pivot::PivotTable) -> core::result::Result<alloc::vec::Vec<gridcraft_model::features::pivot::PivotDataCell>, alloc::string::String>>>::initialize<<std::sync::once_lock::OnceLock<for<'a, 'b> fn(&'a gridcraft_model::workbook::Workbook, usize, &'b gridcraft_model::features::pivot::PivotTable) -> core::result::Result<alloc::vec::Vec<gridcraft_model::features::pivot::PivotDataCell>, alloc::string::String>>>::get_or_init<<std::sync::once_lock::OnceLock<for<'a, 'b> fn(&'a gridcraft_model::workbook::Workbook, usize, &'b gridcraft_model::features::pivot::PivotTable) -> core::result::Result<alloc::vec::Vec<gridcraft_model::features::pivot::PivotDataCell>, alloc::string::String>>>::try_insert::{closure#0}>::{closure#0}, !>::{closure#0}>::{closure#0}
+<gridcraft_calc::recalc::graph::Graph>::settle
+<gridcraft_engine::DocState>::with_calc
+<alloc::raw_vec::RawVec<core::option::Option<(u64, alloc::sync::Arc<gridcraft_model::workbook::Workbook>)>>>::grow_one
+<alloc::vec::Vec<gridcraft_model::features::Chart> as core::clone::Clone>::clone
+core::iter::adapters::flatten::and_then_or_clear::<core::iter::adapters::flatten::FlatMap<alloc::collections::btree::map::Iter<u32, alloc::collections::btree::map::BTreeMap<u32, gridcraft_model::cell::Cell>>, core::iter::adapters::map::Map<alloc::collections::btree::map::Iter<u32, gridcraft_model::cell::Cell>, <gridcraft_model::store::CellStore>::iter::{closure#0}::{closure#0}::{closure#0}>, <gridcraft_model::store::CellStore>::iter::{closure#0}::{closure#0}>, (gridcraft_core::addr::CellRef, &gridcraft_model::cell::Cell), <core::iter::adapters::flatten::FlatMap<alloc::collections::btree::map::Iter<u32, alloc::collections::btree::map::BTreeMap<u32, gridcraft_model::cell::Cell>>, core::iter::adapters::map::Map<alloc::collections::btree::map::Iter<u32, gridcraft_model::cell::Cell>, <gridcraft_model::store::CellStore>::iter::{closure#0}::{closure#0}::{closure#0}>, <gridcraft_model::store::CellStore>::iter::{closure#0}::{closure#0}> as core::iter::traits::iterator::Iterator>::next>
+gridcraft_engine::tables::sync_headers
+core::ptr::drop_glue::<gridcraft_model::workbook::Workbook>
+<alloc::sync::Arc<gridcraft_model::sheet::Sheet>>::drop_slow
+core::ptr::drop_glue::<gridcraft_model::sheet::Sheet>
+<alloc::collections::btree::map::IntoIter<regex_automata::util::primitives::StateID, regex_automata::dfa::accel::Accel>>::dying_next
+<alloc::collections::btree::map::IntoIter<gridcraft_core::addr::CellRef, alloc::sync::Arc<gridcraft_model::cell::CellPicture>>>::dying_next
+core::ptr::drop_glue::<alloc::vec::Vec<gridcraft_model::features::CondFormat>>
+<alloc::collections::btree::map::IntoIter<gridcraft_core::addr::CellRef, gridcraft_model::cell::Cell>>::dying_next
+core::ptr::drop_glue::<gridcraft_model::features::print::PrintSettings>
+core::ptr::drop_glue::<alloc::vec::Vec<gridcraft_model::preserved::KeptObject>>
+core::ptr::drop_glue::<core::iter::adapters::flatten::Flatten<gio::list_model::ListModelIter<glib::object::Object>>>
+<libadwaita::auto::tab_view::TabView>::connect_selected_page_notify::notify_selected_page_trampoline::<<stem::gnome::ui::Ui>::connect::{closure#0}>
+gtk4::subclass::widget::widget_realize::<stem::gnome::grid::imp::Grid>
+stem::formula_text::display
+<alloc::string::String as core::convert::From<glib::gstring::GString>>::from
+<stem::gnome::ui::Ui>::enable
+<stem::gnome::sidebar::Sidebar>::list
+<gtk4::auto::overlay::OverlayBuilder>::halign
+gridcraft_numfmt::decimal::significant_digits::parse
+<alloc::string::String as core::fmt::Write>::write_char
+gridcraft_numfmt::render::scientific_parts
+<gtk4::auto::spin_button::SpinButton>::connect_value_changed::value_changed_trampoline::<<stem::gnome::bar::Bar>::connect::{closure#5}>
+<stem::document::Document>::repeatable
+gtk4::subclass::widget::widget_state_flags_changed::<stem::gnome::grid::imp::Grid>
+<posy_ui::start::Start>::show_recent
+<glib::main_context_futures::WakerSource>::clone_raw
+<stem::gnome::grid::Grid>::paint_selection::{closure#2}
+<hashbrown::raw::RawTable<(stem::gnome::grid::paint::TextKey, pango::auto::layout::Layout)>>::reserve_rehash::<hashbrown::map::make_hasher<stem::gnome::grid::paint::TextKey, pango::auto::layout::Layout, std::hash::random::RandomState>::{closure#0}>
+<stem::gnome::grid::Grid>::merged
+<stem::gnome::grid::Grid>::link
+<alloc::raw_vec::RawVec<&str>>::grow_one
+<std::sync::once::Once>::call_once::<<stem::gnome::ahead::App>::register_type::{closure#0}>::{closure#0}
+std::sys::backtrace::__rust_begin_short_backtrace::<fn() -> glib::exit_code::ExitCode, glib::exit_code::ExitCode>
+glib::subclass::object::dispatch_properties_changed::<stem::gnome::ahead::App>
+core::ptr::drop_glue::<core::iter::adapters::filter_map::FilterMap<core::iter::adapters::flatten::Flatten<alloc::vec::into_iter::IntoIter<core::option::Option<posy_ui::rows::Slot<posy_ui::review::Shown>>>>, posy_ui::rows::update<posy_ui::review::State>::{closure#4}>>
+<posy_ui::review::Review>::set_comparison
+posy_ui::menu::empty
+<gtk4::auto::drawing_area::DrawingAreaBuilder>::build
+stem::gnome::recent::settings
+<std::sync::once_lock::OnceLock<alloc::string::String>>::initialize::<<std::sync::once_lock::OnceLock<alloc::string::String>>::get_or_init<<std::sync::once_lock::OnceLock<alloc::string::String>>::try_insert::{closure#0}>::{closure#0}, !>
+stem::graphics::draws_itself
+<&str as core::fmt::Display>::fmt
+<libadwaita::auto::window_title::WindowTitle>::new
+<gtk4::auto::image::ImageBuilder>::build
+<gtk4::auto::toggle_button::ToggleButtonBuilder>::build
+<glib::object::ObjectBuilder<libadwaita::auto::split_button::SplitButton>>::property::<glib::gstring::GString>
+posy_ui::style::install
+<glib::object::ObjectBuilder<gtk4::auto::menu_button::MenuButton>>::property::<gtk4::auto::widget::Widget>
+<gtk4::auto::label::LabelBuilder>::xalign
+<gtk4::auto::menu_button::MenuButton as gtk4::accessible::AccessibleExtManual>::update_property
+<glib::object::ObjectBuilder<gtk4::auto::scrolled_window::ScrolledWindow>>::property::<i32>
+<gtk4::auto::box_::BoxBuilder>::orientation
+<libadwaita::auto::toolbar_view::ToolbarViewBuilder>::build
+<posy_ui::history::History>::redo_action
+<posy_ui::sidebar::Sidebar>::new
+posy_ui::access::one_stop
+<gtk4::auto::widget::Widget as glib::object::ObjectExt>::set_property::<i32>
+<posy_ui::sidebar::Sidebar>::new::{closure#2}
+glib::source::trampoline_local::<glib::source::fnmut_callback_wrapper_local<<stem::gnome::sidebar::Sidebar>::draw_soon::{closure#0}>::{closure#0}>
+<alloc::raw_vec::RawVec<(graphene::auto::rect::Rect, (u32, u32), (u32, u32))>>::grow_one
+<glib::auto::main_context::MainContext>::spawn_local_with_priority::<(), stem::gnome::start::refresh::{closure#0}>::{closure#0}
+<gio::task::Task<_>>::run_in_thread::trampoline::<bool, gio::auto::cancellable::Cancellable, gio::task::spawn_blocking<(stem::spelling::Checker, stem::spelling::Checked), stem::gnome::spelling::check::{closure#1}::{closure#0}>::{closure#1}>
+<hashbrown::raw::RawTable<(alloc::string::String, alloc::sync::Arc<spellbook::Dictionary>)>>::clear
+<core::iter::adapters::filter_map::FilterMap<core::iter::adapters::flatten::Flatten<core::iter::adapters::flatten::Flatten<core::result::IntoIter<std::fs::ReadDir>>>, stem::recovery::list::{closure#0}> as core::iter::traits::iterator::Iterator>::next
+<gtk4::auto::check_button::CheckButton>::with_label
+<gtk4::auto::drop_down::DropDown>::from_strings
+posy_ui::search::icon_button
+stem::gnome::review::kinds
+core::ptr::drop_glue::<std::collections::hash::map::HashMap<alloc::string::String, alloc::vec::Vec<bool>>>
+<&mut serde_json::ser::Serializer<&mut <serde_json::value::Value as core::fmt::Display>::fmt::WriterFormatter> as serde_core::ser::Serializer>::serialize_str
+stem::gnome::spelling::own_words
+stem::gnome::spelling::underline
+<futures_channel::oneshot::Sender<core::result::Result<alloc::boxed::Box<dyn core::any::Any>, alloc::boxed::Box<dyn core::any::Any + core::marker::Send>>>>::send
+<alloc::sync::Arc<futures_channel::oneshot::Inner<core::result::Result<alloc::boxed::Box<dyn core::any::Any>, alloc::boxed::Box<dyn core::any::Any + core::marker::Send>>>>>::drop_slow
+core::ptr::drop_glue::<gio::task::JoinHandle<alloc::vec::Vec<core::option::Option<posy_ui::thumbnails::Thumbnail>>>>
+stem::memory::release_unused
+<std::sync::once::Once>::call_once_force::<<std::sync::once_lock::OnceLock<&gridcraft_core::region::Region>>::initialize<<std::sync::once_lock::OnceLock<&gridcraft_core::region::Region>>::get_or_init<stem::document::app_region::{closure#0}>::{closure#0}, !>::{closure#0}>::{closure#0}
+<hashbrown::map::HashMap<gridcraft_model::style::Style, gridcraft_model::style::StyleId, std::hash::random::RandomState>>::insert
+<gridcraft_calc::recalc::Calc>::run_and_resolve
+alloc::str::join_generic_copy::<str, u8, &str>
+<gridcraft_model::workbook::Workbook>::check_sheet_name
+gridcraft_engine::cmd::commit::<serde_json::value::Value, gridcraft_engine::cmd::edit<serde_json::value::Value, gridcraft_engine::cmd::sheet::tabs::rename_sheet::{closure#1}>::{closure#0}>
+<alloc::vec::Vec<(alloc::string::String, alloc::string::String)> as core::clone::Clone>::clone
+<alloc::vec::Vec<serde_json::value::Value> as core::clone::Clone>::clone
+<alloc::vec::Vec<gridcraft_model::features::Sparkline> as core::clone::Clone>::clone
+<serde_json::value::Value as serde_core::ser::Serialize>::serialize::<&mut serde_json::ser::Serializer<&mut gridcraft_engine::ByteCounter>>
+<u64 as itoa::Unsigned>::fmt
+core::ptr::drop_glue::<[gridcraft_engine::HistoryEntry]>
+gridcraft_engine::push_entry
+<alloc::collections::btree::map::IntoIter<alloc::vec::Vec<regex_automata::util::primitives::PatternID>, regex_automata::dfa::minimize::StateSet>>::dying_next
+<alloc::collections::btree::map::IntoIter<gridcraft_core::addr::CellRef, gridcraft_model::features::Comment>>::dying_next
+<std::sync::once::Once>::call_once::<<stem::gnome::grid::imp::Grid>::register_type::{closure#0}>::{closure#0}
+<std::sync::once::Once>::call_once_force::<<std::sync::once_lock::OnceLock<alloc::vec::Vec<glib::param_spec::ParamSpec>>>::initialize<<std::sync::once_lock::OnceLock<alloc::vec::Vec<glib::param_spec::ParamSpec>>>::get_or_init<<stem::gnome::grid::imp::Grid as glib::subclass::object::ObjectImpl>::properties::{closure#0}>::{closure#0}, !>::{closure#0}>::{closure#0}
+glib::subclass::types::instance_init::<stem::gnome::grid::imp::Grid>
+glib::subclass::object::constructed::<stem::gnome::grid::imp::Grid>
+<gio::auto::list_model::ListModel as gio::list_model::ListModelExtManual>::iter::<glib::object::Object>
+core::ptr::drop_glue::<alloc::vec::into_iter::IntoIter<alloc::rc::Rc<stem::gnome::ui::Ui>>>
+<stem::gnome::grid::Grid>::update_adjustments
+gridcraft_engine::outline::max_level
+<std::sync::once::Once>::call_once_force::<<std::sync::lazy_lock::LazyLock<gridcraft_model::style::Style>>::force::{closure#0}>::{closure#0}
+<gridcraft_numfmt::NumberFormat>::parse
+gridcraft_core::addr::col_to_letters
+gridcraft_xlsx::passthrough::chart_sheets::chart_sheets
+<alloc::rc::Rc<stem::gnome::grid::chart_sheets::ChartSheets>>::drop_slow
+core::ptr::drop_glue::<alloc::vec::Vec<alloc::rc::Rc<dyn core::ops::function::Fn<(posy_ui::sidebar::View,), Output = ()>>>>
+<stem::gnome::sidebar::Sidebar>::update
+<gtk4::auto::scrolled_window::ScrolledWindowBuilder>::overflow
+gridcraft_numfmt::render::fill_int
+<alloc::string::String as core::fmt::Write>::write_str
+<hashbrown::raw::RawTable<(&str, gridcraft_numfmt::NumberFormat)>>::reserve_rehash::<hashbrown::map::make_hasher<&str, gridcraft_numfmt::NumberFormat, std::hash::random::RandomState>::{closure#0}>
+gridcraft_model::style::apply_tint
+gtk4::subclass::widget::widget_grab_focus::<stem::gnome::grid::imp::Grid>
+<glib::main_context_futures::WakerSource>::dispatch
+<stem::gnome::grid::Grid>::paint_edges::{closure#0}
+<stem::gnome::grid::Grid>::list_button
+main
+glib::subclass::types::class_init::<stem::gnome::ahead::App>
+<libadwaita::auto::button_content::ButtonContentBuilder>::build
+<gtk4::auto::gesture_long_press::GestureLongPressBuilder>::build
+<posy_ui::bar::Tool>::lazy_menu
+<std::sync::once::Once>::call_once_force::<<std::sync::once_lock::OnceLock<alloc::string::String>>::initialize<<std::sync::once_lock::OnceLock<alloc::string::String>>::get_or_init<<std::sync::once_lock::OnceLock<alloc::string::String>>::try_insert::{closure#0}>::{closure#0}, !>::{closure#0}>::{closure#0}
+<posy_ui::bar::Group>::new
+<stem::gnome::ui::Ui>::open_window
+<glib::object::ObjectBuilder<libadwaita::auto::application_window::ApplicationWindow>>::property::<i32>
+<glib::gstring::GString as core::convert::From<alloc::string::String>>::from
+<glib::object::ObjectBuilder<libadwaita::auto::toast::Toast>>::property::<glib::gstring::GString>
+<gtk4::auto::widget::Widget as gtk4::accessible::AccessibleExtManual>::update_property
+<glib::object::ObjectBuilder<gtk4::auto::menu_button::MenuButton>>::property::<gtk4::auto::popover::Popover>
+<glib::object::ObjectBuilder<gtk4::auto::label::Label>>::property::<bool>
+<gtk4::auto::button::Button as gtk4::accessible::AccessibleExtManual>::update_property
+<&u32 as core::fmt::Display>::fmt
+<posy_ui::zoom::Zoom>::set
+<alloc::string::String as core::fmt::Display>::fmt
+<gtk4::auto::entry::EntryBuilder>::build
+<alloc::raw_vec::RawVec<glib::object::WeakRef<libadwaita::auto::tab_bar::TabBar>>>::grow_one
+<glib::object::ObjectBuilder<libadwaita::auto::overlay_split_view::OverlaySplitView>>::property::<f64>
+<posy_ui::history::History>::set_room
+<libadwaita::auto::header_bar::HeaderBarBuilder>::build
+<glib::object::BindingBuilder>::build::transform_to_trampoline
+<glib::object::ObjectBuilder<gtk4::auto::drop_down::DropDown>>::property::<bool>
+posy_ui::rows::in_order
+core::ptr::drop_glue::<std::collections::hash::map::HashMap<alloc::string::String, alloc::vec::Vec<usize>>>
+<gio::task::Task<_>>::run_in_thread::trampoline::<bool, gio::auto::cancellable::Cancellable, gio::task::spawn_blocking<(alloc::vec::Vec<stem::recovery::Record>, alloc::vec::Vec<std::path::PathBuf>), stem::gnome::start::refresh::{closure#0}::{closure#0}>::{closure#1}>
+stem::recovery::root
+stem::recovery::list
+<gtk4::auto::search_entry::SearchEntryBuilder>::build
+<gtk4::auto::overlay::OverlayBuilder>::build
+<glib::object::ObjectBuilder<gtk4::auto::button::Button>>::property::<gtk4::enums::Align>
+<gtk4::auto::drop_down::DropDown>::connect_selected_notify::notify_selected_trampoline::<<posy_ui::review::Review>::new::{closure#0}>
+<stem::gnome::bar::Bar>::new
+stem::gnome::bar::push
+<gtk4::auto::box_::BoxBuilder>::css_classes::<[&str; 1]>
+<gtk4::auto::grid::GridBuilder>::build
+stem::gnome::bar::elements
+<[usize]>::sort_by_key::<usize, <posy_ui::bar::Toolbar>::arrange::{closure#4}>::{closure#0}
+core::ptr::drop_glue::<gio::task::JoinHandle<(stem::spelling::Checker, stem::spelling::Checked)>>
+std::sys::backtrace::__rust_begin_short_backtrace::<std::thread::lifecycle::spawn_unchecked<<gridcraft_xlsx::sheet_rows::Split>::each<craft_xlsx::Error, gridcraft_xlsx::sheet_read::read_sheet::{closure#12}>::{closure#2}::{closure#0}::{closure#0}, core::result::Result<(), std::sync::mpsc::SendError<(alloc::vec::Vec<craft_xlsx::sheet::Row>, alloc::vec::Vec<gridcraft_xlsx::fmla::FileFormula>)>>>::{closure#1}::{closure#0}::{closure#0}, ()>
+<gtk4::auto::spin_button::SpinButton>::connect_output::output_trampoline::<<stem::gnome::bar::Bar>::new::{closure#4}>
+<gridcraft_model::style::Style as core::clone::Clone>::clone
+<std::hash::random::RandomState as core::hash::BuildHasher>::hash_one::<&gridcraft_model::style::Style>
+<hashbrown::raw::RawTable<(gridcraft_model::style::Style, gridcraft_model::style::StyleId)>>::reserve_rehash::<hashbrown::map::make_hasher<gridcraft_model::style::Style, gridcraft_model::style::StyleId, std::hash::random::RandomState>::{closure#0}>
+<hashbrown::raw::RawTableInner>::fallible_with_capacity::<alloc::alloc::Global>
+<alloc::collections::btree::map::IntoIter<(usize, u32), alloc::collections::btree::set::BTreeSet<u32>>>::dying_next
+<gridcraft_engine::selection::Selection>::expand_merges
+<gridcraft_engine::Session>::add_document
+<&str as core::slice::cmp::SlicePartialEq<&str>>::equal_same_length
+<alloc::raw_vec::RawVecInner<_>>::reserve::do_reserve_and_handle::<alloc::alloc::Global>
+gridcraft_engine::macros::debug::drop_if_ended
+gridcraft_engine::cmd::target_sheet
+gridcraft_engine::cmd::edit::<serde_json::value::Value, gridcraft_engine::cmd::sheet::tabs::rename_sheet::{closure#1}>
+<gridcraft_model::workbook::DefinedName as <[_]>::to_vec_in::ConvertVec>::to_vec::<alloc::alloc::Global>
+<gridcraft_model::workbook::Workbook>::rewrite_references
+<std::sync::once_lock::OnceLock<alloc::vec::Vec<glib::param_spec::ParamSpec>>>::initialize::<<std::sync::once_lock::OnceLock<alloc::vec::Vec<glib::param_spec::ParamSpec>>>::get_or_init<<stem::gnome::grid::imp::Grid as glib::subclass::object::ObjectImpl>::properties::{closure#0}>::{closure#0}, !>
+<glib::object::ObjectBuilder<gtk4::auto::picture::Picture>>::property::<bool>
+<glib::closure::Closure>::new_unsafe::marshal::<<glib::closure::Closure>::new_local<posy_ui::tabs::watch::{closure#3}::{closure#1}::{closure#0}::{closure#0}>::{closure#0}>
+posy_ui::tabs::each_drag::<posy_ui::tabs::allow::{closure#0}>
+gtk4::subclass::widget::widget_root::<stem::gnome::grid::imp::Grid>
+<gridcraft_model::sheet::Sheet>::col_left
+<stem::gnome::grid::Grid>::describe
+<gridcraft_numfmt::NumberFormat>::parse_cached
+<gridcraft_numfmt::NumberFormat>::parse_inner::{closure#0}
+<stem::gnome::grid::Grid>::chart_sheets
+<stem::gnome::sidebar::Sidebar>::connect::{closure#6}
+<stem::gnome::sidebar::Sidebar>::draw_soon
+gridcraft_numfmt::parse::push_lit
+gridcraft_numfmt::decimal::fixed
+gridcraft_numfmt::region_code
+gridcraft_engine::display::stats
+<glib::gstring::GString as core::fmt::Display>::fmt
+<posy_ui::start::Start>::set
+<posy_ui::watch::Inner>::check
+<std::sys::thread_local::native::lazy::Storage<core::cell::RefCell<std::collections::hash::map::HashMap<alloc::string::String, alloc::rc::Rc<str>>>, ()>>::get_or_init_slow::<stem::gnome::grid::paint::family::KNOWN::__rust_std_internal_init_fn>
+hashbrown::map::equivalent_key::<stem::gnome::grid::paint::TextKey, stem::gnome::grid::paint::TextKey, pango::auto::layout::Layout>::{closure#0}
+<smallvec::SmallVec<[glib::value::Value; 10]> as core::iter::traits::collect::FromIterator<glib::value::Value>>::from_iter::<core::iter::adapters::chain::Chain<core::iter::sources::once::Once<glib::value::Value>, core::iter::adapters::map::Map<core::iter::adapters::copied::Copied<core::slice::iter::Iter<&dyn glib::value::ToValue>>, <dyn glib::value::ToValue as glib::value::ToValue>::to_value>>>
+<stem::gnome::grid::Geometry>::col_at
+gio::subclass::application::application_startup::<stem::gnome::ahead::App>
+stem::main
+glib::subclass::object::constructed::<stem::gnome::ahead::App>
+<core::iter::adapters::map::Map<core::iter::adapters::filter::Filter<core::slice::iter::Iter<posy_ui::review::Finding>, <posy_ui::review::State>::rebuild::{closure#1}>, <posy_ui::review::State>::rebuild::{closure#2}> as core::iter::traits::iterator::Iterator>::next
+<gtk4::auto::gesture_click::GestureClickBuilder>::button
+<alloc::raw_vec::RawVec<alloc::rc::Rc<stem::gnome::ui::Ui>>>::grow_one
+<core::iter::adapters::filter_map::FilterMap<core::str::iter::Split<char>, <posy_ui::bar::Toolbar>::arrange::{closure#0}> as core::iter::traits::iterator::Iterator>::next
+<std::sync::once_lock::OnceLock<alloc::string::String>>::initialize::<<std::sync::once_lock::OnceLock<alloc::string::String>>::get_or_init<stem::system::region::{closure#0}>::{closure#0}, !>
+<core::str::iter::SplitInternal<[char; 2]>>::next_back
+<alloc::vec::Vec<glib::translate::Stash<*const i8, &str>> as alloc::vec::spec_from_iter_nested::SpecFromIterNested<glib::translate::Stash<*const i8, &str>, core::iter::adapters::map::Map<core::slice::iter::Iter<&str>, <&str as glib::translate::ToGlibPtr<*const i8>>::to_glib_none>>>::from_iter
+posy_ui::access::label_in
+<glib::gstring::GString as core::convert::Into<glib::value::Value>>::into
+gtk4::subclass::application::application_window_added::<stem::gnome::ahead::App>
+glib::auto::functions::language_names
+<alloc::raw_vec::RawVecInner>::grow_exact
+<glib::object::ObjectBuilder<gtk4::auto::menu_button::MenuButton>>::property::<gtk4::enums::Align>
+<alloc::raw_vec::RawVec<i32>>::grow_one
+stem::gnome::ui::main_menu
+stem::gnome::ui::section::<[gio::auto::menu_item::MenuItem; 4]>
+<glib::object::ObjectBuilder<gtk4::auto::menu_button::MenuButton>>::property::<glib::collections::strv::StrV>
+<glib::object::ObjectBuilder<gtk4::auto::scrolled_window::ScrolledWindow>>::property::<bool>
+<glib::object::ObjectBuilder<gtk4::auto::button::Button>>::property::<glib::gstring::GString>
+<gtk4::auto::text_view::TextViewBuilder>::wrap_mode
+<stem::gnome::sidebar::Sidebar>::new
+<gtk4::auto::label::LabelBuilder>::ellipsize
+<glib::object::BindingBuilder>::transform_to::<core::option::Option<alloc::string::String>, bool, <posy_ui::sidebar::Sidebar>::new::{closure#0}>::{closure#0}
+posy_ui::style::button_label
+<posy_ui::outline::State>::rebuild
+<std::sync::once::Once>::call_once::<<posy_ui::fixed::Layout>::register_type::{closure#0}>::{closure#0}
+<glib::auto::main_context::MainContext>::spawn_local_with_priority::<(), <posy_ui::start::Start>::show_recent::{closure#2}>::{closure#0}
+posy_ui::thumbnails::folder
+<glib::object::ObjectBuilder<gtk4::auto::search_entry::SearchEntry>>::property::<i32>
+<glib::object::ObjectBuilder<gtk4::auto::entry::Entry>>::property::<bool>
+core::slice::sort::stable::quicksort::quicksort::<alloc::string::String, <[alloc::string::String]>::sort_by_key<alloc::string::String, <stem::gnome::bar::Bar>::new::{closure#1}>::{closure#0}>
+core::slice::sort::shared::smallsort::sort4_stable::<alloc::string::String, <[alloc::string::String]>::sort_by_key<alloc::string::String, <stem::gnome::bar::Bar>::new::{closure#1}>::{closure#0}>
+posy_ui::menu::set_lazy_menu_model::<gio::auto::menu::Menu>
+<gtk4::accessible::Relation>::to_relation_value
+<gtk4::accessible::Relation>::to_relation_value::to_ref_list_value
+gtk4::spin_button::input_trampoline::<<stem::gnome::bar::Bar>::new::{closure#7}>
+<alloc::sync::Arc<futures_channel::oneshot::Inner<core::result::Result<alloc::vec::Vec<core::option::Option<posy_ui::thumbnails::Thumbnail>>, alloc::boxed::Box<dyn core::any::Any + core::marker::Send>>>>>::drop_slow
+<gio::task::Task<_>>::new::trampoline::<gio::auto::cancellable::Cancellable, bool, gio::task::spawn_blocking<alloc::vec::Vec<stem::search::Found>, <stem::gnome::sidebar::Sidebar>::find::{closure#1}::{closure#1}>::{closure#0}>
+std::sys::backtrace::__rust_begin_short_backtrace::<stem::memory::release_unused::{closure#0}, i32>
+gtk4::subclass::layout_manager::layout_manager_measure::<posy_ui::fixed::Layout>
+<gridcraft_engine::Session>::new
+core::ptr::drop_glue::<gridcraft_calc::eval::special::NameCache>
+gridcraft_core::names::same_name
+<gridcraft_model::workbook::ScriptDefault as core::clone::Clone>::clone
+core::ptr::drop_glue::<std::collections::hash::map::HashMap<gridcraft_model::style::StyleId, std::collections::hash::map::HashMap<alloc::string::String, f32>>>
+<alloc::collections::btree::map::Iter<alloc::string::String, serde_json::value::Value> as core::iter::traits::iterator::Iterator>::next
+<alloc::raw_vec::RawVec<gridcraft_engine::UiRequest>>::grow_one
+<stem::document::Document>::fit_imported
+glib::subclass::types::interface_init::<stem::gnome::grid::imp::Grid, gtk4::auto::scrollable::Scrollable>
+glib::subclass::object::set_property::<stem::gnome::grid::imp::Grid>
+<gtk4::auto::text_tag::TextTag as glib::object::ObjectExt>::set_property::<core::option::Option<&gdk4::auto::rgba::RGBA>>
+<glib::object::ObjectBuilder<gtk4::auto::popover::Popover>>::property::<bool>
+<stem::gnome::grid::Grid>::load_text
+<gridcraft_core::addr::CellRef>::a1
+<gridcraft_numfmt::NumberFormat>::format_resolved
+gridcraft_numfmt::decimal::decimal_digits
+<alloc::string::String as core::iter::traits::collect::Extend<char>>::extend::<core::iter::adapters::map::Map<core::ops::range::Range<usize>, gridcraft_numfmt::decimal::fixed_into::{closure#1}>>
+gridcraft_core::date::datetime_from_serial
+<gridcraft_numfmt::region_code::CACHE::{closure#0} as core::ops::function::FnOnce<()>>::call_once
+gtk4::auto::toggle_button::ToggleButtonExt::connect_toggled::toggled_trampoline::<gtk4::auto::toggle_button::ToggleButton, <stem::gnome::bar::Bar>::connect::{closure#0}::{closure#0}>
+<stem::gnome::ui::Ui>::check
+glib::source::trampoline_local::<posy_ui::tabs::when_settled::{closure#0}>
+<glib::main_context_futures::TaskSource>::dispatch
+<stem::gnome::grid::Grid>::paint_pane
+gtk4::subclass::widget::widget_snapshot::<stem::gnome::grid::imp::Grid>
+stem::gnome::grid::paint::family
+posy_ui::tabs::in_its_place
+gtk4::subclass::widget::widget_query_tooltip::<stem::gnome::grid::imp::Grid>
+<alloc::sync::Arc<std::thread::lifecycle::Packet<i32>>>::drop_slow
+core::ptr::drop_glue::<std::thread::lifecycle::Packet<i32>>
+core::slice::sort::shared::smallsort::insertion_sort_shift_left::<&posy_ui::bar::Tool, <[&posy_ui::bar::Tool]>::sort_by_key<bool, <posy_ui::bar::Toolbar>::layout::{closure#2}>::{closure#0}>
+<gtk4::auto::stack::StackBuilder>::transition_type
+<glib::object::ObjectBuilder<libadwaita::auto::status_page::StatusPage>>::property::<glib::gstring::GString>
+core::ptr::drop_glue::<core::iter::adapters::filter_map::FilterMap<core::iter::adapters::flatten::Flatten<alloc::vec::into_iter::IntoIter<core::option::Option<posy_ui::rows::Slot<(posy_ui::outline::Item, core::option::Option<bool>)>>>>, posy_ui::rows::update<posy_ui::outline::State>::{closure#4}>>
+stem::gnome::bar::image_positions
+core::ptr::drop_glue::<core::iter::adapters::flatten::FlatMap<core::iter::sources::successors::Successors<gtk4::auto::widget::Widget, posy_ui::palette::swatches::{closure#0}>, alloc::vec::Vec<gtk4::auto::widget::Widget>, posy_ui::palette::swatches::{closure#1}>>
+stem::gnome::recent::setting
+<gtk4::auto::box_::BoxBuilder>::build
+posy_ui::history::names
+<gtk4::accessible::Property>::to_property_value
+<glib::object::BindingBuilder>::build
+<glib::object::ObjectBuilder<gtk4::auto::label::Label>>::property::<glib::gstring::GString>
+<gtk4::auto::label::LabelBuilder>::build
+<glib::object::ObjectBuilder<gtk4::auto::label::Label>>::property::<glib::collections::strv::StrV>
+<gtk4::auto::image::Image>::from_icon_name
+<core::str::iter::Lines as core::iter::traits::iterator::Iterator>::next
+<stem::spelling::Checker>::check
+stem::gnome::bar::formats
+<gtk4::auto::menu_button::MenuButtonBuilder>::direction
+stem::gnome::bar::toggle
+<(&str, alloc::string::String) as glib::variant::ToVariant>::to_variant
+<alloc::collections::btree::map::IntoIter<alloc::string::String, serde_json::value::Value>>::dying_next
+<gtk4::auto::popover::PopoverBuilder>::css_classes::<[&str; 1]>
+stem::gnome::bar::elements::{closure#0}
+posy_ui::start::templates_folder
+core::ptr::drop_glue::<stem::spelling::Checker>
+core::ptr::drop_glue::<stem::gnome::start::refresh::{closure#0}>
+<std::thread::lifecycle::spawn_unchecked<stem::memory::release_unused::{closure#0}, i32>::{closure#1} as core::ops::function::FnOnce<()>>::call_once::{shim:vtable#0}
+gtk4::subclass::layout_manager::layout_manager_get_request_mode::<posy_ui::fixed::Layout>
+<gridcraft_model::workbook::DefinedNames>::parse_changed
+<core::hash::sip::Hasher<core::hash::sip::Sip13Rounds> as core::hash::Hasher>::write
+<gridcraft_model::style::Theme as core::default::Default>::default
+gridcraft_engine::cmd::extra::stash_get
+<alloc::raw_vec::RawVec<gridcraft_engine::OpenGroup>>::grow_one
+<std::sync::once::Once>::call_once_force::<<std::sync::once_lock::OnceLock<alloc::vec::Vec<gridcraft_engine::cmd::CommandSpec>>>::initialize<<std::sync::once_lock::OnceLock<alloc::vec::Vec<gridcraft_engine::cmd::CommandSpec>>>::get_or_init<gridcraft_engine::cmd::command_specs::{closure#0}>::{closure#0}, !>::{closure#0}>::{closure#0}
+<gridcraft_engine::cmd::print::PAPER_COMMAND_PARAMS::{closure#0} as core::ops::function::FnOnce<()>>::call_once
+gridcraft_engine::cmd::has_doc
+<gridcraft_model::workbook::Workbook as core::clone::Clone>::clone
+<alloc::vec::Vec<gridcraft_model::features::FormControl> as core::clone::Clone>::clone
+core::ptr::drop_glue::<alloc::vec::Vec<(gridcraft_core::addr::CellRef, gridcraft_model::cell::Formula)>>
+gridcraft_engine::cmd::controls::sync_linked_values
+gridcraft_engine::control_look::refresh
+<alloc::collections::btree::map::BTreeMap<alloc::string::String, serde_json::value::Value>>::bulk_build_from_sorted_iter::<alloc::vec::Vec<(alloc::string::String, serde_json::value::Value)>>
+<alloc::raw_vec::RawVec<usize>>::grow_one
+core::ptr::drop_glue::<alloc::vec::Vec<alloc::sync::Arc<gridcraft_model::sheet::Sheet>>>
+core::ptr::drop_glue::<gridcraft_model::workbook::DocProps>
+glib::subclass::types::class_init::<stem::gnome::grid::imp::Grid>
+<glib::object::ObjectValueTypeChecker<gtk4::auto::adjustment::Adjustment> as glib::value::ValueTypeChecker>::check
+glib::subclass::object::dispatch_properties_changed::<stem::gnome::grid::imp::Grid>
+glib::subclass::object::notify::<stem::gnome::grid::imp::Grid>
+<alloc::rc::Rc<core::cell::Cell<core::option::Option<glib::signal::SignalHandlerId>>>>::drop_slow
+stem::gnome::ui::windows
+gtk4::auto::widget::WidgetExt::connect_root_notify::notify_root_trampoline::<libadwaita::auto::banner::Banner, <posy_ui::watch::FileWatch>::new<<stem::gnome::ui::Ui>::add::{closure#2}::{closure#1}, <stem::gnome::ui::Ui>::add::{closure#2}::{closure#0}::{closure#0}, <stem::gnome::ui::Ui>::add::{closure#2}::{closure#0}::{closure#0}>::{closure#1}>
+<stem::gnome::grid::Grid>::set_document
+<gridcraft_model::sheet::Sheet>::row_top
+<stem::gnome::grid::Lines>::new
+<gridcraft_model::sheet::LineIndex>::new
+<stem::gnome::grid::Geometry>::row_at
+<gridcraft_model::sheet::Sheet>::used_range
+gridcraft_engine::display::formula_hidden
+<stem::gnome::grid::Grid>::color_references
+<std::hash::random::RandomState as core::hash::BuildHasher>::hash_one::<&str>
+<stem::gnome::grid::Grid>::show_hint
+<stem::gnome::sidebar::Sidebar>::fill
+alloc::str::join_generic_copy::<str, u8, alloc::string::String>
+gridcraft_numfmt::general_fit_in
+gridcraft_numfmt::decimal::fixed_into
+<gtk4::auto::string_list::StringList>::splice
+gio::subclass::application::application_activate::<stem::gnome::ahead::App>
+glib::source::trampoline_local::<stem::gnome::start::watch::{closure#1}>
+core::ptr::drop_glue::<alloc::vec::Vec<alloc::rc::Rc<stem::gnome::ui::Page>>>
+glib::source::destroy_closure_local::<glib::source::fnmut_callback_wrapper_local<<stem::gnome::sidebar::Sidebar>::menu::{closure#1}::{closure#0}>::{closure#0}>
+glib::subclass::object::property::<stem::gnome::grid::imp::Grid>
+stem::gnome::grid::paint::family::{closure#1}
+<i32 as glib::value::ToValue>::to_value
+<stem::gnome::grid::Grid>::geometry
+<std::sync::once::Once>::call_once_force::<<std::sync::lazy_lock::LazyLock<&str>>::force::{closure#0}>::{closure#0}
+<stem::gnome::app_id::ID::{closure#0} as core::ops::function::FnOnce<()>>::call_once
+core::ptr::drop_glue::<core::iter::adapters::filter_map::FilterMap<core::iter::adapters::flatten::Flatten<alloc::vec::into_iter::IntoIter<core::option::Option<posy_ui::rows::Slot<(posy_ui::search::Hit, bool)>>>>, posy_ui::rows::update<posy_ui::search::State>::{closure#4}>>
+<gtk4::auto::gesture_click::GestureClickBuilder>::build
+stem::i18n::region_tag
+<posy_ui::bar::Tool>::new::<gtk4::auto::toggle_button::ToggleButton>
+<[&str; 2] as core::convert::Into<glib::collections::strv::StrV>>::into
+<glib::object::ObjectBuilder<gtk4::auto::scrolled_window::ScrolledWindow>>::property::<gtk4::auto::enums::PolicyType>
+<glib::object::ObjectBuilder<gtk4::auto::box_::Box>>::property::<i32>
+<glib::object::ObjectBuilder<gtk4::auto::box_::Box>>::property::<bool>
+<libadwaita::auto::breakpoint_condition::BreakpointCondition>::parse
+<posy_ui::history::History>::set_room_at
+core::ptr::drop_glue::<posy_ui::history::Source>
+<gtk4::auto::label::LabelBuilder>::wrap_mode
+<posy_ui::review::State>::rebuild
+glib::source::destroy_closure_local::<posy_ui::tabs::when_settled::{closure#0}>
+<gridcraft_model::sheet::LineIndex>::next_visible
+<alloc::raw_vec::RawVec<stem::spelling::Sample>>::grow_one
+<glib::main_context_futures::WakerSource>::wake_raw
+core::ptr::drop_glue::<futures_channel::oneshot::Sender<core::result::Result<alloc::vec::Vec<core::option::Option<posy_ui::thumbnails::Thumbnail>>, alloc::boxed::Box<dyn core::any::Any + core::marker::Send>>>>
+<posy_ui::search::State>::fill
+gtk4::subclass::layout_manager::layout_manager_root::<posy_ui::fixed::Layout>
+<gtk4::auto::list_box_row::ListBoxRowBuilder>::build
+stem::gnome::bar::popover
+<gtk4::auto::spin_button::SpinButton>::connect_output::output_trampoline::<<stem::gnome::bar::Bar>::new::{closure#8}>
+<glib::object::ObjectBuilder<gtk4::auto::grid::Grid>>::property::<i32>
+<glib::main_context_futures::TaskSource>::finalize
+<alloc::boxed::Box<<glib::auto::main_context::MainContext>::spawn_local_with_priority<(), stem::gnome::start::refresh::{closure#0}>::{closure#0}> as futures_task::future_obj::UnsafeFutureObj<alloc::boxed::Box<dyn core::any::Any>>>::drop
+glib::source::trampoline_local::<glib::source::fnmut_callback_wrapper_local<stem::gnome::ui::release_memory_soon::{closure#0}>::{closure#0}>
+<gridcraft_model::style::StyleTable as core::default::Default>::default
+<std::sync::once_lock::OnceLock<for<'a, 'b> fn(&'a gridcraft_model::workbook::Workbook, usize, &'b gridcraft_model::features::pivot::PivotTable) -> core::result::Result<alloc::vec::Vec<gridcraft_model::features::pivot::PivotDataCell>, alloc::string::String>>>::initialize::<<std::sync::once_lock::OnceLock<for<'a, 'b> fn(&'a gridcraft_model::workbook::Workbook, usize, &'b gridcraft_model::features::pivot::PivotTable) -> core::result::Result<alloc::vec::Vec<gridcraft_model::features::pivot::PivotDataCell>, alloc::string::String>>>::get_or_init<<std::sync::once_lock::OnceLock<for<'a, 'b> fn(&'a gridcraft_model::workbook::Workbook, usize, &'b gridcraft_model::features::pivot::PivotTable) -> core::result::Result<alloc::vec::Vec<gridcraft_model::features::pivot::PivotDataCell>, alloc::string::String>>>::try_insert::{closure#0}>::{closure#0}, !>
+<gridcraft_calc::recalc::Calc>::rebuild_listing
+<gridcraft_core::region::Region as core::cmp::PartialEq>::eq
+gridcraft_engine::cmd::sheet::tabs::rename_sheet
+<gridcraft_model::style::Theme as core::clone::Clone>::clone
+<alloc::vec::Vec<gridcraft_model::preserved::KeptObject> as core::clone::Clone>::clone
+core::ptr::drop_glue::<[alloc::borrow::Cow<str>; 6]>
+stem::document::usual_paper
+core::ptr::drop_glue::<alloc::collections::btree::map::BTreeMap<gridcraft_core::addr::CellRef, gridcraft_core::addr::RangeRef>>
+core::ptr::drop_glue::<alloc::vec::Vec<gridcraft_model::features::Image>>
+core::ptr::drop_glue::<gridcraft_model::style::Theme>
+<stem::gnome::ui::Ui>::add
+<gtk4::auto::picture::PictureBuilder>::build
+core::ptr::drop_glue::<gridcraft_engine::cf::CfCache>
+<gridcraft_model::store::CellStore>::used_range
+gridcraft_engine::display::edit_text
+<gridcraft_model::sheet::Sheet>::input_text
+core::ptr::drop_glue::<stem::gnome::grid::chart_sheets::ChartSheets>
+stem::gnome::spelling::check
+<hashbrown::map::HashMap<alloc::string::String, (), std::hash::random::RandomState> as core::clone::Clone>::clone
+<posy_ui::search::Search>::refresh
+<alloc::vec::Vec<stem::gnome::sidebar::Entry> as core::clone::Clone>::clone
+<stem::gnome::sidebar::Sidebar>::select
+gridcraft_numfmt::decimal::significant_digits
+<gridcraft_numfmt::NumberFormat>::select
+gridcraft_numfmt::render::digit_indices
+<alloc::string::String as core::iter::traits::collect::FromIterator<&char>>::from_iter::<core::slice::iter::Iter<char>>
+<posy_ui::palette::State>::show_current
+stem::gnome::ui::release_memory_soon
+stem::gnome::start::refresh
+<alloc::raw_vec::RawVec<stem::gnome::grid::paint::Painted>>::grow_one
+stem::gnome::grid::paint::filter_buttons
+<stem::gnome::grid::Grid>::paint_objects
+gtk4::subclass::layout_manager::layout_manager_allocate::<posy_ui::fixed::Layout>
+glib::source::destroy_closure_local::<<posy_ui::bar::Toolbar>::new::{closure#0}::{closure#0}>
+glib::object::validate_property_type
+gio::subclass::application::application_local_command_line::<stem::gnome::ahead::App>
+<std::ffi::os_str::OsString as glib::translate::FromGlibPtrArrayContainerAsVec<*mut i8, *mut *mut i8>>::from_glib_none_as_vec
+<glib::object::Object>::with_mut_values
+glib::subclass::object::notify::<stem::gnome::ahead::App>
+<alloc::raw_vec::RawVec<*mut i8>>::grow_one
+stem::printing::usual_paper
+<std::sync::once::Once>::call_once_force::<<std::sync::once_lock::OnceLock<alloc::string::String>>::initialize<<std::sync::once_lock::OnceLock<alloc::string::String>>::get_or_init<stem::system::region::{closure#0}>::{closure#0}, !>::{closure#0}>::{closure#0}
+posy_ui::access::tell_value
+<gtk4::auto::button::ButtonBuilder>::build
+<glib::object::ObjectBuilder<gtk4::auto::entry::Entry>>::property::<i32>
+<glib::object::ObjectBuilder<gtk4::auto::entry::Entry>>::property::<glib::gstring::GString>
+<posy_ui::history::Repeat>::source
+<gtk4::auto::label::LabelBuilder>::justify
+<gtk4::auto::drop_down::DropDownBuilder>::css_classes::<[&str; 2]>
+<glib::object::ObjectBuilder<gtk4::auto::stack::Stack>>::property::<bool>
+<gtk4::auto::toggle_button::ToggleButtonBuilder>::css_classes::<[&str; 1]>
+core::ptr::drop_glue::<stem::gnome::grid::Lines>
+posy_ui::sidebar::chooser
+<stem::gnome::bar::Bar>::new::{closure#6}
+<serde_json::value::Value as core::fmt::Display>::fmt
+stem::gnome::ui::section::<[gio::auto::menu_item::MenuItem; 5]>
+<core::iter::adapters::flatten::FlatMap<core::str::iter::Split<char>, core::iter::adapters::chain::Chain<core::iter::sources::once::Once<&str>, core::option::IntoIter<&str>>, stem::gnome::bar::with_merge::{closure#1}> as core::iter::traits::iterator::Iterator>::next
+core::slice::sort::shared::smallsort::insertion_sort_shift_left::<usize, <[usize]>::sort_by_key<usize, <posy_ui::bar::Toolbar>::arrange::{closure#4}>::{closure#0}>
+gtk4::auto::window::GtkWindowExt::connect_is_active_notify::notify_is_active_trampoline::<gtk4::auto::window::Window, <posy_ui::watch::Inner>::enter::{closure#0}>
+<alloc::rc::Rc<stem::spelling::Checked>>::drop_slow
+<alloc::boxed::Box<<glib::auto::main_context::MainContext>::spawn_local_with_priority<(), stem::gnome::spelling::check::{closure#1}>::{closure#0}> as futures_task::future_obj::UnsafeFutureObj<alloc::boxed::Box<dyn core::any::Any>>>::drop
+<alloc::boxed::Box<<glib::auto::main_context::MainContext>::spawn_local_with_priority<(), <posy_ui::start::Start>::show_recent::{closure#2}>::{closure#0}> as futures_task::future_obj::UnsafeFutureObj<alloc::boxed::Box<dyn core::any::Any>>>::drop
+<stem::gnome::ui::Ui>::untitled
+<stem::document::Document>::blank
+core::ptr::drop_glue::<[alloc::string::String; 10]>
+<std::sync::once_lock::OnceLock<&gridcraft_core::region::Region>>::initialize::<<std::sync::once_lock::OnceLock<&gridcraft_core::region::Region>>::get_or_init<stem::document::app_region::{closure#0}>::{closure#0}, !>
+<gridcraft_model::features::pivot::PivotWords as core::default::Default>::default
+<gridcraft_calc::recalc::Calc>::find_stale
+<gridcraft_calc::recalc::Calc>::run
+<gridcraft_model::workbook::Workbook>::refresh_equations
+<alloc::raw_vec::RawVec<gridcraft_engine::DocState>>::grow_one
+core::ptr::drop_glue::<gridcraft_engine::EngineError>
+<gridcraft_model::workbook::Workbook>::sheet_index
+gridcraft_engine::tables::auto_expand_tables
+gridcraft_engine::cmd::check_protection
+<core::iter::adapters::map::Map<core::iter::adapters::filter::Filter<serde_json::map::Iter, gridcraft_engine::cmd::journal_params::{closure#0}>, gridcraft_engine::cmd::journal_params::{closure#1}> as core::iter::traits::iterator::Iterator>::next
+core::ptr::drop_glue::<alloc::collections::btree::dedup_sorted_iter::DedupSortedIter<alloc::string::String, serde_json::value::Value, alloc::vec::into_iter::IntoIter<(alloc::string::String, serde_json::value::Value)>>>
+<alloc::sync::Arc<gridcraft_model::workbook::Workbook>>::make_mut
+stem::document::chart_words
+<alloc::sync::Arc<gridcraft_model::workbook::Workbook>>::drop_slow
+core::ptr::drop_glue::<alloc::collections::btree::map::BTreeMap<gridcraft_core::addr::CellRef, gridcraft_core::value::Value>>
+core::ptr::drop_glue::<alloc::vec::Vec<gridcraft_model::features::Table>>
+core::ptr::drop_glue::<alloc::vec::Vec<gridcraft_model::workbook::ParsedDefinition>>
+<glib::object::ObjectBuilder<gtk4::auto::picture::Picture>>::property::<i32>
+<stem::gnome::grid::Grid>::geometry_of
+stem::document::edit_text
+<std::sys::thread_local::native::lazy::Storage<core::cell::RefCell<gridcraft_numfmt::parse_cache::Cache>, ()>>::get_or_init_slow::<gridcraft_numfmt::parse_cache::CACHE::__rust_std_internal_init_fn>
+<std::hash::random::RandomState as core::hash::BuildHasher>::hash_one::<&alloc::string::String>
+<stem::gnome::ui::Ui>::update
+gridcraft_xlsx::passthrough::chart_sheets::with_chart_sheets
+stem::protect::is_locked
+stem::names::of_selection
+<<stem::gnome::sidebar::Sidebar>::row::{closure#5} as core::clone::Clone>::clone
+<gtk4::auto::list_box::ListBox>::connect_row_selected::row_selected_trampoline::<<stem::gnome::sidebar::Sidebar>::connect::{closure#10}>
+<gridcraft_numfmt::decimal::StackStr as core::fmt::Write>::write_str
+<gridcraft_numfmt::parse::Tok>::push_literal
+gridcraft_numfmt::render::render_date
+<std::sync::once::Once>::call_once_force::<<std::sync::lazy_lock::LazyLock<std::sync::poison::mutex::Mutex<std::collections::hash::map::HashMap<&str, gridcraft_numfmt::NumberFormat>>>>::force::{closure#0}>::{closure#0}
+gridcraft_numfmt::render::fraction_layout
+gtk4::subclass::widget::widget_set_focus_child::<stem::gnome::grid::imp::Grid>
+<stem::live::Live>::settle
+core::ptr::drop_glue::<alloc::vec::Vec<alloc::rc::Rc<stem::gnome::ui::Ui>>>
+gtk4::auto::drawing_area::DrawingAreaExt::connect_resize::resize_trampoline::<gtk4::auto::drawing_area::DrawingArea, <posy_ui::bar::Toolbar>::new::{closure#0}>
+<stem::gnome::grid::Geometry>::rect
+<std::hash::random::RandomState as core::hash::BuildHasher>::hash_one::<&stem::gnome::grid::paint::TextKey>
+<libadwaita::auto::tab_page::TabPage as glib::value::ToValue>::to_value
+glib::object::validate_signal_arguments
+gtk4::subclass::widget::widget_system_setting_changed::<stem::gnome::grid::imp::Grid>
+<alloc::boxed::Box<str> as core::convert::From<alloc::string::String>>::from
+floor
+core::num::imp::flt2dec::strategy::dragon::mul_pow10
+core::num::imp::flt2dec::strategy::dragon::format_exact
+std::sys::pal::unix::stack_overflow::imp::make_handler
+<std::sys::pal::unix::stack_overflow::Handler as core::ops::drop::Drop>::drop
+<alloc::raw_vec::RawVec<*const i8>>::grow_one
+<alloc::raw_vec::RawVec<alloc::string::String>>::grow_one
+<f64 as core::fmt::LowerExp>::fmt
+<f64 as core::fmt::Display>::fmt
+core::fmt::float::float_to_decimal_common_shortest::<f64>
+core::fmt::float::float_to_exponential_common_exact::<f64>
+core::fmt::float::float_to_decimal_common_exact::<f64>
+core::num::imp::dec2flt::parse::parse_number
+std::sys::args::unix::imp::ARGV_INIT_ARRAY::init_wrapper
+<std::sys::sync::once::futex::Once>::call
+__udivti3
+__powidf2
+round
+std::sys::fs::unix::readlink
+std::sys::fs::unix::try_statx
+<std::sys::fs::unix::File>::open_c
+std::sys::env::unix::getenv
+std::sys::env::unix::getenv::{closure#0}
+std::sys::env::unix::setenv
+<str>::to_lowercase
+<str>::to_uppercase

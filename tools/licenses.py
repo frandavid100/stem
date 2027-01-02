@@ -34,6 +34,10 @@ def collect(target, folder):
     """Copia a `folder` la licencia de Stem y las de cada biblioteca para la plataforma `target`."""
     (folder / 'Stem').mkdir(parents=True, exist_ok=True)
     shutil.copy2(ROOT / 'LICENSE', folder / 'Stem/LICENSE')
+    for notice in (ROOT / 'data/dictionaries').iterdir():
+        if notice.suffix in ('.md', '.txt'):
+            (folder / 'Stem/dictionaries').mkdir(exist_ok=True)
+            shutil.copy2(notice, folder / 'Stem/dictionaries' / notice.name)
     data = json.loads(subprocess.check_output(
         ['cargo', 'metadata', '--format-version', '1', '--locked', '--filter-platform', target],
         cwd=ROOT, text=True, encoding='utf-8'))

@@ -1,5 +1,6 @@
 //! Ratón y teclado sobre la cuadrícula.
-use super::objects::{Contains, handles};
+use super::objects::Contains;
+use super::outline::Toggle;
 use super::paint::{filter_button_rect, filter_buttons, handle_rect};
 use super::*;
 use serde_json::json;
@@ -24,7 +25,8 @@ pub(super) enum Drag {
     Move { source: RangeRef, press: CellRef, target: RangeRef },
     /// Señala un rango para una fórmula, desde la celda, columna o fila donde se empezó.
     Point(RangeRef),
-    Object { object: ObjRef, side: (i8, i8), from: (f64, f64), start: Rect, now: Rect },
+    /// `line` dice, al llevar el extremo de una línea, si se ha cruzado con el otro a lo ancho y a lo alto.
+    Object { object: ObjRef, side: (i8, i8), from: (f64, f64), start: Rect, now: Rect, line: Option<(bool, bool)> },
 }
 
 /// Hacia dónde mueve una tecla de flecha.
@@ -42,6 +44,8 @@ pub(super) fn arrow(key: gdk::Key) -> Option<(i64, i64)> {
 /// Qué hay debajo del puntero.
 enum Spot {
     Corner,
+    /// Las franjas de los grupos, con el botón que haya debajo.
+    Outline(Option<Toggle>),
     Col(u32),
     Row(u32),
     ColEdge(u32),
@@ -52,6 +56,8 @@ enum Spot {
     Handle(ObjRef, (i8, i8)),
     Object(ObjRef),
     Filter(CellRef, Rect),
+    /// El botón de la lista de la celda activa.
+    List(CellRef),
     Cell(CellRef),
 }
 
@@ -74,6 +80,11 @@ impl Grid {
             Drag::Object { now, .. } => Some(now),
             _ => None,
         }
+    }
+
+    /// La línea que se arrastra pasa a subir en vez de bajar, o al revés.
+    pub(super) fn turned_over(&self) -> bool {
+        matches!(*self.imp().drag.borrow(), Drag::Object { line: Some((across, down)), .. } if across != down)
     }
 
     pub(super) fn setup_input(&self) {
@@ -185,9 +196,15 @@ impl Grid {
                 if !letter || !writes {
                     return glib::Propagation::Proceed;
                 }
+                if grid.write_in_shape(None) {
+                    if grid.is_writing() {
+                        controller.forward(&grid.imp().writer);
+                    }
+                    return glib::Propagation::Stop;
+                }
                 // La primera tecla la escribe el propio editor, con su método de entrada.
                 grid.start_edit(Mode::Enter, true);
-                if !matches!(key, gdk::Key::KP_Decimal | gdk::Key::KP_Separator) || !grid.editor_key(key, state, true) {
+                if grid.is_editing() && (!matches!(key, gdk::Key::KP_Decimal | gdk::Key::KP_Separator) || !grid.editor_key(key, state, true)) {
                     controller.forward(&grid.imp().editor);
                 }
                 glib::Propagation::Stop
@@ -203,6 +220,9 @@ impl Grid {
     fn spot(&self, x: f64, y: f64) -> Option<Spot> {
         let g = self.geometry()?;
         let near = |a: f64, b: f64| (a - b).abs() <= 4.0;
+        if x < g.gutter.0 || y < g.gutter.1 {
+            return Some(Spot::Outline(self.toggle_at(&g, x, y)));
+        }
         if x < g.head.0 && y < g.head.1 {
             return Some(Spot::Corner);
         }
@@ -228,9 +248,14 @@ impl Grid {
         }
         if let Some(object) = self.imp().object.get()
             && let Some(r) = self.object_rect(object)
-            && let Some((side, _)) = handles(&r).into_iter().find(|(_, h)| h.expand_contains(x, y))
+            && let Some((side, _)) = self.grips(object, &r).into_iter().find(|(_, h)| h.expand_contains(x, y))
         {
             return Some(Spot::Handle(object, side));
+        }
+        if let Some((cell, r)) = self.read(|d| self.list_button(&g, d)).flatten()
+            && r.expand_contains(x, y)
+        {
+            return Some(Spot::List(cell));
         }
         if let Some((object, _)) = self.object_at(x, y) {
             return Some(Spot::Object(object));
@@ -262,10 +287,13 @@ impl Grid {
 
     fn cursor_name(&self, x: f64, y: f64) -> &'static str {
         match self.spot(x, y) {
+            Some(Spot::Cell(_) | Spot::Border(_) | Spot::FillHandle | Spot::Filter(..)) if self.imp().painting.get() => "crosshair",
             Some(Spot::ColEdge(_)) => "col-resize",
             Some(Spot::RowEdge(_)) => "row-resize",
+            Some(Spot::Outline(Some(_))) => "pointer",
             Some(Spot::FillHandle) => "crosshair",
             Some(Spot::Object(_) | Spot::Border(_)) => "move",
+            Some(Spot::Handle(object, _)) if self.line_slope(object).is_some() => "crosshair",
             Some(Spot::Handle(_, side)) => match side {
                 (0, _) => "ns-resize",
                 (_, 0) => "ew-resize",
@@ -295,6 +323,7 @@ impl Grid {
         }
         self.imp().object.set(None);
         self.load_text();
+        self.show_hint();
         self.describe();
         self.queue_draw();
         self.emit(Event::Changed);
@@ -302,6 +331,9 @@ impl Grid {
 
     fn press(&self, n: i32, x: f64, y: f64, state: gdk::ModifierType) {
         let imp = self.imp();
+        if self.in_writer(x, y) {
+            return;
+        }
         if imp.editor.is_visible() && imp.editor.compute_bounds(self).is_some_and(|r| r.contains_point(&gtk::graphene::Point::new(x as f32, y as f32))) {
             return;
         }
@@ -312,6 +344,14 @@ impl Grid {
             && (n > 1 || shift || ctrl)
         {
             spot = Spot::Cell(cell);
+        }
+        // Eligiendo las celdas que toman un formato, todo lo que hay en ellas es para elegirlas.
+        let painting = imp.painting.get();
+        if painting
+            && matches!(spot, Spot::Border(_) | Spot::FillHandle | Spot::Filter(..))
+            && let Some(g) = self.geometry()
+        {
+            spot = Spot::Cell(g.cell_at(x, y));
         }
         if self.is_editing() {
             if self.can_point() {
@@ -340,6 +380,12 @@ impl Grid {
         let drag = match spot {
             Spot::Corner => {
                 self.run("edit.selectAll", json!({}));
+                Drag::None
+            }
+            Spot::Outline(toggle) => {
+                if let Some(toggle) = toggle {
+                    self.toggle(toggle);
+                }
                 Drag::None
             }
             Spot::ColEdge(col) if n == 2 => {
@@ -383,21 +429,29 @@ impl Grid {
             }
             Spot::Handle(object, side) => {
                 let Some(start) = self.object_rect(object) else { return };
-                Drag::Object { object, side, from: (x, y), start, now: start }
+                let line = self.line_slope(object).map(|_| (false, false));
+                Drag::Object { object, side, from: (x, y), start, now: start, line }
             }
             Spot::Object(object) => {
                 self.set_object(Some(object));
                 self.emit(Event::Changed);
+                if n == 2 && self.write_in_shape(None) {
+                    return;
+                }
                 let Some(start) = self.object_rect(object) else { return };
-                Drag::Object { object, side: (0, 0), from: (x, y), start, now: start }
+                Drag::Object { object, side: (0, 0), from: (x, y), start, now: start, line: None }
             }
             Spot::Filter(cell, r) => {
-                self.emit(Event::Filter(cell, gdk::Rectangle::new(r.x() as i32, r.y() as i32, r.width() as i32, r.height() as i32)));
+                self.emit(Event::Filter(cell, whole(&r)));
+                Drag::None
+            }
+            Spot::List(cell) => {
+                self.emit(Event::List(cell, self.active_rectangle()));
                 Drag::None
             }
             Spot::Cell(cell) => {
                 // Como en Excel, un clic abre el enlace al soltar; arrastrando o con el teclado solo se selecciona.
-                imp.link.replace(self.link(cell).filter(|_| n == 1 && !shift).map(|l| l.target));
+                imp.link.replace(self.link(cell).filter(|_| n == 1 && !shift && !painting).map(|l| l.target));
                 if ctrl && imp.link.borrow().is_some() {
                     return;
                 }
@@ -502,9 +556,15 @@ impl Grid {
                 *target = carry(*source, *press, cell);
                 drop(drag);
             }
-            Drag::Object { object, side, from, start, now } => {
+            Drag::Object { object, side, from, start, now, line } => {
                 scrolls = false;
                 let (dx, dy) = ((x - from.0) as f32, (y - from.1) as f32);
+                if line.is_some() {
+                    let (to, crossed) = Self::stretch_line(start, *side, dx, dy);
+                    (*now, *line) = (to, Some(crossed));
+                    drop(drag);
+                    return self.queue_draw();
+                }
                 let (mut x0, mut y0, mut x1, mut y1) = (start.x(), start.y(), start.x() + start.width(), start.y() + start.height());
                 if *side == (0, 0) {
                     (x0, x1, y0, y1) = (x0 + dx, x1 + dx, y0 + dy, y1 + dy);
@@ -598,6 +658,7 @@ impl Grid {
     fn drop_drag(&self) {
         let Some(g) = self.geometry() else { return };
         match self.imp().drag.take() {
+            Drag::Cells | Drag::Cols(_) | Drag::Rows(_) if self.imp().painting.get() => self.paint_format(),
             Drag::Resize { cols: true, line, before, now, .. } if now != before => {
                 self.run("home.columnWidth", json!({"cols": self.selected_lines(true, line), "width": now}));
             }
@@ -610,16 +671,19 @@ impl Grid {
             // Un clic en el borde sin arrastrar es un clic en la celda.
             Drag::Move { source, press, target } if source == target => self.select(|s, _| *s = Selection::at(press)),
             Drag::Move { source, target, .. } => self.move_cells(source, target.start, false),
-            Drag::Object { object, start, now, .. } if start != now => {
+            Drag::Object { object, start, now, line, .. } if start != now => {
                 let cell = g.cell_at((now.x() as f64).max(g.head.0), (now.y() as f64).max(g.head.1));
-                self.run(
-                    "object.move",
-                    json!({
-                        "kind": object.kind.name(), "id": object.id, "at": cell.a1(),
-                        "dx": (now.x() as f64 - g.x(cell.col)) / g.z, "dy": (now.y() as f64 - g.y(cell.row)) / g.z,
-                        "width": now.width() as f64 / g.z, "height": now.height() as f64 / g.z,
-                    }),
-                );
+                let place = json!({
+                    "kind": object.kind.name(), "id": object.id, "at": cell.a1(),
+                    "dx": (now.x() as f64 - g.x(cell.col)) / g.z, "dy": (now.y() as f64 - g.y(cell.row)) / g.z,
+                    "width": now.width() as f64 / g.z, "height": now.height() as f64 / g.z,
+                });
+                if let Some((crossed, doc)) = line.zip(self.doc()) {
+                    let result = doc.borrow_mut().move_line(object.id, place, crossed);
+                    self.report(result);
+                } else {
+                    self.run("object.move", place);
+                }
             }
             _ => self.queue_draw(),
         }
@@ -654,6 +718,7 @@ impl Grid {
         }
         self.grab_focus();
         match self.spot(x, y) {
+            Some(Spot::Outline(_)) => return,
             Some(Spot::Object(o) | Spot::Handle(o, _)) => {
                 self.set_object(Some(o));
                 self.emit(Event::Changed);
@@ -780,6 +845,15 @@ impl Grid {
             }
         }
         if let Some((dr, dc)) = arrow(key) {
+            if alt && shift && !ctrl {
+                // Como en Excel: a la derecha agrupa y a la izquierda desagrupa.
+                match dc {
+                    1 => self.group_selection(true),
+                    -1 => self.group_selection(false),
+                    _ => return false,
+                }
+                return true;
+            }
             if alt {
                 return self.open_filter_here(dr);
             }
@@ -821,6 +895,7 @@ impl Grid {
                 if ctrl { used } else { CellRef::new(c.row, used.col) }
             }),
             Key::Tab | Key::KP_Tab | Key::ISO_Left_Tab if !ctrl => self.tab(shift || key == Key::ISO_Left_Tab),
+            Key::Return | Key::KP_Enter if !ctrl && !alt && !shift && self.imp().painting.get() => self.paint_format(),
             // Con algo recién copiado aquí, Intro lo pega, como en Excel.
             Key::Return | Key::KP_Enter if !ctrl && !alt && !shift && self.imp().copied.borrow().is_some() && self.clipboard().is_local() => self.paste(false),
             Key::Return | Key::KP_Enter if !ctrl && !alt => self.enter(shift),
@@ -831,12 +906,17 @@ impl Grid {
             Key::F4 if !shift && !ctrl && !alt => {
                 let _ = WidgetExt::activate_action(self, "win.repeat", None);
             }
-            Key::F2 if !shift => self.start_edit(Mode::Edit, false),
+            Key::F2 if !shift => {
+                if !self.write_in_shape(None) {
+                    self.start_edit(Mode::Edit, false);
+                }
+            }
             Key::Delete | Key::KP_Delete if !ctrl => {
                 self.run("edit.clearContents", json!({}));
             }
             // Como en Excel: vacía la celda y empieza a escribir.
             Key::BackSpace if !ctrl => self.start_edit(Mode::Enter, true),
+            Key::Escape if self.imp().painting.get() => self.cancel_format(),
             Key::Escape => {
                 self.run("edit.clearClipboard", json!({}));
                 self.set_copied(false);
@@ -869,9 +949,16 @@ impl Grid {
         });
         match found.flatten().filter(|_| dr == 1) {
             Some((c, r)) => {
-                self.emit(Event::Filter(c, gdk::Rectangle::new(r.x() as i32, r.y() as i32, r.width() as i32, r.height() as i32)));
+                self.emit(Event::Filter(c, whole(&r)));
                 true
             }
+            None if dr == 1 => match self.read(|d| self.list_button(&g, d)).flatten() {
+                Some((c, _)) => {
+                    self.emit(Event::List(c, self.active_rectangle()));
+                    true
+                }
+                None => false,
+            },
             None => false,
         }
     }
@@ -887,6 +974,9 @@ impl Grid {
     fn shortcut(&self, key: gdk::Key, shift: bool) -> bool {
         use gdk::Key;
         match key.to_lower() {
+            Key::c if shift => {
+                let _ = WidgetExt::activate_action(self, "win.copy-format", None);
+            }
             Key::c | Key::Insert => self.copy(false),
             Key::x => self.copy(true),
             Key::v => self.paste(shift),
@@ -904,7 +994,9 @@ impl Grid {
             }
             Key::semicolon => {
                 self.start_edit(Mode::Enter, true);
-                self.write_today();
+                if self.is_editing() {
+                    self.write_today();
+                }
             }
             Key::d => {
                 self.run("edit.fillDown", json!({}));
@@ -953,6 +1045,7 @@ impl Grid {
     }
 
     pub fn copy(&self, cut: bool) {
+        self.cancel_format();
         let Some(doc) = self.doc() else { return };
         let result = doc.borrow_mut().run(if cut { "edit.cut" } else { "edit.copy" }, json!({"html": true}));
         match result {
@@ -1017,6 +1110,10 @@ impl Grid {
             grid.set_copied(false);
         });
     }
+}
+
+fn whole(r: &Rect) -> gdk::Rectangle {
+    gdk::Rectangle::new(r.x() as i32, r.y() as i32, r.width() as i32, r.height() as i32)
 }
 
 fn full_cols(a: u32, b: u32) -> RangeRef {

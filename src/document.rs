@@ -1,10 +1,10 @@
 //! Un libro abierto: una sesión del motor, su archivo y lo que se perdería al guardarlo.
-use crate::{formula_text, i18n, inherit, local, memory, paste, printing, reach, recovery};
+use crate::{formula_text, i18n, inherit, limits::{self, Choice, Refusal}, live::{self, Live}, local, memory, paste, printing::{self, What}, reach, recovery};
 use posy_disk as disk;
-use gridcraft_core::{CellRef, RangeRef, Region, Value, parse, region};
+use gridcraft_core::{CellRef, RangeRef, Region, Value, letters_to_col, parse, region};
 use gridcraft_engine::{DocState, EngineError, Selection, Session, Trust, compare::Compare, display, formula::FormulaLocale, io};
 use gridcraft_engine::cmd::data::{FilterChoice, filter_choices};
-use gridcraft_model::{AutoFilter, CalcMode, Chart, Color, LineDash, Sheet, Trendline, TrendlineKind, Visibility, Workbook};
+use gridcraft_model::{AutoFilter, CalcMode, Chart, Color, LineDash, Sheet, Trendline, TrendlineKind, Validation, ValidationKind, Visibility, Workbook};
 use serde_json::{Value as Json, json};
 use std::{
     collections::BTreeMap,
@@ -13,7 +13,7 @@ use std::{
 };
 
 pub struct Document {
-    pub session: Session,
+    pub session: Live,
     pub path: Option<PathBuf>,
     /// De dónde venía un libro recuperado: se propone al guardarlo.
     pub origin: Option<PathBuf>,
@@ -45,8 +45,12 @@ struct Repeat {
 
 const MOST_REPEATS: usize = 20;
 
+/// Toma el formato de unas celdas o, con `apply`, se lo da a las seleccionadas.
+const PAINTER: &str = "edit.formatPainter";
+
 /// Lo que tiene sentido hacer otra vez en otras celdas. Lo escrito, no.
-const REPEATABLE: [&str; 36] = [
+const REPEATABLE: [&str; 37] = [
+    PAINTER,
     "home.bold",
     "home.italic",
     "home.underline",
@@ -128,10 +132,17 @@ impl Document {
             d.undo.clear();
             d.saved = d.wb.clone();
         }
-        Document { session, path: None, origin: None, password: None, relocked: false, lost: Vec::new(), unread: Vec::new(), cut: Vec::new(), title, recent: Vec::new(), mode: None, rescue: None }
+        Document { session: session.into(), path: None, origin: None, password: None, relocked: false, lost: Vec::new(), unread: Vec::new(), cut: Vec::new(), title, recent: Vec::new(), mode: None, rescue: None }
     }
 
     pub fn open(path: &Path, password: Option<&str>) -> Result<Document, OpenError> {
+        let mut doc = Self::open_soon(path, password)?;
+        doc.session.settle();
+        Ok(doc)
+    }
+
+    /// Como `open`, pero un libro con muchas fórmulas se puede enseñar ya, mientras se calcula.
+    pub fn open_soon(path: &Path, password: Option<&str>) -> Result<Document, OpenError> {
         Self::read(path, Some(path), password)
     }
 
@@ -169,7 +180,9 @@ impl Document {
     }
 
     pub fn from_bytes(path: &Path, bytes: &[u8], password: Option<&str>) -> Result<Document, OpenError> {
-        Self::load(path, Some(path), bytes, password)
+        let mut doc = Self::load(path, Some(path), bytes, password)?;
+        doc.session.settle();
+        Ok(doc)
     }
 
     fn load(path: &Path, source: Option<&Path>, bytes: &[u8], password: Option<&str>) -> Result<Document, OpenError> {
@@ -185,10 +198,14 @@ impl Document {
         wb.source_path = source.and_then(|p| io::source_path(p.to_str()?));
         // Con el cálculo manual, lo que depende de una celda corregida se quedaría como estaba.
         let mode = (wb.calc.mode == CalcMode::Manual).then(|| std::mem::take(&mut wb.calc.mode));
-        calc.recalc_opened(&mut wb);
+        let soon = live::has_results(&wb);
+        if !soon {
+            calc.recalc_opened(&mut wb);
+        }
         let title = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
         let state = DocState::opened(wb, calc, Some(name), title.clone(), Trust::FromFile);
         session.add_document(state);
+        let session = if soon { Live::calculating(session) } else { session.into() };
         Ok(Document { session, path: Some(path.to_path_buf()), origin: None, password: password.and_then(|p| io::Password::new(p).ok()), relocked: false, lost: Vec::new(), unread: unread(&warnings), cut: cut(&warnings), title, recent: Vec::new(), mode, rescue: None })
     }
 
@@ -285,6 +302,15 @@ impl Document {
         let (sheet, steps) = (self.sheet_index(), self.state().undo.len());
         let done = match id {
             "formulas.autoSum" => self.auto_sum(params)?,
+            "data.sortAscending" | "data.sortDescending" => {
+                let col = params["column"].as_str().and_then(letters_to_col);
+                self.sort_by_column(col, id == "data.sortDescending")?;
+                return Ok(Json::Null);
+            }
+            PAINTER if params.get("apply").is_some() => {
+                self.paint_format()?;
+                Json::Null
+            }
             "chart.trendline" => self.trendline(&params)?,
             "home.insertSheet" => {
                 // En el mismo papel que la hoja en la que se estaba.
@@ -313,6 +339,54 @@ impl Document {
         Ok(done)
     }
 
+    /// Varios comandos en un solo paso que deshacer.
+    pub(crate) fn grouped(&mut self, label: &str, work: impl FnOnce(&mut Session) -> Result<(), EngineError>) -> Result<(), String> {
+        self.session.grouped(label, work).map_err(|e| explain(&e))?;
+        self.forget_after_typing(false);
+        Ok(())
+    }
+
+    /// Inserta los datos de otros archivos, o cambia de dónde salen, con los importes con céntimos.
+    pub fn insert_data(&mut self, id: &str, params: Json, amounts: &[String]) -> Result<Json, String> {
+        let old: Vec<String> = params["name"].as_str().and_then(|name| self.loaded(name)).map(|t| t.columns.iter().map(|c| c.name.clone()).collect()).unwrap_or_default();
+        let group = self.session.group_begin(if id == "query.create" { "Create Query" } else { "Edit Query" }).map_err(|e| explain(&e))?;
+        let done = match self.session.execute(id, params) {
+            Ok(done) => done,
+            Err(e) => {
+                let _ = self.session.group_rollback(group);
+                return Err(explain(&e));
+            }
+        };
+        let columns: Vec<String> = done["query"]
+            .as_str()
+            .and_then(|name| self.loaded(name))
+            .filter(|t| t.range.height() > 1)
+            .map(|t| {
+                // Una columna que ya estaba tiene el formato que le haya puesto quien la usa.
+                let new = t.columns.iter().enumerate().filter(|(_, c)| amounts.contains(&c.name) && !old.contains(&c.name));
+                new.map(|(i, _)| {
+                    let col = t.range.start.col + i as u32;
+                    RangeRef::new(CellRef::new(t.range.start.row + 1, col), CellRef::new(t.range.end.row, col)).a1()
+                })
+                .collect()
+            })
+            .unwrap_or_default();
+        if !columns.is_empty() {
+            let _ = self.session.execute("home.numberFormat", json!({"sheet": done["sheet"], "range": columns.join(","), "code": crate::queries::AMOUNT}));
+        }
+        self.session.group_end(group).map_err(|e| explain(&e))?;
+        self.forget_after_typing(false);
+        Ok(done)
+    }
+
+    /// La tabla en la que están los datos de una consulta.
+    fn loaded(&self, query: &str) -> Option<&gridcraft_model::Table> {
+        let wb = self.wb();
+        let table = wb.queries.iter().find(|q| q.name == query)?.load.table.as_deref()?;
+        let (sheet, index) = wb.table(table)?;
+        wb.sheet(sheet)?.tables.get(index)
+    }
+
     /// El texto que se va a pegar no es lo último que se copió aquí.
     fn is_foreign(&self, params: &Json) -> bool {
         let trim = |t: &str| t.trim_end_matches(['\r', '\n']).to_string();
@@ -320,7 +394,7 @@ impl Document {
     }
 
     /// Pega texto de otra aplicación como si se escribiera.
-    fn paste_text(&mut self, mut params: Json) -> Result<Json, String> {
+    pub(crate) fn paste_text(&mut self, mut params: Json) -> Result<Json, String> {
         let text = params["text"].as_str().unwrap_or_default().to_string();
         let cells = paste::Cells::read(&text);
         let (sheet, start) = (self.sheet_index(), self.selection().current().start);
@@ -487,9 +561,10 @@ impl Document {
         let label = if list.len() == 1 { last.label.clone() } else { crate::t!("Repeat") };
         let group = self.session.group_begin(&label).map_err(|e| e.to_string())?;
         for step in list {
-            if let Err(e) = self.session.execute(&step.id, step.params) {
+            let done = if step.id == PAINTER { self.paint_format() } else { self.session.execute(&step.id, step.params).map(|_| ()).map_err(|e| explain(&e)) };
+            if let Err(e) = done {
                 let _ = self.session.group_rollback(group);
-                return Err(explain(&e));
+                return Err(e);
             }
         }
         self.session.group_end(group).map_err(|e| e.to_string())?;
@@ -499,6 +574,25 @@ impl Document {
     pub fn select(&mut self, ranges: &[RangeRef], active: CellRef) {
         let list = ranges.iter().map(RangeRef::a1).collect::<Vec<_>>().join(",");
         let _ = self.run("selection.set", json!({"range": list, "active": active.a1()}));
+    }
+
+    /// Varias órdenes que se deshacen juntas. Si una falla, no queda nada hecho.
+    pub(crate) fn as_one_step<T>(&mut self, label: &str, run: impl FnOnce(&mut Document) -> Result<T, String>) -> Result<T, String> {
+        let group = self.session.group_begin(label).map_err(|e| explain(&e))?;
+        let done = run(self);
+        let end = if done.is_ok() { self.session.group_end(group).map(|_| ()) } else { self.session.group_rollback(group) };
+        end.map_err(|e| explain(&e))?;
+        done
+    }
+
+    /// Hace algo como si la celda activa fuera A1, y vuelve a lo que estaba seleccionado.
+    pub(crate) fn from_first_cell<T>(&mut self, run: impl FnOnce(&mut Document) -> T) -> T {
+        let before = self.session.active_mut().map(|s| std::mem::replace(&mut s.selection, Selection::at(CellRef::default())));
+        let done = run(self);
+        if let (Some(state), Some(before)) = (self.session.active_mut(), before) {
+            state.selection = before;
+        }
+        done
     }
 
     /// Lo que se edita de una celda, en el idioma y la región de quien escribe.
@@ -616,14 +710,211 @@ impl Document {
         Ok(())
     }
 
+    /// Como `enter` con `kept` en muchas celdas, en un solo paso y calculando una vez: una por una, cien
+    /// mil celdas tardan un cuarto de minuto. Lo escrito aquí no se convierte en enlaces. Devuelve las
+    /// que han cambiado, las que no y por qué la primera de ellas.
+    pub(crate) fn enter_all(&mut self, label: &str, cells: Vec<(usize, CellRef, String)>) -> (usize, usize, Option<String>) {
+        let Ok(group) = self.session.group_begin(label) else { return (0, cells.len(), None) };
+        let (total, mut left, mut reason) = (cells.len(), 0, None);
+        if let [(sheet, cell, text)] = &cells[..] {
+            if let Err(e) = self.enter(*sheet, *cell, text, false, true) {
+                (left, reason) = (1, Some(e));
+            }
+        } else {
+            let mut sheets: BTreeMap<usize, Vec<(CellRef, String)>> = BTreeMap::new();
+            for (sheet, cell, text) in cells {
+                sheets.entry(sheet).or_default().push((cell, text));
+            }
+            for (sheet, cells) in sheets {
+                let (no, why) = self.enter_in_sheet(sheet, &cells);
+                left += no;
+                reason = reason.or(why);
+            }
+        }
+        let _ = self.session.group_end(group);
+        (total - left, left, reason)
+    }
+
+    fn enter_in_sheet(&mut self, sheet: usize, cells: &[(CellRef, String)]) -> (usize, Option<String>) {
+        let name = self.wb().sheet(sheet).map(|s| s.name.clone()).unwrap_or_default();
+        let (mut left, mut reason) = (std::collections::HashSet::new(), None);
+        let mut inputs = Vec::with_capacity(cells.len());
+        // El formato que había, y el de la moneda escrita, si la hay.
+        let mut formats = Vec::with_capacity(cells.len());
+        for (cell, text) in cells {
+            match formula_text::canonical(text, Self::locale(), self.region(), self.wb(), sheet, *cell) {
+                Ok(input) => {
+                    inputs.push(json!([cell.a1(), input]));
+                    formats.push((*cell, self.number_format(sheet, *cell) == "General", self.typed_currency(text)));
+                }
+                Err(_) => {
+                    left.insert(cell.a1());
+                    reason.get_or_insert_with(|| crate::t!("There is a problem with this formula"));
+                }
+            }
+        }
+        match self.session.execute("cells.set", json!({"sheet": name, "cells": inputs, "inPlace": true})) {
+            Ok(done) => {
+                for refused in done["refused"].as_array().into_iter().flatten() {
+                    left.extend(refused[0].as_str().map(str::to_string));
+                    if let Some(why) = refused[1].as_str() {
+                        reason.get_or_insert_with(|| explain(&EngineError::Other(why.into())));
+                    }
+                }
+            }
+            Err(e) => return (cells.len(), Some(reason.unwrap_or_else(|| explain(&e)))),
+        }
+        let mut codes: BTreeMap<String, Vec<CellRef>> = BTreeMap::new();
+        for (cell, plain, currency) in formats {
+            if !self.wb().sheet(sheet).is_some_and(|s| matches!(s.value_ref(cell), Some(Value::Number(_)))) || left.contains(&cell.a1()) {
+                continue;
+            }
+            let is = self.number_format(sheet, cell);
+            let code = if is != "General" { Some(is) } else if plain { currency.map(str::to_string).or_else(|| self.inherited(sheet, cell)) } else { None };
+            if let Some(code) = code {
+                codes.entry(code).or_default().push(cell);
+            }
+        }
+        for (code, mut cells) in codes {
+            cells.sort_by_key(|c| (c.col, c.row));
+            let mut areas: Vec<RangeRef> = Vec::new();
+            for cell in cells {
+                match areas.last_mut() {
+                    Some(last) if last.end.col == cell.col && last.end.row + 1 == cell.row => last.end = cell,
+                    _ => areas.push(RangeRef::new(cell, cell)),
+                }
+            }
+            let range = areas.iter().map(RangeRef::a1).collect::<Vec<_>>().join(",");
+            let _ = self.session.execute("home.numberFormat", json!({"range": range, "sheet": name, "code": code}));
+        }
+        self.forget_after_typing(true);
+        (left.len(), reason)
+    }
+
+    /// Varias cosas como un solo paso, o ninguna si una falla.
+    pub(crate) fn step(&mut self, label: &str, work: impl FnOnce(&mut Self) -> Result<(), EngineError>) -> Result<(), String> {
+        let group = self.session.group_begin(label).map_err(|e| explain(&e))?;
+        if let Err(e) = work(self) {
+            let _ = self.session.group_rollback(group);
+            return Err(explain(&e));
+        }
+        self.session.group_end(group).map_err(|e| explain(&e))?;
+        self.forget_after_typing(false);
+        Ok(())
+    }
+
+    /// Como `enter`, pero la celda solo lo toma si su límite lo admite. Se comprueba ya escrito y
+    /// calculado, para que valga también con fórmulas; si no se admite, todo queda como estaba.
+    pub fn enter_within_limits(&mut self, sheet: usize, cell: CellRef, text: &str, fill: bool, kept: bool) -> Result<Option<Refusal>, String> {
+        let limit = self.wb().sheet(sheet).and_then(|s| limits::at(s, cell)).filter(|v| v.show_error && v.kind != ValidationKind::Any).cloned();
+        let Some(limit) = limit else { return self.enter(sheet, cell, text, fill, kept).map(|()| None) };
+        // La lista es la de antes de escribir: puede depender de esta misma celda.
+        let listed = (limit.kind == ValidationKind::List).then(|| limits::choices(self.wb(), sheet, cell, &limit));
+        let group = self.session.group_begin(if fill { "Fill Range With Input" } else { "Enter Cell" }).map_err(|e| explain(&e))?;
+        if let Err(e) = self.enter(sheet, cell, text, fill, kept) {
+            let _ = self.session.group_rollback(group);
+            return Err(e);
+        }
+        if !limits::accepts(self.wb(), sheet, cell, &limit, listed.as_ref()) {
+            self.session.group_rollback(group).map_err(|e| explain(&e))?;
+            return Ok(Some(limits::refusal(self.wb(), sheet, cell, &limit)));
+        }
+        // «sí» es «Sí» si así está en la lista: Excel distingue las mayúsculas.
+        if let Some(Value::Text(is)) = self.wb().sheet(sheet).filter(|s| !fill && s.cell(cell).is_some_and(|c| c.formula.is_none())).map(|s| s.value(cell))
+            && let Some(choice) = listed.as_ref().and_then(|l| l.find(&Value::Text(is.clone())))
+            && matches!(&choice.value, Value::Text(t) if *t != is)
+        {
+            let name = self.wb().sheet(sheet).map(|s| s.name.clone()).unwrap_or_default();
+            let params = json!({"cell": cell.a1(), "sheet": name, "input": limits::input(self.wb(), &choice.value)});
+            let _ = self.session.execute("cell.set", params);
+        }
+        self.session.group_end(group).map_err(|e| explain(&e))?;
+        Ok(None)
+    }
+
+    /// Pone en la celda un valor de su lista, con el formato de donde sale si ella no tiene uno.
+    pub fn choose(&mut self, cell: CellRef, choice: &Choice) -> Result<(), String> {
+        let sheet = self.sheet_index();
+        let input = limits::input(self.wb(), &choice.value);
+        let group = self.session.group_begin("Enter Cell").map_err(|e| explain(&e))?;
+        if let Err(e) = self.session.execute("cell.set", json!({"cell": cell.a1(), "input": input})) {
+            let _ = self.session.group_rollback(group);
+            return Err(explain(&e));
+        }
+        if let Some(code) = choice.format.as_ref().filter(|_| matches!(choice.value, Value::Number(_)) && self.number_format(sheet, cell) == "General") {
+            let _ = self.session.execute("home.numberFormat", json!({"range": cell.a1(), "code": code}));
+        }
+        self.session.group_end(group).map_err(|e| explain(&e))?;
+        self.forget_after_typing(true);
+        Ok(())
+    }
+
+    /// Cambia el límite `was` por `new`, o lo quita si ya no limita nada. El motor pone los rangos y
+    /// quita lo que hubiera en ellos; lo demás se copia tal cual, con lo que no se elige en Stem.
+    pub fn set_limit(&mut self, was: &Validation, new: Validation) -> Result<(), String> {
+        let list = |ranges: &[RangeRef]| ranges.iter().map(RangeRef::a1).collect::<Vec<_>>().join(",");
+        let index = self.sheet_index();
+        let group = self.session.group_begin("Data Validation").map_err(|e| explain(&e))?;
+        let mut done = self.session.execute("data.validation", json!({"range": list(&was.ranges), "clear": true}));
+        if done.is_ok() && !limits::is_nothing(&new) {
+            done = self.session.execute("data.validation", json!({"range": list(&new.ranges), "type": "any"}));
+            if done.is_ok()
+                && let Some(state) = self.session.active_mut()
+                && let Some(last) = Arc::make_mut(&mut state.wb).sheet_mut(index).and_then(|s| s.validations.last_mut())
+            {
+                *last = new;
+            }
+        } else if done.is_ok() {
+            done = self.session.execute("data.validation", json!({"range": list(&new.ranges), "clear": true}));
+        }
+        if let Err(e) = done {
+            let _ = self.session.group_rollback(group);
+            return Err(explain(&e));
+        }
+        self.session.group_end(group).map_err(|e| explain(&e))?;
+        self.forget_after_typing(false);
+        Ok(())
+    }
+
+    /// Varias órdenes seguidas que se deshacen de una vez. La primera que dé un `id` de forma lo pone en
+    /// las siguientes; su respuesta es la que se devuelve.
+    pub(crate) fn in_one_step(&mut self, label: &str, steps: Vec<(&str, Json)>) -> Result<Json, String> {
+        let run = |s: &mut Session| {
+            let mut first = Json::Null;
+            for (i, (id, mut params)) in steps.into_iter().enumerate() {
+                if let Some(shape) = first.get("shape") {
+                    params["id"] = shape.clone();
+                }
+                let done = s.execute(id, params)?;
+                if i == 0 {
+                    first = done;
+                }
+            }
+            Ok(first)
+        };
+        let done = self.session.grouped(label, run).map_err(|e| explain(&e))?;
+        self.forget_after_typing(false);
+        Ok(done)
+    }
+
     fn number_format(&self, sheet: usize, cell: CellRef) -> String {
         self.wb().sheet(sheet).map(|s| self.wb().styles.get(s.style_id(cell)).num_fmt.as_str().to_string()).unwrap_or_default()
     }
 
     /// F4 repite lo último que se hizo. Después de pegar o de insertar un gráfico, repetir algo de
     /// antes sorprendería; después de escribir solo se siguen repitiendo los formatos.
-    fn forget_after_typing(&mut self, typed: bool) {
-        self.recent.retain(|r| typed && r.id.starts_with("home.") && !r.id.contains("delete") && !r.id.contains("insert"));
+    pub(crate) fn forget_after_typing(&mut self, typed: bool) {
+        self.recent.retain(|r| typed && (r.id == PAINTER || r.id.starts_with("home.")) && !r.id.contains("delete") && !r.id.contains("insert"));
+        self.forget_format(false);
+    }
+
+    /// El formato tomado retiene el libro de entonces: se suelta si ya no se va a usar. Con `cancelled`
+    /// tampoco se puede repetir.
+    pub fn forget_format(&mut self, cancelled: bool) {
+        self.recent.retain(|r| !cancelled || r.id != PAINTER);
+        if !self.recent.iter().any(|r| r.id == PAINTER) {
+            self.session.format_painter = None;
+        }
     }
 
     /// Rellena arrastrando. Las series de días y meses del motor están en inglés: se le dan las otras.
@@ -688,11 +979,10 @@ impl Document {
         self.run("data.filterBy", params)
     }
 
-    /// Todas las hojas en un PDF.
-    pub fn pdf(&mut self) -> Result<Vec<u8>, String> {
-        use base64::Engine;
-        let made = self.session.execute("file.print", json!({"sheets": "all"})).map_err(|e| explain(&e))?;
-        base64::engine::general_purpose::STANDARD.decode(made["base64"].as_str().unwrap_or_default()).map_err(|e| e.to_string())
+    /// El libro como está ahora, para imprimirlo o hacer un PDF aparte.
+    pub fn to_print(&self, what: What) -> printing::Job {
+        let path = self.path.as_deref().map(|p| p.to_string_lossy().into_owned()).unwrap_or_default();
+        printing::Job { wb: self.wb().clone(), title: self.title.clone(), path, what }
     }
 
     /// El libro como se escribe en un archivo, que conserva su cálculo manual aunque aquí se
@@ -713,8 +1003,9 @@ impl Document {
 
     /// El libro como está ahora, para escribirlo en otro hilo: una carpeta de red puede tardar. Al
     /// acabar hay que llamar a `saved`, aunque haya fallado.
-    pub fn start_saving(&self, path: &Path) -> Result<Saving, String> {
+    pub fn start_saving(&mut self, path: &Path) -> Result<Saving, String> {
         let name = path.to_str().ok_or_else(|| crate::t!("The file name is not valid"))?.to_string();
+        self.session.settle();
         let wb = self.to_write();
         if !memory::can_save(&wb) {
             return Err(crate::t!("There is not enough free memory to save it. Your changes are still here: close other apps or workbooks and try again."));
@@ -824,11 +1115,6 @@ impl Saving {
     }
 }
 
-/// Escribe un PDF ya hecho.
-pub fn write_pdf(path: &Path, pdf: &[u8]) -> Result<(), String> {
-    disk::write(path, pdf).map_err(|e| disk_error(&e))
-}
-
 pub(crate) fn edit_text(wb: &Workbook, index: usize, cell: CellRef) -> String {
     let Some(sheet) = wb.sheet(index) else { return String::new() };
     if display::formula_hidden(wb, sheet, cell) {
@@ -865,7 +1151,15 @@ fn percent_text(wb: &Workbook, sheet: &Sheet, cell: CellRef) -> Option<String> {
 }
 
 fn app_region() -> &'static Region {
-    region::find(&i18n::region_tag()).unwrap_or_else(region::default_region)
+    static FOUND: std::sync::OnceLock<&Region> = std::sync::OnceLock::new();
+    FOUND.get_or_init(|| region::find(&i18n::region_tag()).unwrap_or_else(region::default_region))
+}
+
+/// Mira la región y el idioma. Hay que llamarla antes de leer un libro mientras GTK arranca: GTK
+/// cambia el entorno, y otro hilo no puede leerlo a la vez.
+pub fn know_region() {
+    app_region();
+    i18n::is_spanish();
 }
 
 fn read(name: &str, bytes: &[u8], password: Option<&str>) -> Result<(Workbook, Vec<String>), OpenError> {
@@ -941,13 +1235,17 @@ fn name_parts(mut counts: BTreeMap<io::LeftOut, u32>) -> Vec<String> {
 }
 
 /// Un error del motor en el idioma de la interfaz.
-fn explain(error: &EngineError) -> String {
+pub(crate) fn explain(error: &EngineError) -> String {
     let error = match error {
         // Sin la orden y su nombre en inglés, que no dicen nada a quien usa la aplicación.
         EngineError::Disabled(_, why) => why,
         EngineError::BadParams { msg, .. } => msg,
         e => &e.to_string(),
     };
+    // Lo mismo con muchas palabras, y a veces con el sitio de sus menús donde se quita.
+    if error.contains("protected sheet") || error.ends_with("(Review › Allow Edit Ranges).") {
+        return crate::protect::refusal();
+    }
     let table = error.strip_prefix("The sheet has a table named ").and_then(|e| e.strip_suffix(", and the open workbook uses that name."));
     match table {
         Some(name) => crate::t!("This sheet has a table named “{name}”, and there is already another one in the workbook.", name = name),
@@ -955,8 +1253,13 @@ fn explain(error: &EngineError) -> String {
     }
 }
 
+/// Escribe un PDF, entero o nada.
+pub fn write_pdf(path: &Path, bytes: &[u8]) -> Result<(), String> {
+    disk::write(path, bytes).map_err(|e| disk_error(&e))
+}
+
 /// Un fallo del disco, para quien no sabe qué es un «os error 13».
-fn disk_error(e: &std::io::Error) -> String {
+pub(crate) fn disk_error(e: &std::io::Error) -> String {
     use std::io::ErrorKind::*;
     if disk::is_damaged(e) {
         return crate::t!("The file was only partly written and may be damaged. Your changes are still here: save them somewhere else.");

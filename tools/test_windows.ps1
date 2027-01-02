@@ -60,6 +60,8 @@ foreach ($language in 'en_US', 'es_ES') {
     Get-Content "$logs/$language.out.log", "$logs/$language.err.log" -Encoding utf8
     $spanish = if ($language -eq 'es_ES') { 'true' } else { 'false' }
     if (!$text.Contains(" $spanish, regi")) { throw "Wrong language with $language" }
+    $paper = if ($language -eq 'es_ES') { 'papel A4' } else { 'papel Letter' }
+    if (!$text.Contains($paper)) { throw "Wrong paper with $language" }
 }
 # Sin variables, como al abrirla desde el menú: región e idioma salen de Windows.
 Remove-Item Env:LANGUAGE, Env:LC_ALL
@@ -127,6 +129,10 @@ Save-Screen 'maximized'
 Start-Sleep 1
 Write-Output "restored: $(Get-Size)"
 if ((Get-Size) -eq $large) { throw 'The window did not go back to its size' }
+# La revisión ortográfica, con su tecla.
+[System.Windows.Forms.SendKeys]::SendWait('{F7}')
+Start-Sleep 3
+Save-Screen 'spelling'
 [System.Windows.Forms.SendKeys]::SendWait('^p')
 Start-Sleep 5
 Save-Screen 'print'

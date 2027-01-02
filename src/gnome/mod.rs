@@ -1,15 +1,29 @@
 //! La interfaz de Stem, en GTK 4 y libadwaita.
+mod ahead;
 mod bar;
 mod check;
 mod check_books;
+mod check_large;
+mod check_mix;
+mod check_tidy;
 mod dialogs;
 mod files;
+mod functions;
 mod grid;
+mod hear;
+mod limits;
+mod places;
+mod printing;
+mod queries;
 mod recent;
 mod review;
+mod rules;
+mod shapes;
 mod sidebar;
+mod spelling;
 mod start;
-mod tabs;
+mod subtotals;
+mod tidy;
 mod ui;
 mod updates;
 
@@ -64,9 +78,11 @@ fn key_state(key: gdk::Key, state: gdk::ModifierType) -> gdk::ModifierType {
 }
 
 const CSS: &str = "
+.card > viewport > list { background: none; }
 sheet-grid { color: @accent_color; }
 .cell-editor text { padding: 0; }
 textview.cell-editor { padding: 1px 3px; }
+.shape-writer, .shape-writer text { padding: 0; background: transparent; }
 .formula-bar { padding: 0 6px 6px 6px; }
 .formula-bar textview, .formula-bar textview text { background: transparent; }
 .formula-field { background: alpha(currentColor, 0.08); border-radius: 9px; }
@@ -74,7 +90,14 @@ textview.cell-editor { padding: 1px 3px; }
 .tool-bar { padding: 6px; }
 .tool-bar separator { margin: 6px 3px; }
 .swatch { padding: 2px; min-width: 24px; min-height: 24px; border-radius: 6px; }
+.menu-row { padding: 6px 10px; min-height: 24px; font-weight: normal; border-radius: 6px; }
+.rule-sample { border-radius: 4px; }
+.rule-choice { padding: 3px; min-height: 24px; min-width: 24px; }
+.rule-choice:checked { background: none; box-shadow: inset 0 0 0 2px @accent_color; }
 .completion row { padding: 5px 6px; }
+.completion label.signature { padding: 5px 10px 0 10px; }
+.completion label.dim-label { padding: 5px 10px; }
+.cell-hint { padding: 6px 9px; border-radius: 9px; background: @popover_bg_color; color: @popover_fg_color; box-shadow: 0 1px 5px 1px alpha(black, 0.12), 0 0 0 1px alpha(black, 0.08); }
 .sheet-list row { padding: 9px 6px 8px 6px; margin-bottom: 4px; }
 .stats { font-feature-settings: \"tnum\"; font-weight: normal; }
 ";
@@ -85,9 +108,12 @@ pub fn run() -> glib::ExitCode {
     if gtk::init().is_ok() {
         stem::system::use_bundled_texts();
     }
-    let app = adw::Application::builder().application_id(app_id()).flags(gio::ApplicationFlags::HANDLES_OPEN).build();
+    let app: ahead::Application = glib::Object::builder().property("application-id", app_id()).property("flags", gio::ApplicationFlags::HANDLES_OPEN).build();
+    let app: adw::Application = app.upcast();
     app.connect_startup(|app| {
         glib::set_application_name("Stem");
+        // Antes de crear ninguna fila con un número.
+        posy_ui::access::show_spin_rows();
         #[cfg(target_os = "macos")]
         stem::system::use_bundled_texts();
         updates::start(app);
@@ -118,6 +144,7 @@ pub fn run() -> glib::ExitCode {
             ("win.close-tab", &["<Control>w"]),
             ("win.find", &["<Control>f"]),
             ("win.replace", &["<Control>h"]),
+            ("win.corrections", &["F7"]),
             ("win.sidebar", &["F9"]),
             ("win.zoom-in", &["<Control>plus", "<Control>equal", "<Control>KP_Add"]),
             ("win.zoom-out", &["<Control>minus", "<Control>KP_Subtract"]),
@@ -158,6 +185,7 @@ pub fn run() -> glib::ExitCode {
             ui::windows().iter().for_each(|ui| ui.redraw());
         });
         app.add_action(&action);
+        app.add_action(&spelling::action());
     });
     app.connect_activate(|app| {
         let ui = Ui::open_window(app);
@@ -174,6 +202,10 @@ pub fn run() -> glib::ExitCode {
         if let (Ok(list), Some(out)) = (std::env::var("STEM_CHECK_BOOKS"), std::env::var_os("STEM_CHECK_OUT")) {
             let ui = ui.clone();
             glib::idle_add_local_once(move || check_books::run(&ui, &list, out.as_ref()));
+        }
+        if let Ok(rows) = std::env::var("STEM_CHECK_LARGE") {
+            let ui = ui.clone();
+            glib::idle_add_local_once(move || check_large::run(&ui, &rows));
         }
         if let Ok(list) = std::env::var("STEM_CHECK") {
             glib::idle_add_local_once(move || check::run(&ui, &list));

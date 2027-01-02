@@ -1,13 +1,16 @@
 //! Ventanitas: filtro de una columna, notas, enlaces, atajos y «Acerca de».
-use super::ui::{Ui, close};
+use super::{
+    hear,
+    ui::{Ui, close},
+};
 use adw::prelude::*;
 use gtk::{gdk, glib};
 use serde_json::json;
 use std::{cell::RefCell, rc::Rc};
 use stem::{
-    core::{CellRef, addr::col_to_letters},
-    engine::cmd::data::{FilterChoice, filter_choices_params},
-    t,
+    core::{CellRef, Value, addr::col_to_letters},
+    engine::{cmd::data::{FilterChoice, filter_choices_params}, display},
+    names, numbers, protect, t,
 };
 
 const MAX_CHOICES: usize = 2000;
@@ -43,6 +46,7 @@ pub fn filter(ui: &Rc<Ui>, cell: CellRef, at: gdk::Rectangle) {
     }
     content.append(&gtk::Separator::new(gtk::Orientation::Horizontal));
     let search = gtk::SearchEntry::builder().placeholder_text(t!("Find")).build();
+    search.update_property(&[gtk::accessible::Property::Label(&t!("Find"))]);
     content.append(&search);
     let all = gtk::CheckButton::builder().label(t!("Select All")).build();
     content.append(&all);
@@ -58,8 +62,8 @@ pub fn filter(ui: &Rc<Ui>, cell: CellRef, at: gdk::Rectangle) {
             };
             let label = value.as_ref().and_then(stem::local::value).map_or_else(|| c.label.clone(), str::to_string);
             let label = if c.value.is_none() { t!("(Blank)") } else { label };
-            let check = gtk::CheckButton::builder().label(label).active(c.checked).build();
-            list.append(&check);
+            let check = gtk::CheckButton::builder().label(&label).active(c.checked).build();
+            list.append(&hear::row(&check, &label, ""));
             check
         })
         .collect();
@@ -156,20 +160,120 @@ pub fn filter(ui: &Rc<Ui>, cell: CellRef, at: gdk::Rectangle) {
     search.grab_focus();
 }
 
-fn ask(ui: &Rc<Ui>, title: String, child: &impl IsA<gtk::Widget>, focus: &impl IsA<gtk::Widget>, done: impl FnOnce(&Rc<Ui>) + 'static) {
+fn ask(ui: &Rc<Ui>, title: String, label: String, child: &impl IsA<gtk::Widget>, focus: &impl IsA<gtk::Widget>, done: impl FnOnce(&Rc<Ui>) + 'static) -> adw::AlertDialog {
     let dialog = adw::AlertDialog::new(Some(&title), None);
     dialog.set_extra_child(Some(child));
-    dialog.add_responses(&[("cancel", &t!("Cancel")), ("save", &t!("OK"))]);
+    dialog.add_responses(&[("cancel", &t!("Cancel")), ("save", &label)]);
     dialog.set_response_appearance("save", adw::ResponseAppearance::Suggested);
     dialog.set_default_response(Some("save"));
     dialog.set_close_response("cancel");
     dialog.set_focus(Some(focus));
-    let ui = ui.clone();
+    let (ui, shown) = (ui.clone(), dialog.clone());
     glib::spawn_future_local(async move {
         if dialog.choose_future(Some(&ui.window)).await == "save" {
             done(&ui);
         }
     });
+    shown
+}
+
+/// Los símbolos que no están en el teclado. Los últimos usados se guardan con los ajustes.
+pub fn symbols(ui: &Rc<Ui>) {
+    let Some(page) = ui.page() else { return };
+    let recent: Vec<String> = super::recent::setting("symbols").split(' ').filter(|s| !s.is_empty()).map(String::from).collect();
+    let used = recent.clone();
+    posy_ui::symbols::show(&ui.window, &recent, move |symbol| {
+        super::recent::set("symbols", &posy_ui::symbols::remember(&used, symbol).join(" "));
+        page.grid.insert_text(symbol);
+    });
+}
+
+/// Un formato de número escrito a mano, con los del libro y unos ejemplos para partir de ellos.
+pub fn number_format(ui: &Rc<Ui>) {
+    let Some(page) = ui.page() else { return };
+    let (code, value, mine) = {
+        let doc = page.doc.borrow();
+        let (sheet, cell) = (doc.sheet(), doc.selection().active);
+        let known: Vec<String> = super::bar::formats().into_iter().map(|(_, code)| code).chain(numbers::examples().map(|(code, _)| code.to_string())).collect();
+        (doc.wb().styles.get(sheet.style_id(cell)).num_fmt.as_str().to_string(), sheet.value(cell), numbers::in_book(doc.wb(), &known, 6))
+    };
+    let value = if value == Value::Empty { Value::Number(1234.5) } else { value };
+    let region = page.doc.borrow().region();
+    let text = {
+        let page = page.clone();
+        move |code: &str, value: &Value| display::format(value, code, page.doc.borrow().wb()).text.trim().to_string()
+    };
+    let boxed = || gtk::ListBox::builder().selection_mode(gtk::SelectionMode::None).css_classes(["boxed-list"]).build();
+    let entry = adw::EntryRow::builder().title(t!("Format")).text(numbers::shown(&code, region)).activates_default(true).build();
+    let sample = gtk::Label::builder().ellipsize(gtk::pango::EllipsizeMode::End).css_classes(["numeric"]).build();
+    let result = adw::ActionRow::builder().title(t!("Result")).build();
+    result.add_suffix(&sample);
+    let list = boxed();
+    list.append(&entry);
+    list.append(&result);
+    let content = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(6).width_request(360).build();
+    content.append(&list);
+    let mine: Vec<(String, Value)> = mine.into_iter().map(|code| (code, value.clone())).collect();
+    let examples = numbers::examples().map(|(code, value)| (code.to_string(), value)).to_vec();
+    for (title, formats) in [(t!("In This Workbook"), mine), (t!("Examples"), examples)] {
+        if formats.is_empty() {
+            continue;
+        }
+        content.append(&gtk::Label::builder().label(title).xalign(0.0).margin_top(12).css_classes(["heading"]).build());
+        let list = boxed();
+        for (code, value) in formats {
+            let code = numbers::shown(&code, region);
+            let row = adw::ActionRow::builder().title(glib::markup_escape_text(&code)).activatable(true).build();
+            let shown = text(&numbers::typed(&code, region).unwrap_or_default(), &value);
+            // Por su cuenta, la fila se describe con su subtítulo, que no tiene.
+            row.reset_relation(gtk::AccessibleRelation::DescribedBy);
+            row.update_property(&[gtk::accessible::Property::Description(&shown)]);
+            row.add_suffix(&gtk::Label::builder().label(shown).ellipsize(gtk::pango::EllipsizeMode::End).css_classes(["dim-label", "numeric"]).build());
+            row.connect_activated(glib::clone!(
+                #[weak]
+                entry,
+                move |_| {
+                    entry.set_text(&code);
+                    entry.grab_focus();
+                }
+            ));
+            list.append(&row);
+        }
+        content.append(&list);
+    }
+    let dialog = ask(
+        ui,
+        t!("Number Format"),
+        t!("Apply"),
+        &content,
+        &entry,
+        glib::clone!(
+            #[weak]
+            entry,
+            move |ui| {
+                if let Some(code) = numbers::typed(&entry.text(), region) {
+                    ui.run("home.numberFormat", json!({"code": code}));
+                }
+                ui.take_keyboard();
+            }
+        ),
+    );
+    let check = glib::clone!(
+        #[weak]
+        dialog,
+        move |entry: &adw::EntryRow| {
+            let code = numbers::typed(&entry.text(), region);
+            dialog.set_response_enabled("save", code.is_some());
+            hear::set_wrong(entry, code.is_none() && !entry.text().is_empty());
+            let shown = code.map_or_else(|| "–".to_string(), |code| text(&code, &value));
+            if let Some(field) = entry.delegate() {
+                field.update_property(&[gtk::accessible::Property::Description(&format!("{}: {shown}", t!("Result")))]);
+            }
+            sample.set_label(&shown);
+        }
+    );
+    check(&entry);
+    entry.connect_changed(check);
 }
 
 /// Quien firma las notas y las respuestas.
@@ -188,7 +292,7 @@ pub fn note(ui: &Rc<Ui>) {
     view.buffer().set_text(&text);
     let frame = gtk::ScrolledWindow::builder().child(&view).min_content_height(120).css_classes(["card"]).overflow(gtk::Overflow::Hidden).build();
     let buffer = view.buffer();
-    ask(ui, t!("Note in {cell}", cell = cell.a1()), &frame, &view, move |ui| {
+    ask(ui, t!("Note in {cell}", cell = cell.a1()), t!("Apply"), &frame, &view, move |ui| {
         let (a, b) = buffer.bounds();
         let new = buffer.text(&a, &b, false);
         if new.trim().is_empty() {
@@ -206,8 +310,10 @@ pub fn link(ui: &Rc<Ui>) {
         let cell = doc.selection().active;
         (cell, doc.sheet().hyperlinks.get(&cell).map(|l| l.target.clone()).unwrap_or_default(), doc.sheet().value(cell).is_empty())
     };
-    let entry = gtk::Entry::builder().text(target).placeholder_text(t!("Web address or cell")).activates_default(true).build();
-    ask(ui, t!("Link in {cell}", cell = cell.a1()), &entry.clone(), &entry.clone(), move |ui| {
+    let entry = gtk::Entry::builder().text(&target).placeholder_text(t!("Web address or cell")).activates_default(true).build();
+    let label = if target.is_empty() { t!("Insert") } else { t!("Apply") };
+    let text = entry.clone();
+    let dialog = ask(ui, t!("Link in {cell}", cell = cell.a1()), label, &entry.clone(), &entry.clone(), move |ui| {
         let mut to = entry.text().trim().to_string();
         if to.is_empty() {
             return;
@@ -223,6 +329,167 @@ pub fn link(ui: &Rc<Ui>) {
         }
         ui.run("insert.link", params);
     });
+    let check = move |text: &gtk::Entry| dialog.set_response_enabled("save", !text.text().trim().is_empty());
+    check(&text);
+    text.connect_changed(check);
+}
+
+/// Cambia un nombre o las celdas que nombra.
+pub fn name(ui: &Rc<Ui>, index: usize) {
+    let Some(page) = ui.page() else { return };
+    let Some((name, cells, sheet)) = ({
+        let doc = page.doc.borrow();
+        let found = doc.wb().names.get(index).and_then(|n| Some((n.name.clone(), names::cells(doc.wb(), n)?)));
+        found.map(|(name, (sheet, ranges))| (name, names::text(&ranges), doc.wb().sheets[sheet].name.clone()))
+    }) else {
+        return;
+    };
+    let list = gtk::ListBox::builder().selection_mode(gtk::SelectionMode::None).width_request(320).css_classes(["boxed-list"]).build();
+    let title = adw::EntryRow::builder().title(t!("Name")).text(&name).activates_default(true).build();
+    let place = adw::EntryRow::builder().title(t!("Cells in {sheet}", sheet = sheet)).text(&cells).activates_default(true).build();
+    list.append(&title);
+    list.append(&place);
+    let wb = page.doc.borrow().wb().clone();
+    let (title_row, place_row) = (title.clone(), place.clone());
+    let dialog = ask(ui, t!("Edit Name"), t!("Apply"), &list, &title.clone(), move |ui| {
+        let (new, to) = (title.text().trim().to_string(), place.text().trim().to_string());
+        if new == name && to == cells {
+            return;
+        }
+        let changed = names::change(&mut page.doc.borrow_mut(), index, &new, (to != cells).then_some(to.as_str()));
+        ui.refresh(&page);
+        ui.take_keyboard();
+        if let Err(error) = changed {
+            ui.toast(&error);
+        }
+    });
+    // Lo que no vale se señala antes de aceptar, para no perder lo escrito.
+    for row in [&title_row, &place_row] {
+        row.connect_changed(glib::clone!(
+            #[weak]
+            dialog,
+            #[weak]
+            title_row,
+            #[weak]
+            place_row,
+            #[strong]
+            wb,
+            move |_| {
+                let right = [names::can_be(&wb, index, title_row.text().trim()), names::parse(&wb, Some(0), &place_row.text()).is_some()];
+                for (row, right) in [&title_row, &place_row].into_iter().zip(right) {
+                    hear::set_wrong(row, !right);
+                }
+                dialog.set_response_enabled("save", right == [true; 2]);
+            }
+        ));
+    }
+}
+
+/// Protege una hoja, con o sin contraseña, y deja elegir qué celdas se podrán cambiar.
+pub fn protect_sheet(ui: &Rc<Ui>, sheet: usize) {
+    let Some(page) = ui.page() else { return };
+    let (wb, name, free, selected) = {
+        let doc = page.doc.borrow();
+        let Some(s) = doc.wb().sheet(sheet) else { return };
+        let selected = (doc.sheet_index() == sheet).then(|| names::text(&doc.selection().ranges));
+        (doc.wb().clone(), s.name.clone(), protect::free_cells(doc.wb(), s), selected)
+    };
+    let list = gtk::ListBox::builder().selection_mode(gtk::SelectionMode::None).width_request(340).css_classes(["boxed-list"]).build();
+    let before = free.as_deref().map(names::text).unwrap_or_default();
+    let cells = adw::EntryRow::builder().title(t!("Cells That Can Still Be Changed")).text(&before).activates_default(true).build();
+    if free.is_some() {
+        list.append(&cells);
+    }
+    if let Some(selected) = selected.filter(|s| *s != before && s.chars().count() < 16) {
+        let take = gtk::Button::builder().label(t!("Use {cells}", cells = selected)).tooltip_text(t!("The selected cells")).valign(gtk::Align::Center).css_classes(["flat"]).build();
+        take.connect_clicked(glib::clone!(
+            #[weak]
+            cells,
+            move |take| {
+                cells.set_text(&selected);
+                take.set_visible(false);
+                // El botón tenía el teclado.
+                cells.grab_focus();
+            }
+        ));
+        cells.add_suffix(&take);
+    }
+    let password = adw::PasswordEntryRow::builder().title(t!("Password (Optional)")).activates_default(true).build();
+    let again = adw::PasswordEntryRow::builder().title(t!("Repeat Password")).activates_default(true).visible(false).build();
+    list.append(&password);
+    list.append(&again);
+    let book = wb.clone();
+    let (cells_row, password_row, again_row) = (cells.clone(), password.clone(), again.clone());
+    let dialog = ask(ui, t!("Protect “{name}”", name = name), t!("Protect"), &list, &cells.clone(), move |ui| {
+        let text = cells.text();
+        let to = if text.trim().is_empty() { Some(Vec::new()) } else { names::parse(&wb, Some(sheet), &text).map(|(_, ranges)| ranges) };
+        let to = to.filter(|_| free.is_some() && text != before);
+        let done = protect::protect(&mut page.doc.borrow_mut(), sheet, to.as_deref(), &password.text());
+        ui.refresh(&page);
+        ui.take_keyboard();
+        if let Err(error) = done {
+            ui.toast(&error);
+        }
+    });
+    dialog.set_body(&t!("It prevents changes made by mistake. Anyone who opens the workbook can still see the sheet."));
+    dialog.set_response_label("save", &t!("Protect"));
+    for row in [cells_row.upcast_ref::<gtk::Editable>(), password_row.upcast_ref(), again_row.upcast_ref()] {
+        row.connect_changed(glib::clone!(
+            #[weak]
+            dialog,
+            #[weak]
+            cells_row,
+            #[weak]
+            password_row,
+            #[weak]
+            again_row,
+            #[strong(rename_to = wb)]
+            book,
+            move |_| {
+                again_row.set_visible(!password_row.text().is_empty());
+                let text = cells_row.text();
+                let right = text.trim().is_empty() || names::parse(&wb, Some(sheet), &text).is_some_and(|(on, _)| on == sheet);
+                let same = password_row.text() == again_row.text() || password_row.text().is_empty();
+                hear::set_wrong(&cells_row, !right);
+                hear::set_wrong(&again_row, !same && !again_row.text().is_empty());
+                dialog.set_response_enabled("save", right && same);
+            }
+        ));
+    }
+}
+
+/// Quita la protección de una hoja; si tiene contraseña, la pide hasta que sea esa.
+pub fn unprotect_sheet(ui: &Rc<Ui>, sheet: usize) {
+    ask_to_unprotect(ui, sheet, false);
+}
+
+fn ask_to_unprotect(ui: &Rc<Ui>, sheet: usize, wrong: bool) {
+    let Some(page) = ui.page() else { return };
+    let Some((name, asks)) = page.doc.borrow().wb().sheet(sheet).filter(|s| s.is_protected()).map(|s| (s.name.clone(), protect::has_password(s))) else { return };
+    let said = t!("That is not the password of “{name}”. Try again.", name = name);
+    let remove = move |ui: &Rc<Ui>, password: &str| {
+        let done = protect::unprotect(&mut page.doc.borrow_mut(), sheet, password);
+        ui.refresh(&page);
+        ui.take_keyboard();
+        done
+    };
+    if !asks {
+        match remove(ui, "") {
+            Ok(()) => ui.toast_undo(&t!("“{name}” is no longer protected", name = name)),
+            Err(error) => ui.toast(&error),
+        }
+        return;
+    }
+    let entry = gtk::PasswordEntry::builder().show_peek_icon(true).activates_default(true).placeholder_text(t!("Password")).build();
+    let dialog = ask(ui, t!("Unprotect “{name}”", name = name), t!("Unprotect"), &entry.clone(), &entry.clone(), move |ui| {
+        if remove(ui, &entry.text()).is_err() {
+            ask_to_unprotect(ui, sheet, true);
+        }
+    });
+    if wrong {
+        dialog.set_body(&said);
+    }
+    dialog.set_response_label("save", &t!("Unprotect"));
 }
 
 /// Al soltar unas celdas sobre otras con datos.
@@ -231,7 +498,7 @@ pub fn overwrite(ui: &Rc<Ui>, from: stem::core::RangeRef, to: CellRef) {
     let dialog = adw::AlertDialog::new(Some(&t!("Replace the Data There?")), Some(&t!("The cells where you dropped the selection already have data.")));
     dialog.add_responses(&[("cancel", &t!("Cancel")), ("replace", &t!("Replace"))]);
     dialog.set_response_appearance("replace", adw::ResponseAppearance::Destructive);
-    dialog.set_default_response(Some("replace"));
+    dialog.set_default_response(Some("cancel"));
     dialog.set_close_response("cancel");
     let ui = ui.clone();
     glib::spawn_future_local(async move {
@@ -247,7 +514,7 @@ pub fn chart_title(ui: &Rc<Ui>) {
     let Some(object) = page.grid.selected_object() else { return };
     let title = page.doc.borrow().sheet().charts.iter().find(|c| c.id == object.id).and_then(|c| c.title.clone()).unwrap_or_default();
     let entry = gtk::Entry::builder().text(title).activates_default(true).build();
-    ask(ui, t!("Chart Title"), &entry.clone(), &entry.clone(), move |ui| {
+    ask(ui, t!("Chart Title"), t!("Apply"), &entry.clone(), &entry.clone(), move |ui| {
         ui.run("chart.set", json!({"chart": object.id, "title": entry.text().as_str()}));
     });
 }
@@ -351,7 +618,7 @@ pub fn chart_errors(ui: &Rc<Ui>) {
         }
     ));
     which.connect_selected_notify(move |which| show(which.selected() as usize));
-    ask(ui, t!("Error Bars"), &list.clone(), &kind.clone(), move |ui| {
+    ask(ui, t!("Error Bars"), t!("Apply"), &list.clone(), &kind.clone(), move |ui| {
         let (which, chosen) = (which.selected() as usize, kind.selected());
         let targets = if which == 0 { &bars[..] } else { &bars[which - 1..which] };
         let (plus, minus) = (plus.text().trim().to_string(), minus.text().trim().to_string());
@@ -475,7 +742,7 @@ pub fn chart_trendline(ui: &Rc<Ui>) {
     kind.notify("selected");
     show(0);
     which.connect_selected_notify(move |which| show(which.selected() as usize));
-    ask(ui, t!("Trendline"), &list.clone(), &kind.clone(), move |ui| {
+    ask(ui, t!("Trendline"), t!("Apply"), &list.clone(), &kind.clone(), move |ui| {
         let (which, chosen) = (which.selected() as usize, kind.selected() as usize);
         let targets = if which == 0 { &lines[..] } else { &lines[which - 1..which] };
         let mut params = json!({"chart": object.id, "on": chosen > 0});
@@ -548,9 +815,12 @@ pub fn shortcuts(ui: &Rc<Ui>) {
                 (t!("Repeat Last Action"), "F4"),
                 (t!("Paste What Was Just Copied"), "Return"),
                 (t!("Paste Values Only"), "<Control><Shift>v"),
+                (t!("Copy Formatting"), "<Control><Shift>c"),
                 (t!("Find in Workbook"), "<Control>f"),
                 (t!("Replace"), "<Control>h"),
+                (t!("Spelling"), "F7"),
                 (t!("Previous or Next Sheet"), "<Control>Page_Up <Control>Page_Down"),
+                (t!("Move the Sheet Selected in the Sidebar"), "<Alt>Up <Alt>Down"),
             ],
         ),
         (
@@ -562,9 +832,11 @@ pub fn shortcuts(ui: &Rc<Ui>) {
                 (t!("Fill Down"), "<Control>d"),
                 (t!("Fill Right"), "<Control>r"),
                 (t!("Sum"), "<Alt>equal"),
-                (t!("Today's Date"), "<Control>semicolon"),
+                (t!("Today’s Date"), "<Control>semicolon"),
                 (t!("Number Format"), "<Control>1"),
                 (t!("Filter"), "<Control><Shift>l"),
+                (t!("Group Rows or Columns"), "<Shift><Alt>Right"),
+                (t!("Ungroup Rows or Columns"), "<Shift><Alt>Left"),
                 (t!("Insert Link…"), "<Control>k"),
                 (t!("Fixed Reference in a Formula"), "F4"),
             ],
@@ -577,7 +849,7 @@ pub fn shortcuts(ui: &Rc<Ui>) {
                 (t!("Whole Column"), "<Control>space"),
                 (t!("Whole Row"), "<Shift>space"),
                 (t!("The Data Around, Then Everything"), "<Control>a"),
-                (t!("Charts and Images, One After Another"), "<Control><Alt>5 Tab"),
+                (t!("Charts, Images and Shapes, One After Another"), "<Control><Alt>5 Tab"),
             ],
         ),
         (
