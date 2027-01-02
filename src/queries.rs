@@ -1,10 +1,12 @@
 //! Datos que llegan de otros archivos: qué hay en una carpeta o en un libro, cómo se leen y los
 //! fallos del motor, explicados. Nada de esto toca el libro: se puede hacer en otro hilo.
-use crate::t;
+use crate::{
+    arrange::{self, Arranged, Column, Shape},
+    t,
+};
 use gridcraft_core::{DateSystem, Region, Value};
 use gridcraft_engine::{
-    display,
-    query::{EvalCx, NavItem, QTable, ReadAhead, load, sources, steps},
+    query::{EvalCx, NavItem, QTable, ReadAhead, sources, steps},
 };
 use gridcraft_model::{
     Workbook,
@@ -22,8 +24,6 @@ pub const BOOKS: [&str; 5] = ["xlsx", "xlsm", "xlsb", "xls", "ods"];
 /// La columna que pone el motor con el nombre de cada archivo de una carpeta.
 const FILE_COLUMN: &str = "Source.Name";
 const MOST_FILES: usize = 10_000;
-/// Las filas que se enseñan antes de insertar.
-const SAMPLE: usize = 50;
 
 /// Lo que se ha elegido.
 #[derive(Clone, Debug, PartialEq)]
@@ -38,11 +38,15 @@ pub struct Choice {
     pub headers: Option<bool>,
     /// Los pasos de una consulta que ya existe, mientras no se cambie cómo se lee.
     pub steps: Option<Vec<QueryStep>>,
+    /// Las filas y columnas elegidas; sin elegir, las de los pasos, o todas.
+    pub shape: Option<Shape>,
+    /// Las columnas de la consulta que se han borrado de su tabla.
+    pub gone: Vec<String>,
 }
 
 impl Choice {
     pub fn new(path: PathBuf, folder: bool) -> Choice {
-        Choice { path, folder, extension: None, item: None, headers: None, steps: None }
+        Choice { path, folder, extension: None, item: None, headers: None, steps: None, shape: None, gone: Vec::new() }
     }
 
     /// Lo que eligió quien hizo una consulta; ninguno si no viene de un archivo.
@@ -74,19 +78,25 @@ fn kind_name(kind: WorkbookItemKind) -> &'static str {
 /// Lo leído, listo para enseñarlo e insertarlo.
 pub struct Look {
     pub source: QuerySource,
-    pub steps: Vec<QueryStep>,
+    /// Los pasos que preparan los datos, antes de elegir filas y columnas.
+    pub first: Vec<QueryStep>,
     /// Para no leer los archivos otra vez al insertar.
     pub read: ReadAhead,
     /// Las clases de archivo que hay en la carpeta, con cuántos de cada una.
     pub extensions: Vec<(String, usize)>,
     pub items: Vec<NavItem>,
     pub headers: bool,
-    pub columns: Vec<String>,
-    /// Las primeras filas, como se verán en la hoja, y si van a la derecha.
-    pub sample: Vec<Vec<(String, bool)>>,
-    pub rows: usize,
-    /// Las columnas con céntimos, que se enseñan con dos decimales.
-    pub amounts: Vec<String>,
+    /// Los datos enteros y sus columnas.
+    pub table: Arc<QTable>,
+    pub columns: Arc<Vec<Column>>,
+    pub shape: Shape,
+    pub arranged: Arranged,
+}
+
+impl Look {
+    pub fn steps(&self) -> Vec<QueryStep> {
+        self.first.iter().chain(&self.arranged.steps).cloned().collect()
+    }
 }
 
 /// El nombre de un archivo o de una carpeta, también de los de Windows.
@@ -190,15 +200,22 @@ pub fn look(wb: &Workbook, choice: &Choice) -> Result<Look, String> {
         QuerySource::Folder { headers, .. } => *headers,
         _ => guessed.iter().any(|s| s.op == StepOp::PromoteHeaders),
     };
-    let steps = choice.steps.clone().unwrap_or(guessed);
+    let (first, own) = choice.steps.as_deref().map_or((guessed, Vec::new()), Shape::split);
     let mut table = (*raw).clone();
-    for step in &steps {
+    for step in &first {
         table = steps::apply(&mut cx, table, &step.op).map_err(said)?;
     }
-    let amounts: Vec<bool> = (0..table.columns.len()).map(|c| is_amount(table.rows.iter().filter_map(|row| row.get(c)))).collect();
-    let sample = sample(&table, &amounts, wb);
-    let amounts = table.columns.iter().zip(&amounts).filter(|(_, is)| **is).map(|(name, _)| name.clone()).collect();
-    Ok(Look { read: vec![(source.clone(), raw)], source, steps, extensions, items, headers, rows: table.rows.len(), columns: table.columns, sample, amounts })
+    let columns = arrange::columns(&table, wb);
+    let mut shape = choice.shape.clone().unwrap_or_else(|| {
+        let mut shape = Shape::of(&own, &columns, wb);
+        shape.leave_out(&choice.gone, &columns);
+        shape
+    });
+    if choice.steps.is_none() {
+        shape.keep_to(&columns);
+    }
+    let arranged = arrange::arrange(wb, &table, &columns, &shape)?;
+    Ok(Look { read: vec![(source.clone(), raw)], source, first, extensions, items, headers, table: Arc::new(table), columns: Arc::new(columns), shape, arranged })
 }
 
 /// Los pasos con los que empieza una consulta: los títulos, los tipos de cada columna y, en una
@@ -241,29 +258,18 @@ fn first_steps(source: &QuerySource, raw: &QTable, headers: Option<bool>, region
 pub const AMOUNT: &str = "#,##0.00";
 
 /// Números con céntimos y nunca con más: «275,9» se lee mejor como «275,90».
-fn is_amount<'a>(values: impl Iterator<Item = &'a Value>) -> bool {
+pub(crate) fn is_amount<'a>(values: impl Iterator<Item = &'a Value>) -> bool {
     let mut cents = false;
     for value in values {
         match value {
             Value::Number(n) if ((n * 100.0).round() / 100.0 - n).abs() > n.abs() * 1e-12 => return false,
             Value::Number(n) => cents |= n.fract() != 0.0,
-            Value::Empty => {}
+            // Lo que no se ha podido leer se queda vacío.
+            Value::Empty | Value::Error(_) => {}
             _ => return false,
         }
     }
     cents
-}
-
-fn sample(table: &QTable, amounts: &[bool], wb: &Workbook) -> Vec<Vec<(String, bool)>> {
-    let codes: Vec<&str> = table.types.iter().zip(amounts).map(|(t, amount)| load::type_format(*t).unwrap_or(if *amount { AMOUNT } else { "General" })).collect();
-    let show = |(value, code): (&Value, &&str)| {
-        let text = match crate::local::value(value) {
-            Some(text) => text.to_string(),
-            None => display::format(value, code, wb).text.trim().to_string(),
-        };
-        (text, matches!(value, Value::Number(_)))
-    };
-    table.rows.iter().take(SAMPLE).map(|row| row.iter().zip(&codes).map(show).collect()).collect()
 }
 
 /// Un fallo del motor al leer o colocar los datos, para quien no conoce sus nombres.
@@ -281,6 +287,8 @@ pub fn explain(error: &str) -> String {
         t!("“{name}” is not in the workbook.", name = name)
     } else if let Some(name) = between("The column '", "' of the table wasn't found") {
         t!("The column “{name}” is not in the data anymore.", name = name)
+    } else if let Some(name) = between("The field '", "' already exists") {
+        t!("Two columns of the data would have the same name: “{name}”.", name = name)
     } else if error.contains(" has no .") && error.contains(" files.") {
         t!("The folder no longer has files of this kind.")
     } else if let Some(name) = between("The workbook has no sheet named '", "'") {

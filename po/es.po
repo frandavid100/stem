@@ -2664,6 +2664,9 @@ msgstr "Este libro no tiene datos."
 msgid "The column “{name}” is not in the data anymore."
 msgstr "La columna «{name}» ya no está en los datos."
 
+msgid "Two columns of the data would have the same name: “{name}”."
+msgstr "Dos columnas de los datos se llamarían igual: «{name}»."
+
 msgid "The folder no longer has files of this kind."
 msgstr "En la carpeta ya no hay archivos de este tipo."
 
@@ -2762,3 +2765,114 @@ msgstr "{name}: sí"
 
 msgid "{name}: off"
 msgstr "{name}: no"
+
+msgid "Which Data"
+msgstr "Qué datos"
+
+msgid "{n} conditions"
+msgstr "{n} condiciones"
+
+msgid "By {name}"
+msgstr "Por {name}"
+
+msgid "No"
+msgstr "No"
+
+msgid "Add Condition"
+msgstr "Añadir condición"
+
+msgid "Remove Condition"
+msgstr "Quitar condición"
+
+msgid "Bring Only the Rows Where"
+msgstr "Traer solo las filas en las que"
+
+msgid "And Where"
+msgstr "Y en las que"
+
+msgid "Columns to Bring"
+msgstr "Columnas que se traen"
+
+msgid "Do Not Group"
+msgstr "No agrupar"
+
+msgid "One Row for Each"
+msgstr "Una fila por cada"
+
+msgid "From the Other Columns"
+msgstr "De las demás columnas"
+
+msgid "Do Not Include"
+msgstr "No incluir"
+
+msgid "Number of Rows"
+msgstr "Número de filas"
+
+msgid "How Many Different Ones"
+msgstr "Cuántos distintos"
+
+msgid "Median"
+msgstr "Mediana"
+
+msgid "The Earliest"
+msgstr "La más antigua"
+
+msgid "The Latest"
+msgstr "La más reciente"
+
+msgid "Is"
+msgstr "Es"
+
+msgid "Is Not"
+msgstr "No es"
+
+msgid "Is Empty"
+msgstr "Está vacía"
+
+msgid "Is Not Empty"
+msgstr "No está vacía"
+
+msgid "Contains"
+msgstr "Contiene"
+
+msgid "Does Not Contain"
+msgstr "No contiene"
+
+msgid "Begins With"
+msgstr "Empieza por"
+
+msgid "Does Not Begin With"
+msgstr "No empieza por"
+
+msgid "Ends With"
+msgstr "Termina en"
+
+msgid "Does Not End With"
+msgstr "No termina en"
+
+msgid "Is After"
+msgstr "Es posterior a"
+
+msgid "Is On or After"
+msgstr "Es igual o posterior a"
+
+msgid "Is Before"
+msgstr "Es anterior a"
+
+msgid "Is On or Before"
+msgstr "Es igual o anterior a"
+
+msgid "Is Greater Than"
+msgstr "Es mayor que"
+
+msgid "Is Greater Than or Equal To"
+msgstr "Es mayor o igual que"
+
+msgid "Is Less Than"
+msgstr "Es menor que"
+
+msgid "Is Less Than or Equal To"
+msgstr "Es menor o igual que"
+
+msgid "In the Column"
+msgstr "Columna"

@@ -3,6 +3,7 @@ use adw::prelude::*;
 use gtk::{
     AccessibleRole,
     accessible::{Property, State},
+    glib,
 };
 
 /// Cada diálogo se presenta con su título.
@@ -48,4 +49,34 @@ pub fn set_wrong(row: &impl IsA<gtk::Editable>, wrong: bool) {
         Some(text) => text.update_state(&state),
         None => widget.update_state(&state),
     }
+}
+
+/// Lo que pone a la derecha de una fila, que solo se ve: se dice después de su nombre.
+pub fn describe(row: &impl IsA<gtk::Accessible>, value: &str) {
+    // Las filas se describen con su subtítulo, que aquí está vacío.
+    row.reset_relation(gtk::AccessibleRelation::DescribedBy);
+    row.update_property(&[Property::Description(value)]);
+}
+
+/// Lo elegido en una lista desplegable, también cuando cambia.
+pub fn describe_choice(row: &adw::ComboRow) {
+    let say = |row: &adw::ComboRow| {
+        let chosen = row.selected_item().and_downcast::<gtk::StringObject>().map(|s| s.string()).unwrap_or_default();
+        describe(row, &chosen);
+    };
+    say(row);
+    row.connect_selected_item_notify(say);
+}
+
+/// Una fila con una casilla que no coge el teclado: la que está marcada es la fila.
+pub fn follow_check(row: &adw::ActionRow, check: &gtk::CheckButton) {
+    let say = |row: &adw::ActionRow, check: &gtk::CheckButton| {
+        row.update_state(&[State::Checked(if check.is_active() { gtk::AccessibleTristate::True } else { gtk::AccessibleTristate::False })]);
+    };
+    say(row, check);
+    check.connect_toggled(glib::clone!(
+        #[weak]
+        row,
+        move |check| say(&row, check)
+    ));
 }
