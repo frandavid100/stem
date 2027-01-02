@@ -87,6 +87,12 @@ Start-Sleep 1
 [System.Windows.Forms.SendKeys]::SendWait('{ENTER}')
 Start-Sleep 1
 Save-Screen 'typed'
+# Lo que dice un lector de pantalla: la celda elegida, también al moverse.
+$reader = & "$PSScriptRoot/test_reader.ps1" $p.MainWindowHandle '^A\d+, '
+Write-Output "Screen reader: $($reader.All)"
+[System.Windows.Forms.SendKeys]::SendWait('{RIGHT}')
+$row = [regex]::Match($reader.Found, '\d+').Value
+Write-Output "After moving: $((& "$PSScriptRoot/test_reader.ps1" $p.MainWindowHandle "^B$row, ").Found)"
 Get-Content "$logs/system.out.log" -Encoding utf8 | Where-Object { $_ -like 'tecla*' }
 $book = (Get-ChildItem "$logs/system/*.xlsx").FullName
 $before = (Get-FileHash $book).Hash
