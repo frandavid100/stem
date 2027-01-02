@@ -186,7 +186,7 @@ pub fn note(ui: &Rc<Ui>) {
     };
     let view = gtk::TextView::builder().accepts_tab(false).wrap_mode(gtk::WrapMode::WordChar).top_margin(9).bottom_margin(9).left_margin(9).right_margin(9).build();
     view.buffer().set_text(&text);
-    let frame = gtk::ScrolledWindow::builder().child(&view).min_content_height(120).css_classes(["card"]).build();
+    let frame = gtk::ScrolledWindow::builder().child(&view).min_content_height(120).css_classes(["card"]).overflow(gtk::Overflow::Hidden).build();
     let buffer = view.buffer();
     ask(ui, t!("Note in {cell}", cell = cell.a1()), &frame, &view, move |ui| {
         let (a, b) = buffer.bounds();
