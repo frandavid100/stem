@@ -1226,18 +1226,25 @@ impl Ui {
     }
 
     /// Un libro con muchas fórmulas se enseña con los resultados de su archivo: al acabar de
-    /// calcularlo se ponen los suyos.
+    /// calcularlo se ponen los suyos. Si en ese momento se está revisando la ortografía, que lee la misma
+    /// copia, se la espera un poco: sin soltarla, las celdas no se pueden quedar donde están, y los
+    /// huecos ocuparían 40 MB en un libro de muchas filas.
     fn calculated(page: &Rc<Page>) {
         if !page.doc.borrow().session.is_calculating() {
             page.doc.borrow_mut().session.settle();
             return;
         }
         let page = Rc::downgrade(page);
+        let mut patience = 50;
         glib::timeout_add_local(std::time::Duration::from_millis(20), move || {
             let weak = &page;
             let Some(page) = weak.upgrade() else { return glib::ControlFlow::Break };
             let Ok(mut doc) = page.doc.try_borrow_mut() else { return glib::ControlFlow::Continue };
             if doc.session.is_calculating() {
+                return glib::ControlFlow::Continue;
+            }
+            if page.spelling.is_reading() && patience > 0 {
+                patience -= 1;
                 return glib::ControlFlow::Continue;
             }
             page.grid.forget_book();
