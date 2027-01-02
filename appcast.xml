@@ -4,18 +4,18 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
 <channel>
 <title>Stem</title>
 <item>
-<title>0.1.0-beta.2</title>
-<pubDate>Fri, 01 Jan 2027 21:01:43 -0000</pubDate>
-<sparkle:version>100.1002.1</sparkle:version>
-<sparkle:shortVersionString>0.1.0-beta.2</sparkle:shortVersionString>
+<title>0.1.0-beta.4</title>
+<pubDate>Sat, 02 Jan 2027 07:01:13 -0000</pubDate>
+<sparkle:version>100.1004.1</sparkle:version>
+<sparkle:shortVersionString>0.1.0-beta.4</sparkle:shortVersionString>
 <sparkle:minimumSystemVersion>15.0</sparkle:minimumSystemVersion>
 <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
-<description xml:lang="en"><![CDATA[<ul><li>Changes that a protected sheet doesn&#x27;t allow, such as merging cells or creating tables, are no longer made.</li><li>On Linux, screen readers say the cell you are in and what is selected. F6 goes round the parts of the window, and charts and images can be chosen with the keyboard.</li><li>Inserting and deleting rows and columns keeps links, formats, objects and the height of turned text.</li><li>Print areas with several ranges, or with a table, are kept when saving.</li><li>Large OpenDocument workbooks that fit in memory are no longer refused.</li><li>The right-click menus of the sheet show all their options.</li><li>Long sessions with several workbooks take less memory.</li></ul>]]></description>
-<description xml:lang="es"><![CDATA[<ul><li>Ya no se hacen los cambios que una hoja protegida no permite, como combinar celdas o crear tablas.</li><li>En Linux, los lectores de pantalla dicen en qué celda estás y qué hay seleccionado. F6 recorre las partes de la ventana, y los gráficos e imágenes se pueden elegir con el teclado.</li><li>Insertar y eliminar filas y columnas conserva los enlaces, los formatos, los objetos y la altura del texto girado.</li><li>Las áreas de impresión con varios rangos, o con una tabla, se conservan al guardar.</li><li>Ya no se rechazan los libros grandes de OpenDocument que caben en la memoria.</li><li>Los menús del clic derecho sobre la hoja enseñan todas sus opciones.</li><li>Las sesiones largas con varios libros ocupan menos memoria.</li></ul>]]></description>
-<enclosure url="https://github.com/frandavid100/stem/releases/download/v0.1.0-beta.2-macos.1/Stem-0.1.0-beta.2-macos.1-arm64.zip" length="32875606" type="application/octet-stream" sparkle:edSignature="No8JP/JQg/PBkzuc9rWvTPwutqLKFk0+zcF7h7Jd/9gAu/m18jJOpI70IlpcnznSboLf66ZnS8ssCLZEn5egBQ=="></enclosure>
+<description xml:lang="en"><![CDATA[<ul><li>Adding a data bar to some sheets, or inserting and deleting cells next to merged ones, could leave a file that Excel would take for damaged.</li><li>Messages, lists of allowed values, table headers, number formats and names longer than Excel allows are no longer written that way.</li><li>Names of sheets and ranges with accents or ñ no longer tell capital letters apart, as in Excel.</li><li>Messages about allowed values show their line breaks.</li></ul>]]></description>
+<description xml:lang="es"><![CDATA[<ul><li>Añadir una barra de datos en algunas hojas, o insertar y eliminar celdas junto a otras combinadas, podía dejar un archivo que Excel daría por dañado.</li><li>Ya no se escriben mensajes, listas de valores permitidos, títulos de tablas, formatos de número ni nombres más largos de lo que Excel admite.</li><li>Los nombres de hojas y rangos con tildes o eñes ya no distinguen las mayúsculas, como en Excel.</li><li>Los mensajes de los valores permitidos muestran sus saltos de línea.</li></ul>]]></description>
+<enclosure url="https://github.com/frandavid100/stem/releases/download/v0.1.0-beta.4-macos.1/Stem-0.1.0-beta.4-macos.1-arm64.zip" length="33352954" type="application/octet-stream" sparkle:edSignature="cvgocF5yBMALuc0x96yh0hyOVrjW7dB82rz9IJB0PmFe5rciiL5QZMa+Lg9zJ70eW9+3k2s4m4DTZDG7LQ+KDA=="></enclosure>
 </item>
 </channel>
 </rss><!-- sparkle-signatures:
-edSignature: hcbL7BupPw/NdlC9MUJd8TjVX5kzjOi11z3UjI5byZMD2Ik9ZwahMOeK48n9Iy8r1+xoWWZZUaVqpEuj5c94Bg==
-length: 2641
+edSignature: zve3/CNBbUu544oJbz3KvpJGub3560FvcZRlfBQm2f4vBLU1OkrVbFZODvLK+ExYVpnsRJp6GhteVKhgMLtwDw==
+length: 2154
 -->
