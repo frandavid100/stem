@@ -71,6 +71,11 @@ impl Record {
 }
 
 impl Copy {
+    #[cfg(test)]
+    pub(crate) fn file(&self) -> PathBuf {
+        copy_in(&self.folder).unwrap()
+    }
+
     pub fn new(root: &Path) -> std::io::Result<Copy> {
         static NEXT: AtomicU32 = AtomicU32::new(0);
         // Son documentos de quien usa el equipo: nadie más puede leerlos.
