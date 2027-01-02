@@ -95,7 +95,7 @@ pub fn options(ui: &Rc<Ui>) {
     content.append(&place);
 
     let dialog = adw::AlertDialog::builder().heading(t!("Shape Options")).extra_child(&content).build();
-    dialog.add_responses(&[("cancel", &t!("Cancel")), ("save", &t!("OK"))]);
+    dialog.add_responses(&[("cancel", &t!("Cancel")), ("save", &t!("Apply"))]);
     dialog.set_response_appearance("save", adw::ResponseAppearance::Suggested);
     dialog.set_default_response(Some("save"));
     dialog.set_close_response("cancel");

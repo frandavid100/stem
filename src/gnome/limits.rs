@@ -209,7 +209,7 @@ pub fn edit(ui: &Rc<Ui>) {
 
     let dialog = adw::AlertDialog::new(Some(&t!("Allowed Values")), None);
     dialog.set_extra_child(Some(&content));
-    dialog.add_responses(&[("cancel", &t!("Cancel")), ("save", &t!("OK"))]);
+    dialog.add_responses(&[("cancel", &t!("Cancel")), ("save", &t!("Apply"))]);
     dialog.set_response_appearance("save", adw::ResponseAppearance::Suggested);
     dialog.set_default_response(Some("save"));
     dialog.set_close_response("cancel");
