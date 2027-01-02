@@ -1101,7 +1101,6 @@ impl Ui {
         self.split.shows_sidebar() && self.sidebar.get().is_some_and(|s| s.panel.view() == view)
     }
 
-    /// La lista de Revisión, sin volver a revisar la ortografía.
     /// «Comentar»: la celda que se esté escribiendo se termina antes.
     pub fn comment(&self) {
         if let Some((sidebar, page)) = self.sidebar.get().zip(self.page().filter(|p| !p.grid.is_editing() || p.grid.commit(false))) {
@@ -1116,6 +1115,7 @@ impl Ui {
         }
     }
 
+    /// La lista de Revisión, sin volver a revisar la ortografía.
     pub fn list_review(&self) {
         if let Some(sidebar) = self.sidebar.get() {
             sidebar.list();

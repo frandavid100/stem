@@ -903,3 +903,15 @@ fn a_new_comment_can_be_answered_and_stays_in_the_file() {
     assert_eq!((comment.author.as_str(), comment.text.as_str()), ("Ana", "¿Incluye el agua?"));
     assert_eq!(comment.replies, [("Luis".to_string(), "Sí".to_string())]);
 }
+
+/// Una nota en su lugar borraría las respuestas.
+#[test]
+fn a_comment_with_replies_is_not_edited_as_a_note() {
+    let mut doc = Document::blank("Prueba".into());
+    assert_eq!(doc.note(cell("C5")).as_deref(), Some(""));
+    doc.run("review.newNote", json!({"cell": "C5", "text": "Una nota"})).unwrap();
+    assert_eq!(doc.note(cell("C5")).as_deref(), Some("Una nota"));
+    doc.run("review.newComment", json!({"cell": "D5", "text": "¿Incluye el agua?", "author": "Ana"})).unwrap();
+    doc.run("review.replyComment", json!({"cell": "D5", "text": "Sí", "author": "Luis"})).unwrap();
+    assert_eq!(doc.note(cell("D5")), None);
+}

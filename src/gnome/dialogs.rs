@@ -283,19 +283,13 @@ pub fn me() -> String {
 
 pub fn note(ui: &Rc<Ui>) {
     let Some(page) = ui.page() else { return };
-    // Una nota sustituiría al comentario, con todas sus respuestas.
-    let threaded = {
-        let doc = page.doc.borrow();
-        doc.sheet().comments.get(&doc.selection().active).is_some_and(|c| c.threaded)
-    };
-    if threaded {
-        return ui.comment();
-    }
     let (cell, text) = {
         let doc = page.doc.borrow();
         let cell = doc.selection().active;
-        (cell, doc.sheet().comments.get(&cell).map(|c| c.text.clone()).unwrap_or_default())
+        (cell, doc.note(cell))
     };
+    // Un comentario se abre en Revisión, donde se puede responder.
+    let Some(text) = text else { return ui.comment() };
     let view = gtk::TextView::builder().accepts_tab(false).wrap_mode(gtk::WrapMode::WordChar).top_margin(9).bottom_margin(9).left_margin(9).right_margin(9).build();
     view.buffer().set_text(&text);
     let frame = gtk::ScrolledWindow::builder().child(&view).min_content_height(120).css_classes(["card"]).overflow(gtk::Overflow::Hidden).build();
