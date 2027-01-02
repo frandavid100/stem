@@ -323,3 +323,27 @@ fn a_summary_beside_its_data_does_not_read_itself() {
     let done = doc.run("query.refresh", json!({"name": name})).unwrap();
     assert_eq!((&done["rows"], queries::look(doc.wb(), &choice).unwrap().extensions), (&json!(1), vec![("xlsx".to_string(), 1)]));
 }
+
+/// Una columna nueva en los archivos no cambia lo que suman las fórmulas.
+#[test]
+fn a_new_column_in_the_files_leaves_the_formulas_on_theirs() {
+    let folder = Folder::new("columna");
+    folder.write("a.csv", "Ciudad;Ventas\nValencia;5\nAlicante;7\n");
+    let choice = Choice::new(folder.0.clone(), true);
+    let mut doc = Document::blank("Libro".into());
+    let name = insert(&mut doc, &choice);
+    let typed = [("D1", "Doble"), ("D2", "=C2*2"), ("D3", "=C3*2"), ("J1", "=SUM(D2:D3)"), ("J2", "=SUM(C2:D3)"), ("J3", "=SUM(D:D)")];
+    for (at, text) in typed {
+        doc.enter(0, CellRef::parse(at).unwrap(), text, false, false).unwrap();
+    }
+    let sums = |doc: &Document| ["J1", "J2", "J3"].map(|at| doc.sheet().value(CellRef::parse(at).unwrap()));
+    let before = sums(&doc);
+    assert_eq!(before, [24.0, 36.0, 24.0].map(Value::Number));
+    let book = folder.0.join("libro.xlsx");
+    doc.save(&book).unwrap();
+    folder.write("a.csv", "Ciudad;Nota;Ventas\nValencia;x;5\nAlicante;y;7\n");
+    let mut doc = Document::open(&book, None).unwrap();
+    doc.run("query.allow", json!({})).unwrap();
+    doc.run("query.refresh", json!({"name": name})).unwrap();
+    assert_eq!(sums(&doc), before);
+}
