@@ -78,6 +78,7 @@ fn key_state(key: gdk::Key, state: gdk::ModifierType) -> gdk::ModifierType {
 }
 
 const CSS: &str = "
+.card > viewport > list { background: none; }
 sheet-grid { color: @accent_color; }
 .cell-editor text { padding: 0; }
 textview.cell-editor { padding: 1px 3px; }
