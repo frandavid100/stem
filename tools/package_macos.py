@@ -14,6 +14,7 @@ import re
 import shutil
 import subprocess
 import sys
+import time
 import tomllib
 
 import licenses
@@ -203,9 +204,10 @@ def main():
                 to = notices / 'runtime' / formula
                 to.mkdir(parents=True, exist_ok=True)
                 shutil.copy(file, to)
+    accesskit = licenses.accesskit(CONTENTS / 'Frameworks/libgtk-4.1.dylib', notices)
     sparkle = add_sparkle(Path(sys.argv[1]).resolve(), notices)
     build = {'version': full, 'source': revision, 'architecture': 'arm64', 'macos_minimum': minimum,
-             'signing': 'ad hoc, not notarized', 'libraries': [p.name for p in libraries],
+             'signing': 'ad hoc, not notarized', 'accesskit': accesskit, 'libraries': [p.name for p in libraries],
              'homebrew': output('brew', 'list', '--versions').splitlines()}
     (CONTENTS / 'Resources/BUILD.json').write_text(json.dumps(build, indent=2) + '\n')
 
@@ -220,7 +222,15 @@ def main():
     image.mkdir()
     run('ditto', APP, image / 'Stem.app')
     (image / 'Applications').symlink_to('/Applications')
-    run('hdiutil', 'create', '-volname', 'Stem', '-srcfolder', image, '-ov', '-format', 'UDZO', DIST / f'{name}.dmg')
+    # En los Mac de GitHub, a veces otro programa aún mira el disco recién montado: «Resource busy».
+    for attempt in range(5):
+        try:
+            run('hdiutil', 'create', '-volname', 'Stem', '-srcfolder', image, '-ov', '-format', 'UDZO', DIST / f'{name}.dmg')
+            break
+        except subprocess.CalledProcessError:
+            if attempt == 4:
+                raise
+            time.sleep(10)
     shutil.rmtree(image)
     sums = [f'{hashlib.sha256(p.read_bytes()).hexdigest()}  {p.name}\n' for p in sorted(DIST.glob(f'{name}.*'))]
     (DIST / 'SHA256SUMS').write_text(''.join(sums))

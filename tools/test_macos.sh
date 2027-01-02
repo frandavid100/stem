@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Prueba el DMG en un Mac sin GTK: idiomas, guardado, recuperación, teclas y abrir desde el Finder.
 set -euo pipefail
-cd "$(dirname "$0")/../dist/macos"
+tools=$(cd "$(dirname "$0")" && pwd)
+cd "$tools/../dist/macos"
 shasum -a 256 -c SHA256SUMS
 if [ -e /opt/homebrew/opt/gtk4 ]; then echo 'GTK is installed here: this would prove nothing'; exit 1; fi
 logs=$PWD/logs
@@ -34,6 +35,17 @@ done
 if grep -h '/opt/homebrew' "$logs"/*.log; then echo 'It looks for Homebrew files'; exit 1; fi
 # Como al hacer doble clic en un libro: el sistema se lo pasa a la aplicación. Se prueba con el dibujo
 # normal, que en los Mac de GitHub va muy despacio porque no tienen tarjeta gráfica, y con Cairo.
+# Espera a que algo de la ventana tenga, para otro programa, un nombre como ese, y lo deja en `found`.
+read_screen() {
+  local seen=
+  for _ in $(seq 20); do
+    seen=$(osascript -l JavaScript "$tools/read_screen.js" 2>&1) || true
+    found=$(grep -m 1 -E "$2" <<< "$seen") && { echo "$1, screen reader: $(tr '\n' '|' <<< "$seen" | head -c 3000)"; return 0; }
+    sleep 1
+  done
+  echo "$1: a screen reader does not find '$2'. It sees: $seen"
+  return 1
+}
 try_open() {
   local name=$1 book="$logs/libro ñ $1.xlsx"
   shift
@@ -69,6 +81,11 @@ try_open() {
   cat "$logs/$name.log"
   if [ "$before" = "$after" ]; then echo "$name: typing and Command+S did not change the file"; sample stem 1 2>/dev/null | head -70; pkill -x stem; sleep 1; return 1; fi
   unzip -p "$book" xl/worksheets/sheet1.xml | grep -q '<f>6\*7</f>' || { echo "$name: the formula is not in the file"; unzip -p "$book" xl/worksheets/sheet1.xml | head -c 3000; return 1; }
+  # Lo que dice un lector de pantalla: la celda elegida, también al moverse.
+  read_screen "$name" '^A[0-9]+, ' || return 1
+  local row=${found%%,*}
+  osascript -e 'tell application "System Events" to key code 124'
+  read_screen "$name" "^B${row#A}, " || return 1
   # Con otro libro abierto, Comando y 1 abre el formato de número y Mayús, Comando y H reemplaza.
   if [ "$name" = cairo ]; then
     cp "$book" "$logs/otro.xlsx"
