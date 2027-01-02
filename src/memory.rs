@@ -106,6 +106,20 @@ pub fn release_unused() {
     }
 }
 
+/// Un bloque de la zona de memoria de este hilo. Al soltarlo, desde cualquier otro, glibc devuelve lo
+/// que quede libre al final de esa zona. `malloc_trim` devuelve los huecos del medio, pero ese final
+/// solo lo recorta en la zona del hilo principal: tras calcular un libro grande quedaban ahí 40 MB.
+pub struct Anchor {
+    _block: Vec<u8>,
+}
+
+impl Anchor {
+    pub fn here() -> Anchor {
+        // Por debajo de 64 KB glibc no mira si sobra memoria; desde `LARGE`, el bloque va aparte.
+        Anchor { _block: Vec::with_capacity(128 << 10) }
+    }
+}
+
 /// Devuelve al sistema las páginas de unos datos que van dentro del programa y ya no se usan.
 pub fn forget(data: &'static [u8]) {
     #[cfg(target_os = "linux")]
