@@ -320,6 +320,11 @@ fn restore_all(ui: &Rc<Ui>) {
     ui.fill_sidebar();
 }
 
+/// La tarjeta del comentario o la nota de una celda.
+pub fn comment_id(cell: CellRef, sheet: usize) -> String {
+    format!("comment:{}:{sheet}", cell.a1())
+}
+
 fn finding(sheet: usize, cell: CellRef, comment: &Comment, detail: String) -> Finding {
     let date = |i: usize| comment.dates.get(i).and_then(|d| when(d)).unwrap_or_default();
     let author = |name: &str| if name.trim().is_empty() { t!("No Author") } else { name.to_string() };
@@ -332,7 +337,7 @@ fn finding(sheet: usize, cell: CellRef, comment: &Comment, detail: String) -> Fi
     }
     more.push(("delete", t!("Delete")));
     Finding {
-        id: format!("comment:{}:{sheet}", cell.a1()),
+        id: comment_id(cell, sheet),
         kind: COMMENTS,
         title: if comment.threaded || !comment.author.trim().is_empty() { author(&comment.author) } else { t!("Note") },
         text: comment.text.trim().to_string(),

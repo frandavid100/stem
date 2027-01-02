@@ -286,8 +286,10 @@ pub fn note(ui: &Rc<Ui>) {
     let (cell, text) = {
         let doc = page.doc.borrow();
         let cell = doc.selection().active;
-        (cell, doc.sheet().comments.get(&cell).map(|c| c.text.clone()).unwrap_or_default())
+        (cell, doc.note(cell))
     };
+    // Un comentario se abre en Revisión, donde se puede responder.
+    let Some(text) = text else { return ui.open_comment() };
     let view = gtk::TextView::builder().accepts_tab(false).wrap_mode(gtk::WrapMode::WordChar).top_margin(9).bottom_margin(9).left_margin(9).right_margin(9).build();
     view.buffer().set_text(&text);
     let frame = gtk::ScrolledWindow::builder().child(&view).min_content_height(120).css_classes(["card"]).overflow(gtk::Overflow::Hidden).build();
